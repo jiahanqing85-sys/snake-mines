@@ -1,0 +1,19 @@
+{
+  "name": "贪吃蛇 · 地雷小队",
+  "short_name": "地雷小队",
+  "description": "带一队士兵解救人质、强攻敌军、躲避地雷与火焰塔的贪吃蛇策略小游戏。",
+  "lang": "zh-CN",
+  "id": "./snake-mines.html",
+  "start_url": "./snake-mines.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05100a",
+  "theme_color": "#0b1f14",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
