@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v13'; // v13: intuitive pointing joystick (edge-safe press, snappy 8px start, 45-degree octant turning, fixed base)
+const CACHE = 'snake-squad-pwa-v14'; // v14: joystick base-follow + taller zone, new jail look, tower 敌袭 warning restored
 const ASSETS = [
   './snake-mines.html',
   './index.html',
