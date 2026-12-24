@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v9'; // v9: floating joystick zone + follow, large-enemy death FX
+const CACHE = 'snake-squad-pwa-v10'; // v10: sequential kamikaze settlement for any cost>1 enemy (incl. 2-HP & armored), armor broken before kill
 const ASSETS = [
   './snake-mines.html',
   './index.html',

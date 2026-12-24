@@ -2648,9 +2648,9 @@
     return ok[(Math.random() * ok.length) | 0];
   }
 
-  // ====================== 强攻逐个「人头」结算（血量 > 2 的塔 / 强敌） ======================
-  // 攻破高于 2 血的敌人时不直接一次性结算：每隔一小段（塔 ~175ms、强敌 ~105ms）消耗 1 名士兵，
-  // 有护甲先打 3 下破甲，再每 1 人扣 1 点血；期间镜头略微拉近聚焦，直到敌人血量归零才做击杀结算。
+  // ====================== 强攻逐个「人头」结算（≥2 血，或带装甲后耗兵 >1 的塔 / 强敌） ======================
+  // 攻破需要消耗 >1 名士兵的敌人（2 血及以上，或带装甲）时不直接一次性结算：每隔一小段（塔 ~175ms、强敌 ~105ms）
+  // 消耗 1 名士兵化作冲锋兵撞向目标；带装甲先打 3 下把装甲击碎（破甲），之后每 1 人扣 1 点血；期间镜头略微拉近聚焦，血量归零才做击杀结算。
   function startAssault(kind, ref, side, cost) {
     const isBoss = kind === 'boss';
     const armored = isBoss ? bossSideArmored(ref, side) : !!(ref.armor && ref.armor[side]);
@@ -2693,7 +2693,7 @@
     if (a.done <= a.armorTicks) {
       // 破甲阶段：先打 3 下护甲（依次扣抵挡值，最后一下破甲）
       const ah = isBoss ? ensureArmorHp(ref, BOSS_ARMOR_DURA) : (ref.armorHp || (ref.armorHp = { top: 0, bottom: 0, left: 0, right: 0 }));
-      if (!(ah[a.side] > 0)) ah[a.side] = isBoss ? BOSS_ARMOR_DURA : ARMOR_DURA;
+      if (ah[a.side] == null) ah[a.side] = isBoss ? BOSS_ARMOR_DURA : ARMOR_DURA;
       ah[a.side] = Math.max(0, ah[a.side] - 1);
       ref.flash = Math.max(ref.flash || 0, 90);
       burstAt(a.cx + (Math.random() - 0.5) * 30, a.cy + (Math.random() - 0.5) * 30, ['#e3ebf7', '#98a6bf', '#5d6a84', '#ffffff'], 12, 1.15);
@@ -2788,8 +2788,8 @@
         const armored = bossSideArmored(b, side);
         const cost = b.hp + (armored ? ARMOR_EXTRA : 0);
         if (G.snake.length > cost) {
-          if (b.hp > 2) {
-            // 血量 > 2 的强敌：逐个「人头」结算（先让蛇头进入该格，再开始聚焦演出）
+          if (cost > 1) {
+            // 需消耗 >1 名士兵的强敌（≥2 血，或带装甲）：逐个「人头」结算，冲锋兵先破甲再击杀（先让蛇头进入该格，再开始聚焦演出）
             for (const s of G.snake) { s.px = s.x; s.py = s.y; }
             G.snake.unshift({ x: nx, y: ny, px: head.x, py: head.y });
             G.snake.pop();
@@ -2916,8 +2916,8 @@
         sfx('kill');
         updateHUD();
       } else if (G.snake.length > cost) {
-        if (e.hp > 2) {
-          // 血量 > 2 的塔：逐个「人头」结算（逐个减员 + 扣血 + 略微聚焦），不一次性结算
+        if (cost > 1) {
+          // 需消耗 >1 名士兵的塔（≥2 血，或带装甲）：逐个「人头」结算，冲锋兵先破甲再击杀（逐个减员 + 扣血 + 略微聚焦）
           startAssault('enemy', e, side, cost);
           return;
         }
