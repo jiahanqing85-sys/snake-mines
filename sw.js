@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v20'; // v20: tutorial cutscenes non-skippable & shorter; L2 adds an extra tutorial tower (3 total); goal shown in score slot, level score not recorded except L3; dialogue box >= 1/4 screen; squad waits for first joystick/keys input after cutscene
+const CACHE = 'snake-squad-pwa-v21'; // v21: refined dialogue box (opaque VN-style panel under battlefield, bottom controls hidden while open); L3 cutscene explains extra rewards of special hostages/items and demos picking up a gun (ammo granted)
 const ASSETS = [
   './snake-mines.html',
   './index.html',

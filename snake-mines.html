@@ -154,29 +154,39 @@
   .battle-hud .bh-troops b { color: #7dffe0; }
   .battle-hud .bh-troops.ok b { color: #3ef0c0; }
   .battle-hud .bh-troops.low b { color: #ff9a8f; }
-  /* 指挥官对话框：演出期间固定在屏幕底部（高度 ≥ 1/4 屏幕），盖住摇杆区 */
+  /* 指挥官对话框：演出期间固定在屏幕底部居中（高度 26vh ≥ 1/4 屏幕），正好落在战场下方、原摇杆区位置；
+     打开时隐藏底部摇杆与页脚提示，避免控件透出来干扰阅读 */
   .dialogue-box {
-    display: none; position: fixed; left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    display: none; position: fixed; left: 10px; right: 10px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
     height: 26vh; min-height: 25vh; max-height: 46vh; z-index: 30;
-    align-items: center; gap: 12px; padding: 14px 16px; box-sizing: border-box;
-    border-radius: 16px; background: rgba(6, 14, 22, .94);
-    border: 1.5px solid rgba(125, 255, 224, .65);
-    box-shadow: 0 10px 40px rgba(0, 0, 0, .55), 0 0 26px rgba(125, 255, 224, .16);
-    max-width: 760px; margin: 0 auto; pointer-events: none;
+    align-items: center; gap: 14px; padding: 16px 18px; box-sizing: border-box;
+    border-radius: 18px; max-width: 720px; margin: 0 auto; pointer-events: none;
+    background: linear-gradient(180deg, rgba(10, 22, 32, .97), rgba(5, 12, 20, .98));
+    border: 1.5px solid rgba(125, 255, 224, .7);
+    box-shadow: 0 12px 44px rgba(0, 0, 0, .6), 0 0 28px rgba(125, 255, 224, .18), inset 0 1px 0 rgba(255, 255, 255, .08);
   }
-  .dialogue-box.show { display: flex; }
+  .dialogue-box.show { display: flex; animation: dlgIn .18s ease-out; }
+  @keyframes dlgIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
   .dialogue-box .dlg-face {
-    flex: none; width: 58px; height: 58px; border-radius: 50%;
-    display: flex; align-items: center; justify-content: center; font-size: 32px;
+    flex: none; width: 66px; height: 66px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 36px;
     background: radial-gradient(circle at 34% 28%, #3e7d46, #1c3b22 72%);
-    border: 2px solid rgba(125, 255, 224, .5);
+    border: 2px solid rgba(125, 255, 224, .6);
+    box-shadow: 0 0 0 3px rgba(125, 255, 224, .12), 0 6px 16px rgba(0, 0, 0, .45);
   }
-  .dialogue-box .dlg-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; text-align: left; }
-  .dialogue-box .dlg-name { font-size: 12px; font-weight: 800; letter-spacing: .1em; color: #7dffe0; }
+  .dialogue-box .dlg-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; text-align: left; }
+  .dialogue-box .dlg-name {
+    align-self: flex-start; font-size: 12px; font-weight: 800; letter-spacing: .12em; color: #06231f;
+    background: linear-gradient(135deg, #9dffe6, #5eead4); border-radius: 999px; padding: 2px 10px;
+  }
   .dialogue-box .dlg-text {
-    font-size: 16px; line-height: 1.5; font-weight: 700; color: #eaf4ff;
-    overflow-y: auto; max-height: calc(26vh - 54px);
+    font-size: 17px; line-height: 1.55; font-weight: 700; color: #f0f7ff; letter-spacing: .01em;
+    overflow-y: auto; max-height: calc(26vh - 62px);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
   }
+  .joy-wrap, .foot { transition: opacity .15s ease; }
+  body.dlg-open .joy-wrap, body.dlg-open .foot { opacity: 0; visibility: hidden; pointer-events: none; }
   .panel { text-align: center; max-width: 460px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 11px; margin: auto; }
   .eyebrow { font-size: 11px; letter-spacing: .28em; color: #5eead4; font-weight: 700; }
   .panel h2 { margin: 0; font-size: clamp(20px, 5.2vw, 29px); font-weight: 800; letter-spacing: .03em; }
@@ -891,6 +901,7 @@
   const bestStatEl = document.getElementById('bestStat');
   const dialogueBoxEl = document.getElementById('dialogueBox');
   const dlgTextEl = document.getElementById('dlgText');
+  const bodyEl = (typeof document !== 'undefined' && document.body) ? document.body : null;
   const mTroopsEl = document.getElementById('mTroops');
   const mTroopsWrap = document.getElementById('mTroopsWrap');
   const buffsEl = document.getElementById('buffs');
@@ -2520,6 +2531,26 @@
     const first = path[1];
     return { x: first.x - head.x, y: first.y - head.y };
   }
+  // 演出用：在蛇头前方 3~5 格内找一个空格放指定道具（优先同一排前方），给玩家演示「获得道具」
+  function spawnCutsceneItem(kind) {
+    const head = G.snake[0];
+    if (!head) return null;
+    const cand = [];
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+      const d = Math.abs(x - head.x) + Math.abs(y - head.y);
+      if (d < 3 || d > 5) continue;
+      if (cellTaken(x, y, { snake: true, hostages: true, mines: true, enemies: true, roamers: true })) continue;
+      cand.push({ x, y, d, sameRow: y === head.y });
+    }
+    if (!cand.length) return null;
+    cand.sort((a, b) => (b.sameRow ? 1 : 0) - (a.sameRow ? 1 : 0) || a.d - b.d);
+    const c = cand[0];
+    const it = { kind, x: c.x, y: c.y, life: ITEM_LIFE_MS, max: ITEM_LIFE_MS, seed: Math.random() };
+    G.items.push(it);
+    const cols = kind === 'gun' ? ['#ff69b4', '#ffb3d9', '#ffffff'] : kind === 'rocket' ? ['#ff8a3c', '#ffd166', '#ffffff'] : ['#ff5a36', '#ffb703', '#fff3b0'];
+    burstCell(c.x, c.y, cols, 10, 0.85);
+    return it;
+  }
   // 开始某个关卡的开场演出（进入战斗时由 onBattleStart 调用；演出不可打断，因此对白尽量简短）
   function beginLevelCutscene(level) {
     if (G.mode !== 'level') return;
@@ -2543,11 +2574,11 @@
       };
     } else if (level === 3) {
       G.cutscene = {
-        type: 'l3', active: true, phase: 'talk', lineIdx: 0, t: 0, phaseT: 0,
+        type: 'l3', active: true, phase: 'talk0', lineIdx: 0, t: 0, phaseT: 0,
         lines: [
-          ['特殊人质与道具训练：救人、用道具，拿到 500 分过关！', 1600],
-          ['特殊人质：×2 翻倍 · 工程师 弹性墙 · 铁头 格挡 · 减速 拖慢你', 2300],
-          ['道具限时：炸药包 大范围炸 · 狙击枪 全军射击 · 火箭筒 自动打大怪', 2300],
+          ['特殊人质与道具训练：救人、捡道具都有额外奖励，拿到 500 分过关！', 2000],
+          ['特殊人质（带光环）额外奖励：×2 翻倍 · 工程师 弹性墙 · 铁头 格挡 · 减速 拖慢你', 2400],
+          ['特殊道具（限时）额外奖励：炸药包 大范围炸 · 狙击枪 全军射击 · 火箭筒 自动打大怪', 2400],
         ],
       };
     } else if (level === 4) {
@@ -2668,7 +2699,32 @@
         if (advanceLines()) finishCutscene(false);
         return;
       }
-    } else if (c.type === 'l3' || c.type === 'l4') {
+    } else if (c.type === 'l3') {
+      if (c.phase === 'talk0') {
+        if (advanceLines()) { c.phase = 'auto'; c.phaseT = 0; c.lineIdx = 0; c.lines = []; spawnCutsceneItem('gun'); }
+        return;
+      }
+      if (c.phase === 'auto') {
+        const picked = !G.items || G.items.length === 0;
+        if (picked || c.phaseT > 5000) {
+          if (!picked) G.items.length = 0; // 万一走不到：收回演示道具，继续演出
+          c.phase = 'talk1'; c.phaseT = 0; c.lineIdx = 0;
+          c.lines = [['获得狙击枪！全军持枪，每人 1 发，靠近敌人自动开火！', 1900]];
+          G.queue = [];
+          return;
+        }
+        if (!G.assault && G.state === 'playing') {
+          const it = G.items[0];
+          const dir = it ? autoStepToward(it.x, it.y) : null;
+          if (dir) enqueueDir(dir, true);
+        }
+        return;
+      }
+      if (c.phase === 'talk1') {
+        if (advanceLines()) finishCutscene(false);
+        return;
+      }
+    } else if (c.type === 'l4') {
       if (advanceLines()) finishCutscene(false);
       return;
     }
@@ -2704,6 +2760,7 @@
     if (show !== lastDlgShown) {
       lastDlgShown = show;
       if (dialogueBoxEl.classList) dialogueBoxEl.classList.toggle('show', show);
+      if (bodyEl && bodyEl.classList) bodyEl.classList.toggle('dlg-open', show);
     }
     if (text !== lastDlgTextVal) {
       lastDlgTextVal = text;
