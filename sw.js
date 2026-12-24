@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v4'; // v4：手机端战场铺满全屏 + 降低初始速度
+const CACHE = 'snake-squad-pwa-v7'; // v7: 3x3 towers/prison, 4x4 boss, 16x22 field, intro & death anims, per-head assault
 const ASSETS = [
   './snake-mines.html',
   './index.html',
