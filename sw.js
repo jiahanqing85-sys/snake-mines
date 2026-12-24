@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v19'; // v19: 4 tutorial levels with cutscenes (L1 rescue 10 / L2 tower weakness / L3 special hostages & items 500 / L4 mini boss 15hp), unlock endless & hero switch after level 4
+const CACHE = 'snake-squad-pwa-v20'; // v20: tutorial cutscenes non-skippable & shorter; L2 adds an extra tutorial tower (3 total); goal shown in score slot, level score not recorded except L3; dialogue box >= 1/4 screen; squad waits for first joystick/keys input after cutscene
 const ASSETS = [
   './snake-mines.html',
   './index.html',

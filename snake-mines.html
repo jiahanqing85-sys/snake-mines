@@ -154,6 +154,29 @@
   .battle-hud .bh-troops b { color: #7dffe0; }
   .battle-hud .bh-troops.ok b { color: #3ef0c0; }
   .battle-hud .bh-troops.low b { color: #ff9a8f; }
+  /* 指挥官对话框：演出期间固定在屏幕底部（高度 ≥ 1/4 屏幕），盖住摇杆区 */
+  .dialogue-box {
+    display: none; position: fixed; left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    height: 26vh; min-height: 25vh; max-height: 46vh; z-index: 30;
+    align-items: center; gap: 12px; padding: 14px 16px; box-sizing: border-box;
+    border-radius: 16px; background: rgba(6, 14, 22, .94);
+    border: 1.5px solid rgba(125, 255, 224, .65);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, .55), 0 0 26px rgba(125, 255, 224, .16);
+    max-width: 760px; margin: 0 auto; pointer-events: none;
+  }
+  .dialogue-box.show { display: flex; }
+  .dialogue-box .dlg-face {
+    flex: none; width: 58px; height: 58px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 32px;
+    background: radial-gradient(circle at 34% 28%, #3e7d46, #1c3b22 72%);
+    border: 2px solid rgba(125, 255, 224, .5);
+  }
+  .dialogue-box .dlg-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; text-align: left; }
+  .dialogue-box .dlg-name { font-size: 12px; font-weight: 800; letter-spacing: .1em; color: #7dffe0; }
+  .dialogue-box .dlg-text {
+    font-size: 16px; line-height: 1.5; font-weight: 700; color: #eaf4ff;
+    overflow-y: auto; max-height: calc(26vh - 54px);
+  }
   .panel { text-align: center; max-width: 460px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 11px; margin: auto; }
   .eyebrow { font-size: 11px; letter-spacing: .28em; color: #5eead4; font-weight: 700; }
   .panel h2 { margin: 0; font-size: clamp(20px, 5.2vw, 29px); font-weight: 800; letter-spacing: .03em; }
@@ -599,8 +622,8 @@
   </header>
 
   <div class="hud">
-    <div class="stat"><span class="label">分数</span><span class="value" id="score">0</span></div>
-    <div class="stat"><span class="label">最高分</span><span class="value best" id="best">0</span></div>
+    <div class="stat" id="scoreStat"><span class="label" id="scoreLabel">分数</span><span class="value" id="score">0</span></div>
+    <div class="stat" id="bestStat"><span class="label">最高分</span><span class="value best" id="best">0</span></div>
     <div class="stat">
       <span class="label">兵力</span>
       <span class="value troops" id="troops">3</span>
@@ -620,10 +643,19 @@
   <div class="stage">
     <canvas id="game" width="720" height="972" aria-label="贪吃蛇游戏区域"></canvas>
     <div class="battle-hud" id="battleHud" aria-hidden="true">
-      <div class="bh bh-score"><span class="bh-label">分数</span><b id="mScore">0</b></div>
+      <div class="bh bh-score" id="mScoreWrap"><span class="bh-label" id="mScoreLabel">分数</span><b id="mScore">0</b></div>
       <div class="bh bh-troops" id="mTroopsWrap"><span class="bh-label">兵力</span><b id="mTroops">3</b></div>
     </div>
     <div id="overlay" class="overlay"></div>
+  </div>
+
+  <!-- 指挥官对话框（演出对白）：固定在屏幕底部、至少占 1/4 屏幕高度，演出不可打断 -->
+  <div id="dialogueBox" class="dialogue-box" aria-live="polite">
+    <div class="dlg-face" aria-hidden="true">🪖</div>
+    <div class="dlg-main">
+      <div class="dlg-name">指挥官</div>
+      <div class="dlg-text" id="dlgText"></div>
+    </div>
   </div>
 
   <div class="joy-wrap" id="joyWrap">
@@ -854,6 +886,11 @@
   const pauseBtnM = document.getElementById('pauseBtnM');
   const muteBtnM = document.getElementById('muteBtnM');
   const mScoreEl = document.getElementById('mScore');
+  const mScoreLabel = document.getElementById('mScoreLabel');
+  const scoreLabel = document.getElementById('scoreLabel');
+  const bestStatEl = document.getElementById('bestStat');
+  const dialogueBoxEl = document.getElementById('dialogueBox');
+  const dlgTextEl = document.getElementById('dlgText');
   const mTroopsEl = document.getElementById('mTroops');
   const mTroopsWrap = document.getElementById('mTroopsWrap');
   const buffsEl = document.getElementById('buffs');
@@ -1421,6 +1458,7 @@
 
   // 加分（受“击败强敌后得分效率 +20%”倍率影响）
   function addScore(base) {
+    if (levelScoreHidden()) return; // 关卡模式：除分数目标关（第 3 关）外不记录分数
     G.score += Math.round(base * (G.scoreMult || 1));
   }
 
@@ -2030,7 +2068,7 @@
   const LEVEL_COUNT = 4;
   const LEVELS = [
     { name: '新兵训练', desc: '从光杆司令开始：营救 10 名人质壮大部队（避开地雷与巡逻兵）', short: '营救 10 名人质' },
-    { name: '攻坚训练', desc: '击毁地图上的 2 座塔（4 血 · 2 面装甲墙）——找没有装甲的弱点面', short: '击毁 2 座塔' },
+    { name: '攻坚训练', desc: '击毁地图上的 3 座塔（4 血 · 2 面装甲墙）——找没有装甲的弱点面', short: '击毁 3 座塔' },
     { name: '特殊人质与道具', desc: '解救特殊人质、使用道具，累计达到 500 分', short: '达到 500 分' },
     { name: '小强敌', desc: '击败小 BOSS（15 血 · 释放技能会扣血）；小兵照常刷新，可捡道具与特殊人质', short: '击败小强敌' },
   ];
@@ -2169,6 +2207,8 @@
     G.levelItemBag = null;
     G.levelTowerA = null;
     G.levelTowerB = null;
+    G.levelTowerC = null;
+    G.awaitInput = false;
     G.bossStage = 0;
     G.nextBossScore = BOSS_SCORE;
     G.assault = null;
@@ -2305,6 +2345,8 @@
     G.levelItemBag = null;
     G.levelTowerA = null;
     G.levelTowerB = null;
+    G.levelTowerC = null;
+    G.awaitInput = false;
     for (const h of G.hostages) h.type = 'normal';
     if (idx === 1) {
       // 第 1 关：从光杆司令（1 人）开始；开场演出自动救 3 人，之后玩家营救到 10 人过关
@@ -2318,20 +2360,22 @@
       let guard = 0;
       while (G.hostages.length < 4 && guard++ < 10) { if (!spawnHostage('normal')) break; }
     } else if (idx === 2) {
-      // 第 2 关：继承 10 名部队；2 座塔（4 血 · 2 面装甲墙）；开场自动攻破一座并讲解弱点，另一座由玩家击毁
+      // 第 2 关：继承 10 名部队；3 座塔（4 血 · 2 面装甲墙）：开场自动攻破一座并讲解弱点，剩下 2 座由玩家击毁（额外刷 1 座塔用于教学练习）
       G.bushes = []; G.lakes = [];
       G.mineTimer = 999999; G.mines = [];
       G.roamerTimer = 999999; G.roamers = [];
       G.enemyTimer = 999999; G.enemies = [];
       placeTutorialSquad(LEVEL2_START_SQUAD);
       const spots = [
-        { x: 11, y: 15, sides: ['top', 'right'] },   // 塔 A（演出自动攻破）：左侧 / 下侧无装甲 → 从左侧撞，耗兵 4
+        { x: 3, y: 15, sides: ['top', 'bottom'] },   // 塔 A（演出自动攻破）：左侧 / 右侧无装甲 → 从左侧撞，耗兵 4
         { x: 11, y: 3, sides: ['bottom', 'left'] },  // 塔 B（玩家目标）：右侧 / 上侧无装甲（弱点）
+        { x: 3, y: 3, sides: ['right', 'bottom'] },  // 塔 C（额外刷的教学塔）：左侧 / 上侧无装甲（弱点）
       ];
       G.levelTowerA = makeLevelTower(spots[0].x, spots[0].y, spots[0].sides);
       G.levelTowerB = makeLevelTower(spots[1].x, spots[1].y, spots[1].sides);
-      G.enemies.push(G.levelTowerA, G.levelTowerB);
-      G.levelTowerTotal = 2;
+      G.levelTowerC = makeLevelTower(spots[2].x, spots[2].y, spots[2].sides);
+      G.enemies.push(G.levelTowerA, G.levelTowerB, G.levelTowerC);
+      G.levelTowerTotal = 3;
       G.hostages = []; // 演出期间不刷人质（演出结束后再刷）
     } else if (idx === 3) {
       // 第 3 关：特殊人质 + 道具，累计 500 分过关；塔 / 巡逻兵 / 地雷 / 道具正常刷新（无强敌、无监狱）
@@ -2395,6 +2439,7 @@
     G.bossWarn = null;
     G.cutscene = null;
     G.dialogue = null;
+    G.awaitInput = false;
     const i = Math.max(1, Math.min(LEVEL_COUNT, idx | 0));
     const prog = levelsLoad();
     const firstClear = !prog.cleared[i - 1];
@@ -2475,15 +2520,15 @@
     const first = path[1];
     return { x: first.x - head.x, y: first.y - head.y };
   }
-  // 开始某个关卡的开场演出（进入战斗时由 onBattleStart 调用）
+  // 开始某个关卡的开场演出（进入战斗时由 onBattleStart 调用；演出不可打断，因此对白尽量简短）
   function beginLevelCutscene(level) {
     if (G.mode !== 'level') return;
     if (level === 1) {
       G.cutscene = {
         type: 'l1', active: true, phase: 'talk0', lineIdx: 0, t: 0, phaseT: 0,
         lines: [
-          ['报告！小队只剩我一个人了……', 2000],
-          ['先去营救地图上的人质！每救 1 人，就有 1 名新兵加入我们，壮大部队。', 3000],
+          ['报告！小队只剩我一个人了……', 1100],
+          ['去营救人质壮大部队！每救 1 人，就多 1 名新兵。', 1700],
         ],
         targetRescued: LEVEL1_AUTO_RESCUE,
       };
@@ -2491,8 +2536,8 @@
       G.cutscene = {
         type: 'l2', active: true, phase: 'talk0', lineIdx: 0, t: 0, phaseT: 0,
         lines: [
-          ['上一关的 10 名部队已经就位！前方是敌方的「塔」——占 3×3 格，会向我们开火。', 3000],
-          ['先让部队自动强攻右下角那座塔，看看效果。', 2400],
+          ['上一关的 10 名部队已就位！前方是敌方的「塔」：3×3，会开火。', 1900],
+          ['先让部队自动强攻左下角那座塔试试。', 1200],
         ],
         towerA: G.levelTowerA, towerB: G.levelTowerB,
       };
@@ -2500,29 +2545,33 @@
       G.cutscene = {
         type: 'l3', active: true, phase: 'talk', lineIdx: 0, t: 0, phaseT: 0,
         lines: [
-          ['第三关：特殊人质与道具训练。救人、用道具，累计拿到 500 分就过关！', 3000],
-          ['特殊人质（带光环）：×2 兵力翻倍 · 工程师 弹性墙 9 秒 · 铁头 获得等量格挡 · 减速人质 会拖慢你', 3800],
-          ['道具（限时，带倒计时环）：炸药包 大范围伤害 · 狙击枪 全军射击 · 火箭筒 自动打大体型敌人', 3800],
+          ['特殊人质与道具训练：救人、用道具，拿到 500 分过关！', 1600],
+          ['特殊人质：×2 翻倍 · 工程师 弹性墙 · 铁头 格挡 · 减速 拖慢你', 2300],
+          ['道具限时：炸药包 大范围炸 · 狙击枪 全军射击 · 火箭筒 自动打大怪', 2300],
         ],
       };
     } else if (level === 4) {
-      say('小 BOSS 出现！小兵还会照常刷新——捡道具、救特殊人质壮大部队，击败它！', 3800);
+      G.cutscene = {
+        type: 'l4', active: true, phase: 'talk', lineIdx: 0, t: 0, phaseT: 0,
+        lines: [
+          ['小 BOSS 出现！小兵照常刷新——捡道具、救特殊人质，击败它！', 2000],
+        ],
+      };
     }
   }
-  // 演出结束（或玩家点击 / 按键跳过）：清对白、恢复刷新、把控制权交还玩家
+  // 演出自然结束：清对白、恢复刷新；控制权交还后部队原地待命，直到玩家触碰摇杆 / 按方向键
   function finishCutscene(skipped) {
     const c = G.cutscene;
     if (!c) return;
     G.cutscene = null;
     G.dialogue = null;
     G.queue = [];
+    G.awaitInput = true; G.acc = 0; // 控制权交给玩家后先不行动，等玩家触碰摇杆 / 按方向键
     if (c.type === 'l1') {
       G.mineTimer = 1800;
       G.roamerTimer = 2000;
       G.hostageRegenT = 500;
       fillHostages();
-      const hd = G.snake[0];
-      addFloater(hd ? (hd.x + 0.5) * CELL : SIZE_W / 2, hd ? hd.y * CELL - 10 : SIZE_H / 2, '交给你操作了！', '#7dffe0');
     } else if (c.type === 'l2') {
       G.hostageRegenT = 500;
       fillHostages();
@@ -2543,7 +2592,7 @@
     const advanceLines = () => {
       if (G.dialogue) return false;
       if (c.lineIdx >= c.lines.length) return true;
-      if (c.phaseT < 240) return false;
+      if (c.phaseT < 140) return false;
       const ln = c.lines[c.lineIdx++];
       say(ln[0], ln[1]);
       c.phaseT = 0;
@@ -2558,8 +2607,8 @@
         if (G.rescued >= c.targetRescued) {
           c.phase = 'talk1'; c.phaseT = 0; c.lineIdx = 0;
           c.lines = [
-            ['很好！已经有 ' + G.snake.length + ' 个人的小队了。', 2000],
-            ['接下来交给你：避开地雷和巡逻兵，营救满 ' + LEVEL1_RESCUE_GOAL + ' 名人质就过关！', 3200],
+            ['很好！现在有 ' + G.snake.length + ' 个人了。', 1000],
+            ['接下来交给你：避开地雷和巡逻兵，救满 ' + LEVEL1_RESCUE_GOAL + ' 名人质过关！', 1900],
           ];
           G.queue = [];
           return;
@@ -2593,20 +2642,23 @@
         if (!aliveA) {
           // 第一座塔已被自动强攻攻破 → 讲解弱点
           c.phase = 'talk1'; c.phaseT = 0; c.lineIdx = 0;
+          const remainTowers = G.enemies.filter(e => e.levelTower).length;
           c.lines = [
-            ['干得漂亮！损失了 4 名士兵，但攻破了这座塔。', 2600],
-            ['看塔的四周：带数字的钢板是「装甲墙」，撞有装甲的一面会多损失 3 名士兵！', 3400],
-            ['塔的弱点就是没有钢板的两侧——用剩下的 ' + G.snake.length + ' 名士兵，从无装甲的一侧击毁上方另一座塔！', 3600],
+            ['干得漂亮！损失 4 人攻破一座塔。', 1200],
+            ['带数字的钢板是装甲墙：撞有装甲的面会多损失 3 人！', 2000],
+            ['弱点是没有钢板的两侧——用剩下的 ' + G.snake.length + ' 人击毁剩下 ' + remainTowers + ' 座塔！', 2000],
           ];
           G.queue = [];
           return;
         }
         if (!G.assault && G.state === 'playing') {
           const head = G.snake[0];
-          // 先走到第一座塔左侧的 (10,16)，再向右撞进它的左侧面（无装甲，耗兵 4）
-          if (head.x === 10 && head.y === 16) enqueueDir({ x: 1, y: 0 }, true);
+          // 先走到第一座塔左侧的待命格 (towerA.x-2, towerA.y+1)，再向右撞进它的左侧面（无装甲，耗兵 4）
+          const ax = towerA.x - 1, ay = towerA.y + 1; // 塔左侧相邻格
+          const rx = ax - 1;                           // 待命格：再左一格，向右推进
+          if (head.y === ay && (head.x === rx || head.x === ax)) enqueueDir({ x: 1, y: 0 }, true);
           else {
-            const dir = autoStepToward(10, 16);
+            const dir = autoStepToward(rx, ay);
             if (dir) enqueueDir(dir, true);
           }
         }
@@ -2616,60 +2668,48 @@
         if (advanceLines()) finishCutscene(false);
         return;
       }
-    } else if (c.type === 'l3') {
+    } else if (c.type === 'l3' || c.type === 'l4') {
       if (advanceLines()) finishCutscene(false);
       return;
     }
   }
-  // 对白横幅：画在战场底部（指挥官头像 + 白字对白），自动消失；演出中提示点击/空格跳过
-  function drawDialogue(t) {
-    const d = G.dialogue;
-    if (!d) return;
-    const fadeIn = Math.min(1, d.t / 160);
-    const fadeOut = Math.min(1, Math.max(0, (d.dur - d.t) / 220));
-    const alpha = Math.min(fadeIn, fadeOut);
-    const W = VIEW_W;
-    const boxH = 66;
-    const bx = 24, bw = W - 48;
-    const by = VIEW_H - boxH - 34 + (1 - fadeIn) * 8;
+  // 等待首次操作提示：演出结束、控制权交给玩家后，部队原地待命，推动摇杆 / 按方向键才开始行动
+  function drawAwaitPrompt(t) {
+    if (!G.awaitInput || G.state !== 'playing') return;
+    const pulse = 0.72 + 0.28 * Math.sin(t / 260);
+    const W = 330, H = 42;
+    const x = (VIEW_W - W) / 2, y = WALL + SIZE_H - 66;
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = 'rgba(6, 14, 22, 0.88)';
-    roundRectPath(bx, by, bw, boxH, 14); ctx.fill();
-    ctx.strokeStyle = 'rgba(125, 255, 224, 0.65)';
+    ctx.globalAlpha = 0.9 * pulse;
+    ctx.fillStyle = 'rgba(6, 14, 22, 0.86)';
+    roundRectPath(x, y, W, H, 21); ctx.fill();
+    ctx.strokeStyle = 'rgba(125, 255, 224, 0.8)';
     ctx.lineWidth = 1.6;
-    roundRectPath(bx, by, bw, boxH, 14); ctx.stroke();
-    // 指挥官头像
-    const fx = bx + 32, fy = by + boxH / 2;
-    drawQQFace(fx, fy, 17, 'cool', t, null);
-    ctx.fillStyle = '#2f6b2c';
-    ctx.beginPath(); ctx.arc(fx, fy - 6, 18, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.beginPath(); ctx.arc(fx, fy - 17, 2.4, 0, Math.PI * 2); ctx.fill();
-    // 文本（自动换行，最多 2 行）
-    ctx.fillStyle = '#eaf4ff';
-    ctx.font = 'bold 15px system-ui, "Microsoft YaHei", sans-serif';
-    ctx.textAlign = 'left';
+    roundRectPath(x, y, W, H, 21); ctx.stroke();
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = '#7dffe0';
+    ctx.font = 'bold 16px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const maxW = bw - 76;
-    const lines = [];
-    let cur = '';
-    for (const ch of d.text) {
-      if (ctx.measureText(cur + ch).width > maxW && cur.length) { lines.push(cur); cur = ch; } else cur += ch;
-    }
-    if (cur) lines.push(cur);
-    const shown = lines.slice(0, 2);
-    const startY = by + boxH / 2 - (shown.length - 1) * 9;
-    for (let i = 0; i < shown.length; i++) ctx.fillText(shown[i], bx + 60, startY + i * 19);
-    if (cutsceneActive()) {
-      ctx.font = '10px system-ui, "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = 'rgba(160, 190, 220, 0.78)';
-      ctx.textAlign = 'right';
-      ctx.fillText('点击画面 / 空格 跳过演出 ▶', bx + bw - 10, by + boxH - 9);
-    }
+    ctx.fillText('推动摇杆 / 方向键 开始行动', VIEW_W / 2, y + H / 2 + 1);
     ctx.restore();
   }
-
+  // 对话框 DOM 同步（固定在屏幕底部、占 ≥1/4 屏幕的指挥官对话框；演出期间显示，不可打断）
+  let lastDlgShown = null, lastDlgTextVal = null;
+  function syncDialogueDom() {
+    if (!dialogueBoxEl) return;
+    const d = G.dialogue;
+    const show = !!(d && G.state === 'playing');
+    const text = show ? d.text : '';
+    if (show !== lastDlgShown) {
+      lastDlgShown = show;
+      if (dialogueBoxEl.classList) dialogueBoxEl.classList.toggle('show', show);
+    }
+    if (text !== lastDlgTextVal) {
+      lastDlgTextVal = text;
+      if (dlgTextEl) dlgTextEl.textContent = text;
+    }
+  }
   function restartRun() {
     ensureAudio();
     if (G.mode === 'level' && G.level) return startLevel(G.level);
@@ -2710,6 +2750,7 @@
   }
   function pause() {
     if (G.state !== 'playing') return;
+    if (cutsceneActive()) return; // 演出不可打断：演出期间不能暂停 / 退出
     G.state = 'paused';
     renderOverlay();
     updateHUD();
@@ -2738,6 +2779,7 @@
     G.cam = null;
     G.cutscene = null;
     G.dialogue = null;
+    G.awaitInput = false;
 
     if (cause === 'mine') {
       G.shake = 16;
@@ -3224,6 +3266,7 @@
   // ====================== 单步移动 ======================
   // 当前实际移动间隔：永久减速按档数累加（每档 +10%），定时减速期间再乘一个小幅倍率；蛇头在湖泊里持续减速
   function effStepMs() {
+    if (G.cutscene && G.cutscene.active && G.cutscene.phase === 'auto') return 105; // 演出自动演示：加速行进，尽量简短
     let ms = G.stepMs * (1 + PERM_SLOW_PER_TIER * G.permSlow);
     if (G.slowMs > 0) ms *= SLOW_FACTOR;
     const h = G.snake[0];
@@ -5137,7 +5180,7 @@
       }
 
       // 动态难度：部队很少 / 上限提高时，每隔约 2.2 秒补刷 1 个人质直到达到当前上限（受我方有利物总名额 4 限制）
-      if (!cutsceneActive()) {
+      if (!cutsceneActive() && !G.awaitInput) {
         G.hostageRegenT -= dt;
         if (G.hostageRegenT <= 0) {
           G.hostageRegenT = HOSTAGE_REGEN_MS;
@@ -5176,7 +5219,7 @@
             assaultTick();
           }
           G.acc = 0;
-        } else {
+        } else if (!G.awaitInput) {
           G.acc += dt;
           let guard = 0;
           while (G.acc >= effStepMs() && guard++ < 4) {
@@ -5190,12 +5233,12 @@
         if (G.state === 'playing') {
           // 其它实体：强攻逐个结算期间以半速继续推进（子弹 / 炮塔 / 强敌 / 巡逻兵 / 道具计时等）
           const wdt = G.assault ? dt * 0.5 : dt;
-          const cutNow = cutsceneActive(); // 开场演出期间：除自动演示外，其它刷新/敌人暂停
+          const cutNow = cutsceneActive() || G.awaitInput; // 开场演出 / 等待玩家首次操作期间：其它刷新与敌人暂停
           // 铁头格挡次数不超过当前部队人数（减员后超出部分作废）
           if (G.blocks > G.snake.length) G.blocks = G.snake.length;
           if (!cutNow) updateItems(wdt);
           if (!cutNow && G.state === 'playing') updateBombCarried(wdt);
-          updateRocket(wdt);
+          if (!cutNow) updateRocket(wdt);
           if (!cutNow && G.state === 'playing') updateMines(wdt);
           if (!cutNow) updateEnemies(wdt);
           if (!cutNow && G.state === 'playing') updateBoss(wdt);
@@ -8469,10 +8512,14 @@
     ctx.font = 'bold 14px system-ui, "Microsoft YaHei", sans-serif';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
     ctx.shadowBlur = 4;
+    const hideScore = levelScoreHidden();
     for (const f of G.floaters) {
+      let txt = f.text;
+      if (hideScore) txt = txt.replace(/\s*\+\d+(?!\s*[兵档])/g, '').trim(); // 关卡不记录分数：飘字去掉得分部分
+      if (!txt) continue;
       ctx.globalAlpha = Math.max(0, Math.min(1, (f.life / f.max) * 1.5));
       ctx.fillStyle = f.color;
-      ctx.fillText(f.text, f.x, f.y);
+      ctx.fillText(txt, f.x, f.y);
     }
     ctx.restore();
   }
@@ -8818,8 +8865,9 @@
     if (G.state === 'dying' || G.state === 'over') drawDeathOverlay(t);
     // 开场入场动画（飞机飞过 + 主角乘降落伞空降 + 「任务开始!」提示）
     if (G.state === 'intro') drawIntro(t);
-    // 指挥官对白横幅（演出 / 关卡提示）
-    drawDialogue(t);
+    // 等待首次操作提示 + 指挥官对话框（DOM，固定在屏幕底部）
+    drawAwaitPrompt(t);
+    syncDialogueDom();
 
     updateHUD();
   }
@@ -8982,9 +9030,26 @@
   }
 
   // ====================== HUD / 遮罩层 ======================
+  // 关卡模式不记录分数，除非目标与分数有关（第 3 关：累计 500 分）
+  function levelScoreHidden() { return G.mode === 'level' && G.level > 0 && G.level !== 3; }
+  // 胜利条件（显示在分数栏位置）：返回 { label, val }；无尽模式返回 null
+  function goalInfo() {
+    if (!(G.mode === 'level' && G.level)) return null;
+    if (G.level === 1) return { label: '🎯 救人质', val: Math.min(G.rescued, LEVEL1_RESCUE_GOAL) + '/' + LEVEL1_RESCUE_GOAL };
+    if (G.level === 2) {
+      const left = G.enemies.filter(e => e.levelTower).length;
+      const total = G.levelTowerTotal || 3;
+      return { label: '🎯 毁塔', val: Math.max(0, total - left) + '/' + total };
+    }
+    if (G.level === 3) return { label: '🎯 分数', val: Math.min(G.score, LEVEL3_SCORE_GOAL) + '/' + LEVEL3_SCORE_GOAL };
+    if (G.level === 4) {
+      const hp = G.boss ? Math.max(0, G.boss.hp) : (G.levelMiniSpawned && G.bossDefeated ? 0 : MINI_BOSS_HP);
+      return { label: '🎯 小BOSS', val: hp + '/' + MINI_BOSS_HP };
+    }
+    return null;
+  }
   let lastBuffsHtml = '';
   function updateHUD() {
-    scoreEl.textContent = G.score;
     bestEl.textContent = G.best;
     const n = G.snake.length;
     troopsEl.textContent = n;
@@ -9003,7 +9068,15 @@
     if (muteBtnM) muteBtnM.textContent = muted ? '🔇' : '🔊';
     if (pauseBtnM) pauseBtnM.textContent = (G.state === 'playing' || G.state === 'intro') ? '⏸'
       : (G.state === 'over' || G.state === 'dying' || G.state === 'levelclear') ? '↻' : '▶';
-    if (mScoreEl) mScoreEl.textContent = G.score;
+    // 分数栏：关卡模式显示胜利条件（进度），无尽模式显示分数
+    const gi = goalInfo();
+    const hudLabel = gi ? gi.label : '分数';
+    const hudVal = gi ? gi.val : String(G.score);
+    if (mScoreLabel) mScoreLabel.textContent = hudLabel;
+    if (mScoreEl) mScoreEl.textContent = hudVal;
+    if (scoreLabel) scoreLabel.textContent = hudLabel;
+    if (scoreEl) scoreEl.textContent = hudVal;
+    if (bestStatEl && bestStatEl.style) bestStatEl.style.display = gi ? 'none' : '';
     if (mTroopsEl) mTroopsEl.textContent = n;
     if (mTroopsWrap) {
       mTroopsWrap.classList.toggle('ok', n > ENEMY_HP_MAX);
@@ -9014,16 +9087,6 @@
     if (G.ammo > G.snake.length) G.ammo = G.snake.length; // 可发射数不超过部队人数
     const parts = [];
     const heroDef = heroById(G.hero);
-    // 教学关卡目标（图标 + 进度）
-    if (G.mode === 'level' && G.level) {
-      if (G.level === 1) parts.push(`<span class="buff goal" title="关卡目标：营救 ${LEVEL1_RESCUE_GOAL} 名人质">🎯 🧍 ${Math.min(G.rescued, LEVEL1_RESCUE_GOAL)}/${LEVEL1_RESCUE_GOAL}</span>`);
-      else if (G.level === 2) {
-        const left = G.enemies.filter(e => e.levelTower).length;
-        const total = G.levelTowerTotal || 2;
-        parts.push(`<span class="buff goal" title="关卡目标：击毁 2 座塔">🎯 🏰 ${Math.max(0, total - left)}/${total}</span>`);
-      } else if (G.level === 3) parts.push(`<span class="buff goal" title="关卡目标：累计达到 ${LEVEL3_SCORE_GOAL} 分">🎯 ⭐ ${Math.min(G.score, LEVEL3_SCORE_GOAL)}/${LEVEL3_SCORE_GOAL}</span>`);
-      else if (G.level === 4) parts.push(`<span class="buff goal" title="关卡目标：击败小 BOSS">🎯 👑</span>`);
-    }
     if (G.hero === 'commander') parts.push(`<span class="buff hero" title="指挥官：每营救 4 个人质，额外发现 1 个人质">${heroDef.icon} ${G.rescueProgress % 4}/4</span>`);
     else parts.push(`<span class="buff hero" title="出战英雄：${escHtml(heroDef.name)}">${heroDef.icon}</span>`);
     if (G.hero === 'assassin' && G.chain > 0) parts.push(`<span class="buff chain" title="刺客连斩层数">🗡️ ×${G.chain}</span>`);
@@ -9547,6 +9610,10 @@
       if (G.state === 'ready') requestEndlessStart();
       if (G.state === 'playing') {
         const [x, y] = KEY_DIRS[k];
+        if (G.awaitInput) {
+          if (x === -G.dir.x && y === -G.dir.y) return; // 反向无效：继续等待有效方向
+          G.awaitInput = false; // 玩家按方向键后才开始行动
+        }
         enqueueDir({ x, y });
       }
       return;
@@ -9559,7 +9626,7 @@
       else if (G.state === 'over') restartRun();
       else if (G.state === 'levelclear') advanceLevelAfterClear();
       else if (G.state === 'intro') skipIntro();
-      else if (G.state === 'playing') { if (cutsceneActive()) finishCutscene(true); else pause(); }
+      else if (G.state === 'playing') { if (!cutsceneActive()) pause(); } // 演出不可打断：空格不跳过
       else if (G.state === 'paused') resume();
       return;
     }
@@ -9581,7 +9648,7 @@
       return;
     }
     if (k === 'r') {
-      if (!e.repeat && G.state !== 'dying') restartRun();
+      if (!e.repeat && G.state !== 'dying' && !cutsceneActive()) restartRun(); // 演出不可打断
     }
   });
 
@@ -9590,7 +9657,7 @@
   let touchStart = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (G.state === 'intro') skipIntro(); // 入场动画期间点一下画面＝提前开始
-    if (cutsceneActive()) { finishCutscene(true); return; } // 演出期间点画面＝跳过演出
+    if (cutsceneActive()) return; // 演出不可打断：点画面不跳过
     if (TOUCH_UI || e.pointerType === 'touch') { touchStart = null; return; }
     touchStart = { x: e.clientX, y: e.clientY, id: e.pointerId };
   });
@@ -9602,8 +9669,12 @@
     if (Math.hypot(dx, dy) < 24) return;
     ensureAudio();
     if (G.state !== 'playing') return;
-    if (Math.abs(dx) > Math.abs(dy)) enqueueDir({ x: dx > 0 ? 1 : -1, y: 0 });
-    else enqueueDir({ x: 0, y: dy > 0 ? 1 : -1 });
+    const d = Math.abs(dx) > Math.abs(dy) ? { x: dx > 0 ? 1 : -1, y: 0 } : { x: 0, y: dy > 0 ? 1 : -1 };
+    if (G.awaitInput) {
+      if (d.x === -G.dir.x && d.y === -G.dir.y) return;
+      G.awaitInput = false;
+    }
+    enqueueDir(d);
   });
   canvas.addEventListener('pointercancel', () => { touchStart = null; });
 
@@ -9653,13 +9724,17 @@
     if (joyKnob && joyKnob.style) joyKnob.style.transform = `translate(${ox.toFixed(1)}px, ${oy.toFixed(1)}px)`;
     if (dist < JOY_DEAD) { joyDir = null; joyPaint(false); return; } // 轻触/抖动不转向
     if (G.state !== 'playing') { joyDir = null; joyPaint(false); return; } // 入场动画 / 暂停 / 结算期间不响应转向
-    if (cutsceneActive()) { joyDir = null; joyPaint(false); return; } // 开场演出期间不响应方向（点击/拖动可跳过演出）
+    if (cutsceneActive()) { joyDir = null; joyPaint(false); return; } // 开场演出期间不响应方向（演出不可打断）
     const nd = joyAxisDir(dx, dy);
     // 新方向上的拉伸量：沿该方向必须推过半程以上才算数
     const pull = nd.x !== 0 ? dx * nd.x : dy * nd.y;
     if (!joyDir) {
       // 从静止出发：轻触 / 浅推不转向，过半才锁定并出发
       if (pull >= JOY_TURN) {
+        if (G.awaitInput) {
+          if (nd.x === -G.dir.x && nd.y === -G.dir.y) { joyPaint(false); return; }
+          G.awaitInput = false;
+        }
         joyDir = nd;
         enqueueDir(nd);
         joyHaptic(6);
@@ -9702,7 +9777,8 @@
       ensureAudio();
       if (G.state === 'intro') skipIntro();
       else if (G.state === 'ready' || G.state === 'over') startGame();
-      else if (cutsceneActive()) finishCutscene(true); // 点摇杆＝跳过演出并立刻接管
+      else if (cutsceneActive()) { /* 演出不可打断：点摇杆不跳过 */ }
+      else if (G.awaitInput) G.awaitInput = false; // 触碰摇杆后部队才开始行动
       // 关键：以按下点作为本次拖动的原点（而不是圆盘中心），这样无论左手/右手、按在圆盘哪个位置，
       // 都是「从按下处拖出半程才出发」，不会因为按在边缘就瞬间触发某个方向
       joyCenter = { x: e.clientX, y: e.clientY };
