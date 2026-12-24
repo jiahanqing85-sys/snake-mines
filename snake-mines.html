@@ -198,6 +198,14 @@
   }
   .over-stats .k { font-size: 11px; color: #8b9bc4; letter-spacing: .1em; }
   .over-stats .v { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  .run-recap {
+    display: flex; flex-direction: column; gap: 2px; width: 100%; max-width: 332px;
+    padding: 6px 10px; border-radius: 12px; text-align: left;
+    font-size: 11px; line-height: 1.55; color: #9fb0d6;
+    background: rgba(255, 255, 255, .045); border: 1px solid rgba(140, 180, 255, .14);
+  }
+  .run-recap b { color: #dbe7ff; font-weight: 700; }
+  .run-recap .rc-title { color: #7dffe0; font-weight: 800; letter-spacing: .06em; }
   .newbest { font-size: 13px; font-weight: 700; color: #ffd166; letter-spacing: .05em; }
   .hint { font-size: 12px; color: #7f8eb4; line-height: 1.6; }
 
@@ -667,16 +675,17 @@
   const ARMOR_CRACK_RATIO = 0.5; // 抵挡值 ≤ 50% 上限 → 裂痕装甲
   const BOSS_FREE_SKILL_HP = 3;  // 强敌血量 ≤ 3 时，释放技能不再自损血量
   const ENEMY_ARM_MS = 1700;  // 敌军阵地生成前的预警时间
-  // 炮塔（普通塔）射击节奏：初始更慢，随轮次（已击败强敌数）逐轮加快
-  const ENEMY_FIRST_SHOT = 1600;  // 激活后首次开火延迟（基础值，随轮次缩短）
-  const ENEMY_FIRE_MIN = 2800, ENEMY_FIRE_VAR = 900; // 射击间隔 2.8~3.7 秒（基础值，随轮次缩短）
-  const TURRET_FIRE_ROUND_SCALE = 0.84; // 每击败一轮强敌，射击间隔 ×0.84（射速成长约 +19%）
-  const TURRET_FIRE_MIN_MS = 1000;      // 射击间隔下限（轮次再高也不会更快于此）
+  // 炮塔（普通塔）射击节奏：首次开火延迟较长（2.2 秒）；之后射击间隔随分数平滑加快（每 200 分 −4%，下限 1.1 秒）
+  const ENEMY_FIRST_SHOT = 2200;  // 激活后首次开火延迟（基础值，随分数加快而缩短）
+  const ENEMY_FIRE_MIN = 2800, ENEMY_FIRE_VAR = 900; // 射击间隔 2.8~3.7 秒（基础值）
+  const TURRET_FIRE_STEP_SCORE = 200;    // 每得 200 分，射击节奏加快约 4%
+  const TURRET_FIRE_STEP_SCALE = 0.96;
+  const TURRET_FIRE_MIN_MS = 1100;       // 射击间隔下限（再高分数也不会更快于此）
   function turretFireScale() {
-    return Math.pow(TURRET_FIRE_ROUND_SCALE, Math.max(0, G.bossKills || 0));
+    return Math.pow(TURRET_FIRE_STEP_SCALE, Math.max(0, G.score || 0) / TURRET_FIRE_STEP_SCORE);
   }
   function enemyFirstShot() {
-    return Math.max(650, Math.round(ENEMY_FIRST_SHOT * turretFireScale()));
+    return Math.max(700, Math.round(ENEMY_FIRST_SHOT * turretFireScale()));
   }
   function enemyFireInterval() {
     return Math.max(TURRET_FIRE_MIN_MS, Math.round((ENEMY_FIRE_MIN + Math.random() * ENEMY_FIRE_VAR) * turretFireScale()));
@@ -709,7 +718,7 @@
   const ITEM_FIRST_SPAWN = 6000;   // 第一个道具出现时间
   const ITEM_SPAWN_MIN = 9000, ITEM_SPAWN_VAR = 4000; // 之后的刷新间隔 9~13 秒
   const ITEM_LIFE_MS = 12000;      // 道具限时存在 12 秒（与炸药包一致）
-  const ITEM_MAX_ON_FIELD = 1;     // 场上同时最多 1 个道具
+  const ITEM_MAX_ON_FIELD = 2;     // 场上同时最多 2 个道具
   const DEMO_ITEM_FIRST = 3500;    // 爆破鬼才：第一个道具出现时间
   const DEMO_ITEM_MIN = 5500, DEMO_ITEM_VAR = 2500; // 爆破鬼才：之后刷新间隔 5.5~8 秒（更常刷出炸药包）
   const BOMB_RADIUS = 6 * 1.3 * CELL; // 冲击波大范围半径（6 格 ×1.3 = 7.8 格，范围提升 30%）
@@ -1727,13 +1736,13 @@
     const sep = gap == null ? TOWER_MIN_GAP : gap;
     return x < ox + osize + sep && x + size + sep > ox && y < oy + osize + sep && y + size + sep > oy;
   }
-  // 塔的新落点是否与场上其它塔 / 监狱 / 强敌保持至少 2 格距离
-  function towerSpotClear(x, y) {
+  // 塔的新落点是否与场上其它塔 / 监狱 / 强敌保持至少 gap 格距离（默认 2 格；拥挤时可按 1→0 放宽）
+  function towerSpotClear(x, y, gap) {
     const sz = ENEMY_SIZE;
-    for (const e of G.enemies) if (blockTooClose(x, y, sz, e.x, e.y, sz)) return false;
-    if (G.prison && blockTooClose(x, y, sz, G.prison.x, G.prison.y, sz)) return false;
-    if (G.boss && blockTooClose(x, y, sz, G.boss.x, G.boss.y, BOSS_SIZE)) return false;
-    if (G.flameTowers) for (const ft of G.flameTowers) if (blockTooClose(x, y, sz, ft.x, ft.y, FLAME_SIZE)) return false;
+    for (const e of G.enemies) if (blockTooClose(x, y, sz, e.x, e.y, sz, gap)) return false;
+    if (G.prison && blockTooClose(x, y, sz, G.prison.x, G.prison.y, sz, gap)) return false;
+    if (G.boss && blockTooClose(x, y, sz, G.boss.x, G.boss.y, BOSS_SIZE, gap)) return false;
+    if (G.flameTowers) for (const ft of G.flameTowers) if (blockTooClose(x, y, sz, ft.x, ft.y, FLAME_SIZE, gap)) return false;
     return true;
   }
   function pickEnemySpot() {
@@ -1747,26 +1756,29 @@
         if (ax >= 0 && ay >= 0 && ax < COLS && ay < ROWS) ahead.add(keyOf(ax, ay));
       }
     }
-    for (const minDist of [6, 3, 1]) {
-      const spots = [];
-      for (let y = 1; y <= ROWS - ENEMY_SIZE - 1; y++) {
-        for (let x = 1; x <= COLS - ENEMY_SIZE - 1; x++) {
-          let ok = true;
-          let dist = 99;
-          if (!towerSpotClear(x, y)) continue; // 塔与塔、塔与强敌之间至少间隔 2 格
-          for (let dy = 0; dy < ENEMY_SIZE && ok; dy++) {
-            for (let dx = 0; dx < ENEMY_SIZE && ok; dx++) {
-              const cx = x + dx, cy = y + dy;
-              if (isBush(cx, cy) || isLake(cx, cy)) { ok = false; break; } // 塔阵地不长在草丛/湖泊里
-              if (cellTaken(cx, cy, { snake: true, hostages: true, mines: true, enemies: true, roamers: true }) ||
-                  ahead.has(keyOf(cx, cy))) { ok = false; break; }
-              dist = Math.min(dist, Math.abs(cx - head.x) + Math.abs(cy - head.y));
+    // 优先满足「与其它塔 / 强敌至少间隔 2 格」；若实在找不到位置，依次放宽为 1 格 → 0 格（只要不重叠就换个位置刷），保证一定能刷出塔
+    for (const gap of [TOWER_MIN_GAP, 1, 0]) {
+      for (const minDist of [6, 3, 1]) {
+        const spots = [];
+        for (let y = 1; y <= ROWS - ENEMY_SIZE - 1; y++) {
+          for (let x = 1; x <= COLS - ENEMY_SIZE - 1; x++) {
+            let ok = true;
+            let dist = 99;
+            if (!towerSpotClear(x, y, gap)) continue;
+            for (let dy = 0; dy < ENEMY_SIZE && ok; dy++) {
+              for (let dx = 0; dx < ENEMY_SIZE && ok; dx++) {
+                const cx = x + dx, cy = y + dy;
+                if (isBush(cx, cy) || isLake(cx, cy)) { ok = false; break; } // 塔阵地不长在草丛/湖泊里
+                if (cellTaken(cx, cy, { snake: true, hostages: true, mines: true, enemies: true, roamers: true }) ||
+                    ahead.has(keyOf(cx, cy))) { ok = false; break; }
+                dist = Math.min(dist, Math.abs(cx - head.x) + Math.abs(cy - head.y));
+              }
             }
+            if (ok && dist >= minDist) spots.push({ x, y });
           }
-          if (ok && dist >= minDist) spots.push({ x, y });
         }
+        if (spots.length) return spots[(Math.random() * spots.length) | 0];
       }
-      if (spots.length) return spots[(Math.random() * spots.length) | 0];
     }
     return null;
   }
@@ -2035,6 +2047,7 @@
       cause: G.cause, loot: rl.stats.loot, assaults: rl.stats.assaults, damage: rl.stats.damage,
       events: rl.events.slice(-320),
     };
+    G.lastRunSummary = summary;
     const list = runLogLoad();
     list.push(summary);
     while (list.length > RUNLOG_MAX_RUNS) list.shift();
@@ -2094,6 +2107,7 @@
     G.assault = null;
     G.cam = null;
     G.runLog = null;
+    G.lastRunSummary = null;
     G.introT = 0;
     G.introDur = 0;
     G.introLanded = false;
@@ -4617,7 +4631,12 @@
         }
 
         if (G.assault) {
-          // 强攻逐个「人头」结算演出：暂停蛇的移动和其它实体行动，只推进结算节拍（镜头聚焦）
+          // 若强攻目标已被其它方式摧毁，结束本次演出
+          const aRef = G.assault.ref;
+          if ((G.assault.kind === 'enemy' && G.enemies.indexOf(aRef) < 0) || (G.assault.kind === 'boss' && G.boss !== aRef)) G.assault = null;
+        }
+        if (G.assault) {
+          // 强攻逐个「人头」结算演出：蛇停在原地、镜头保持聚焦；结算节拍全速推进，其它实体以半速继续行动
           G.assault.timer -= dt;
           let guardA = 0;
           while (G.assault && G.assault.timer <= 0 && guardA++ < 6) {
@@ -4636,22 +4655,24 @@
             if (G.assault) { G.acc = 0; break; }
           }
         }
-        if (G.state === 'playing' && !G.assault) {
+        if (G.state === 'playing') {
+          // 其它实体：强攻逐个结算期间以半速继续推进（子弹 / 炮塔 / 强敌 / 巡逻兵 / 道具计时等）
+          const wdt = G.assault ? dt * 0.5 : dt;
           // 铁头格挡次数不超过当前部队人数（减员后超出部分作废）
           if (G.blocks > G.snake.length) G.blocks = G.snake.length;
-          updateItems(dt);
-          if (G.state === 'playing') updateBombCarried(dt);
-          updateRocket(dt);
-          if (G.state === 'playing') updateMines(dt);
-          updateEnemies(dt);
-          if (G.state === 'playing') updateBoss(dt);
-          if (G.state === 'playing') updateAssassinAttack(dt);
-          if (G.state === 'playing') updateRoamers(dt);
-          if (G.state === 'playing') updateFlameTowers(dt);
-          if (G.state === 'playing') updateFireCells(dt);
-          if (G.state === 'playing') updateRoamerWaves(dt);
-          if (G.state === 'playing') updateBullets(dt);
-          if (G.state === 'playing') updateShooting(dt);
+          updateItems(wdt);
+          if (G.state === 'playing') updateBombCarried(wdt);
+          updateRocket(wdt);
+          if (G.state === 'playing') updateMines(wdt);
+          updateEnemies(wdt);
+          if (G.state === 'playing') updateBoss(wdt);
+          if (G.state === 'playing') updateAssassinAttack(wdt);
+          if (G.state === 'playing') updateRoamers(wdt);
+          if (G.state === 'playing') updateFlameTowers(wdt);
+          if (G.state === 'playing') updateFireCells(wdt);
+          if (G.state === 'playing') updateRoamerWaves(wdt);
+          if (G.state === 'playing') updateBullets(wdt);
+          if (G.state === 'playing') updateShooting(wdt);
         }
       }
     } else if (G.state === 'intro') {
@@ -6789,6 +6810,33 @@
             ctx.closePath(); ctx.fill();
           }
           ctx.restore();
+          // 简单预警：猎犬靠近玩家（≤2 格）时，在它下一步要冲进的格子闪红提示
+          const hd = G.snake[0];
+          if (hd && G.state === 'playing') {
+            const md = Math.abs(r.x - hd.x) + Math.abs(r.y - hd.y);
+            if (md <= 2) {
+              const nxt = roamerNextStep(r);
+              if (nxt) {
+                const wp = 0.5 + 0.5 * Math.sin(t / 90);
+                const wx = nxt.x * CELL, wy = nxt.y * CELL;
+                ctx.save();
+                ctx.fillStyle = 'rgba(255, 50, 60, ' + (0.14 + 0.16 * wp) + ')';
+                roundRectPath(wx + 3, wy + 3, CELL - 6, CELL - 6, 7); ctx.fill();
+                ctx.strokeStyle = 'rgba(255, 90, 90, ' + (0.55 + 0.4 * wp) + ')';
+                ctx.lineWidth = 2.4;
+                ctx.setLineDash([5, 4]);
+                ctx.lineDashOffset = -(t / 40) % 9;
+                roundRectPath(wx + 3, wy + 3, CELL - 6, CELL - 6, 7); ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = 'rgba(255, 225, 215, ' + (0.7 + 0.3 * wp) + ')';
+                ctx.font = 'bold 18px system-ui, "Microsoft YaHei", sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.9)'; ctx.shadowBlur = 4;
+                ctx.fillText('!', wx + CELL / 2, wy + CELL / 2 + 1);
+                ctx.restore();
+              }
+            }
+          }
         } else {
           ctx.save();
           ctx.shadowColor = 'rgba(255, 70, 50, 0.85)';
@@ -8481,7 +8529,7 @@
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败强敌 1 后还会刷出更快的猎犬怪（+30）；场上无强敌且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>强敌：800 分刷新（先全屏警报）· 4×4 · 20 血；击败后再获得 800+100×轮次 分刷新下一轮更强形态；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；强敌是 4×4。阶段 1＝开局→强敌 1 死亡；阶段 2＝强敌 1 死亡→强敌 2 死亡；阶段 3＝强敌 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面额外 +3 兵；巡逻兵 −1 兵 +20 分；3×3 塔护甲最多 3 面；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、强敌每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱 / 道具）场上最多同时 4 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 1 个随机刷新、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/强敌 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>强敌 20 血：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；击败强敌后，<b>再获得 800 + 100 × 轮次 分</b>时刷新下一轮更强形态（30 血、9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败强敌：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1、护甲 +1 面（3×3 护甲最多 3 面），巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认指挥官，其余用积分解锁；每局结算的得分累加为积分）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（16 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔初始射速较低（首轮约 2.8~3.7 秒/发），每击败一轮强敌射速加快一档（间隔 ×0.84，最低 1 秒）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有强敌（含强敌预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→强敌 1 死亡；阶段 2：强敌 1 死亡→强敌 2 死亡；阶段 3：强敌 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2/3 才会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；强敌是 4×4。阶段 1＝开局→强敌 1 死亡；阶段 2＝强敌 1 死亡→强敌 2 死亡；阶段 3＝强敌 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面额外 +3 兵；巡逻兵 −1 兵 +20 分；3×3 塔护甲最多 3 面；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、强敌每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱 / 道具）场上最多同时 4 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 1 个随机刷新、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/强敌 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>强敌 20 血：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；击败强敌后，<b>再获得 800 + 100 × 轮次 分</b>时刷新下一轮更强形态（30 血、9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败强敌：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1、护甲 +1 面（3×3 护甲最多 3 面），巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认指挥官，其余用积分解锁；每局结算的得分累加为积分）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（16 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具最多同时存在 2 个；猎犬靠近时会闪红预警下一步落点；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有强敌（含强敌预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→强敌 1 死亡；阶段 2：强敌 1 死亡→强敌 2 死亡；阶段 3：强敌 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2/3 才会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   function mainMenuHtml() {
@@ -8670,6 +8718,21 @@
         rankHtml = `<div class="rank-keep">本局未超过你的最高分 ${rr.best} · 当前 ${myDiv.name} 第 ${rr.rankAfter} 名</div>`;
       }
     }
+    // 本局小结（来自对局记录器）：存活时长 / 解救 / 击杀 / 各来源掉兵 / 捡到的道具
+    let recapHtml = '';
+    const rs2 = G.lastRunSummary;
+    if (rs2) {
+      const secs = Math.max(0, Math.round((rs2.durationMs || 0) / 1000));
+      const mm = Math.floor(secs / 60), ss = secs % 60;
+      const dmgNames = { bullet: '子弹', shell: '强敌炮弹', roamer: '猎犬/巡逻兵', flame: '火焰', fire: '火海', bomb: '炸药包', other: '其它' };
+      const dmgParts = Object.keys(rs2.damage || {}).filter(k => rs2.damage[k] > 0).sort((a, b) => rs2.damage[b] - rs2.damage[a]).map(k => (dmgNames[k] || k) + ' ×' + rs2.damage[k]);
+      const lootParts = [['bomb', '💣', '炸药包'], ['gun', '🎯', '狙击枪'], ['rocket', '🚀', '火箭筒']].filter(x => rs2.loot && rs2.loot[x[0]] > 0).map(x => x[1] + '×' + rs2.loot[x[0]]);
+      recapHtml = '<div class="run-recap"><div class="rc-title">📝 本局小结</div>' +
+        '<div class="rc-line">⏱ <b>' + mm + ':' + String(ss).padStart(2, '0') + '</b> · 🧍 解救 <b>' + (rs2.rescued || 0) + '</b> · ☠ 击杀 <b>' + (rs2.kills || 0) + '</b> · 最高兵力 <b>' + (rs2.maxSquad || 0) + '</b>' + (rs2.bossKills ? ' · 击败强敌 <b>' + rs2.bossKills + '</b>' : '') + '</div>' +
+        '<div class="rc-line">掉兵来源：' + (dmgParts.length ? dmgParts.join(' · ') : '无伤') + '</div>' +
+        (lootParts.length ? '<div class="rc-line">捡到道具：' + lootParts.join(' · ') + '</div>' : '') +
+        '</div>';
+    }
     return `
       <div class="panel over-panel">
         <div class="eyebrow">MISSION FAILED</div>
@@ -8680,6 +8743,7 @@
           <div class="box"><div class="k">歼敌</div><div class="v" style="color:#ff8a7a">${G.kills}</div></div>
         </div>
         ${rankHtml}
+        ${recapHtml}
         <button type="button" class="btn" id="ovBtn">再次出击</button>
         <div class="menu-row">
           <button type="button" class="btn-ghost" id="ovBackMenu">🏠 主界面</button>

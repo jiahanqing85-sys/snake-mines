@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v14'; // v14: joystick base-follow + taller zone, new jail look, tower 敌袭 warning restored
+const CACHE = 'snake-squad-pwa-v15'; // v15: half-speed world during assault, 2 items, score-based turret fire rate (first shot 2.2s), hound warning, tower spawn fallback, game-over recap
 const ASSETS = [
   './snake-mines.html',
   './index.html',
