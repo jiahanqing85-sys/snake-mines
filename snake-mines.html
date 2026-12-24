@@ -1617,7 +1617,10 @@
     return cap;
   }
   // 动态：部队越多，敌人堡垒上限可提高到 3 个（≥15 兵）
-  function enemyCap() { return G.snake.length >= FORTRESS_3_SQUAD ? 3 : MAX_ENEMIES; }
+  function enemyCap() {
+    if (G.mode === 'level' && G.level === 4) return 1; // 第 4 关：场上最多只有 1 座塔
+    return G.snake.length >= FORTRESS_3_SQUAD ? 3 : MAX_ENEMIES;
+  }
   // 我方有利的东西（人质 + 监狱 + 炸药包）总数与名额
   function beneficialCount() {
     return G.hostages.length + (G.prison ? 1 : 0) + (G.items ? G.items.length : 0);
@@ -1630,7 +1633,8 @@
     return Math.max(0, Math.min(hostageCap(), MAX_BENEFICIAL - occupied));
   }
   function enemyInterval() {
-    if (G.mode === 'level' && (G.level === 3 || G.level === 4)) return 7000 + Math.random() * 2000; // 教学关 3/4：塔刷新更快
+    if (G.mode === 'level' && G.level === 4) return 14000 + Math.random() * 4000; // 第 4 关：塔刷新大幅放慢（约 14~18 秒 1 座，且最多 1 座）
+    if (G.mode === 'level' && G.level === 3) return 7000 + Math.random() * 2000; // 第 3 关：塔刷新稍快
     return G.bossSpawned ? BOSS_ENEMY_INTERVAL : 10500;
   }
   // 动态：部队越多，巡逻兵刷新越快（每多 1 名士兵间隔 −2%，最多 −55%）
@@ -2411,7 +2415,7 @@
       // 第 4 关：堡垒（15 血、释放技能自损血量）；小兵照常刷新；可捡道具与特殊人质；从 3 部队开始
       G.mineTimer = 6000;
       G.roamerTimer = 3000;
-      G.enemyTimer = 5000;
+      G.enemyTimer = 7000; // 首座塔 7 秒后才来，之后 14~18 秒 1 座
       G.itemTimer = 3500;
       G.levelMiniSpawned = false;
       placeTutorialSquad(3, 14); // 从 BOSS 区域下方一排（row 14）向右出发
@@ -7083,13 +7087,13 @@
     const [x, y, w, h] = r;
     const px = x + w / 2, py = y + h / 2;
     ctx.save();
-    ctx.font = 'bold 9px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.font = 'bold 10px system-ui, "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.lineWidth = 2.6;
-    ctx.strokeStyle = 'rgba(12, 14, 24, 0.92)';
+    ctx.lineWidth = 2.8;
+    ctx.strokeStyle = 'rgba(12, 14, 24, 0.95)';
     ctx.strokeText(String(value), px, py + 0.5);
-    ctx.fillStyle = '#fff6c8';
+    ctx.fillStyle = '#fff8d0';
     ctx.fillText(String(value), px, py + 0.5);
     ctx.restore();
   }
@@ -7107,55 +7111,114 @@
     drawArmorValue(r, val);
   }
 
+  // 金属铆钉：圆形高光 + 暗部 + 小亮点
+  function drawBolt(x, y, r, base) {
+    ctx.save();
+    ctx.fillStyle = base || '#c2cee2';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(22, 28, 44, 0.55)';
+    ctx.beginPath(); ctx.arc(x + r * 0.16, y + r * 0.2, r * 0.72, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.beginPath(); ctx.arc(x - r * 0.3, y - r * 0.34, r * 0.36, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  // 警示斜纹块（黄黑相间的角落装饰）
+  function hazardBlock(x, y, w, h, c1, c2, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha == null ? 1 : alpha;
+    roundRectPath(x, y, w, h, 2.5);
+    ctx.clip();
+    ctx.fillStyle = c1;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = c2;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    for (let k = -h; k < w + h; k += 7) {
+      ctx.moveTo(x + k, y + h);
+      ctx.lineTo(x + k + h, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  // 装甲钢板：金属拉丝渐变 + 倒角高光 + 两端铆钉
   function steelPlate(x, y, w, h, horizontal) {
     const g = horizontal
       ? ctx.createLinearGradient(x, y, x, y + h)
       : ctx.createLinearGradient(x, y, x + w, y);
-    g.addColorStop(0, '#e3ebf7');
-    g.addColorStop(0.45, '#98a6bf');
-    g.addColorStop(1, '#5d6a84');
+    g.addColorStop(0, '#f4f8ff');
+    g.addColorStop(0.28, '#c4d0e5');
+    g.addColorStop(0.62, '#8c9bb7');
+    g.addColorStop(1, '#4b5772');
     ctx.fillStyle = g;
-    roundRectPath(x, y, w, h, 3);
+    roundRectPath(x, y, w, h, 4);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(18, 24, 42, 0.9)';
-    ctx.lineWidth = 1.2;
-    roundRectPath(x, y, w, h, 3);
+    ctx.strokeStyle = 'rgba(13, 18, 32, 0.95)';
+    ctx.lineWidth = 1.4;
+    roundRectPath(x, y, w, h, 4);
     ctx.stroke();
-    // 铆钉
-    ctx.fillStyle = 'rgba(24, 32, 54, 0.85)';
+    // 内侧倒角高光 / 阴影
     if (horizontal) {
-      const cy = y + h / 2;
-      for (const fx of [0.12, 0.5, 0.88]) {
-        ctx.beginPath();
-        ctx.arc(x + w * fx, cy, 1.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x + 6, y + 2); ctx.lineTo(x + w - 6, y + 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(8, 12, 24, 0.45)';
+      ctx.beginPath(); ctx.moveTo(x + 6, y + h - 2); ctx.lineTo(x + w - 6, y + h - 2); ctx.stroke();
     } else {
-      const cx = x + w / 2;
-      for (const fy of [0.12, 0.5, 0.88]) {
-        ctx.beginPath();
-        ctx.arc(cx, y + h * fy, 1.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x + 2, y + 6); ctx.lineTo(x + 2, y + h - 6); ctx.stroke();
+      ctx.strokeStyle = 'rgba(8, 12, 24, 0.45)';
+      ctx.beginPath(); ctx.moveTo(x + w - 2, y + 6); ctx.lineTo(x + w - 2, y + h - 6); ctx.stroke();
+    }
+    // 两端铆钉
+    if (horizontal) {
+      const cy2 = y + h / 2;
+      for (const fx of [0.08, 0.24, 0.76, 0.92]) drawBolt(x + w * fx, cy2, 1.8, '#dce6f6');
+    } else {
+      const cx2 = x + w / 2;
+      for (const fy of [0.08, 0.24, 0.76, 0.92]) drawBolt(cx2, y + h * fy, 1.8, '#dce6f6');
     }
   }
 
+  // 3×3 塔的护甲：有护甲的一面是钢板块（带抵挡值/裂纹）；无护甲的一面画暗色凹槽 + 琥珀虚线（弱点提示）
   function drawArmorPlates(e, x0, y0, W) {
     const a = e.armor;
     if (!a) return;
     const ah = e.armorHp || {};
-    const th = 11;
-    const defs = [
-      ['top', [x0 + 6, y0 - 4, W - 12, th, true]],
-      ['bottom', [x0 + 6, y0 + W - th + 4, W - 12, th, true]],
-      ['left', [x0 - 4, y0 + 6, th, W - 12, false]],
-      ['right', [x0 + W - th + 4, y0 + 6, th, W - 12, false]],
-    ];
-    for (const [side, r] of defs) {
-      if (!a[side]) continue;
-      const val = ah[side] != null ? ah[side] : ARMOR_DURA;
-      steelPlate(r[0], r[1], r[2], r[3], r[4]);
-      drawArmorSurface(r, val, ARMOR_DURA, (e.seed || 0.3) + side.length);
+    const th = 12;
+    const sides = ['top', 'bottom', 'left', 'right'];
+    const rects = {
+      top: [x0 + 9, y0 - 4, W - 18, th, true],
+      bottom: [x0 + 9, y0 + W - th + 4, W - 18, th, true],
+      left: [x0 - 4, y0 + 9, th, W - 18, false],
+      right: [x0 + W - th + 4, y0 + 9, th, W - 18, false],
+    };
+    for (const side of sides) {
+      const r = rects[side];
+      if (a[side]) {
+        steelPlate(r[0], r[1], r[2], r[3], r[4]);
+        const val = ah[side] != null ? ah[side] : ARMOR_DURA;
+        drawArmorSurface(r, val, ARMOR_DURA, (e.seed || 0.3) + side.length);
+      } else {
+        ctx.save();
+        ctx.fillStyle = 'rgba(8, 6, 14, 0.55)';
+        const band = 5;
+        if (side === 'top') roundRectPath(x0 + 11, y0 + 4, W - 22, band, 2.5);
+        else if (side === 'bottom') roundRectPath(x0 + 11, y0 + W - 4 - band, W - 22, band, 2.5);
+        else if (side === 'left') roundRectPath(x0 + 4, y0 + 11, band, W - 22, 2.5);
+        else roundRectPath(x0 + W - 4 - band, y0 + 11, band, W - 22, 2.5);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 198, 98, 0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        if (side === 'top') { ctx.moveTo(x0 + 14, y0 + 6.5); ctx.lineTo(x0 + W - 14, y0 + 6.5); }
+        else if (side === 'bottom') { ctx.moveTo(x0 + 14, y0 + W - 6.5); ctx.lineTo(x0 + W - 14, y0 + W - 6.5); }
+        else if (side === 'left') { ctx.moveTo(x0 + 6.5, y0 + 14); ctx.lineTo(x0 + 6.5, y0 + W - 14); }
+        else { ctx.moveTo(x0 + W - 6.5, y0 + 14); ctx.lineTo(x0 + W - 6.5, y0 + W - 14); }
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   }
 
@@ -7226,7 +7289,6 @@
       } else {
         // 按当前最可能的接近方向，计算撞击这一面要消耗的兵力
         const side = approachSide(e);
-        const armored = !!(e.armor && e.armor[side]);
         const cost = assaultCost(e, side);
         const canKill = G.snake.length > cost;
         ctx.save();
@@ -7241,88 +7303,151 @@
           ctx.shadowBlur = 14;
         }
 
-        // 底座
-        const g = ctx.createLinearGradient(x0, y0, x0, y0 + W);
-        g.addColorStop(0, '#5a1626');
-        g.addColorStop(0.55, '#3a0e1c');
-        g.addColorStop(1, '#220813');
+        // 1) 落地阴影
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        roundRectPath(x0 + 5, y0 + 7, W - 10, W - 8, 14); ctx.fill();
+
+        // 2) 外层金属包边底座（深铁色装甲框）
+        let g = ctx.createLinearGradient(x0, y0, x0, y0 + W);
+        g.addColorStop(0, '#5b657e');
+        g.addColorStop(0.45, '#2d3446');
+        g.addColorStop(1, '#11151f');
         ctx.fillStyle = g;
-        roundRectPath(x0 + 3, y0 + 3, W - 6, W - 6, 10);
+        roundRectPath(x0 + 2, y0 + 2, W - 4, W - 4, 14);
         ctx.fill();
         ctx.shadowBlur = 0;
-        ctx.strokeStyle = canKill ? 'rgba(125, 255, 224, 0.85)' : 'rgba(255, 95, 95, 0.75)';
-        ctx.lineWidth = 2;
-        roundRectPath(x0 + 3, y0 + 3, W - 6, W - 6, 10);
+        ctx.strokeStyle = canKill ? 'rgba(125, 255, 224, 0.88)' : 'rgba(255, 110, 100, 0.84)';
+        ctx.lineWidth = 2.2;
+        roundRectPath(x0 + 2, y0 + 2, W - 4, W - 4, 14);
         ctx.stroke();
 
-        // 9 宫格（体现占 9 格）
-        ctx.fillStyle = 'rgba(255, 120, 120, 0.07)';
-        ctx.strokeStyle = 'rgba(255, 120, 120, 0.16)';
-        ctx.lineWidth = 1;
-        for (let dy = 0; dy < ENEMY_SIZE; dy++) {
-          for (let dx = 0; dx < ENEMY_SIZE; dx++) {
-            roundRectPath(x0 + dx * CELL + 6, y0 + dy * CELL + 6, CELL - 12, CELL - 12, 5);
-            ctx.fill();
-            ctx.stroke();
-          }
-        }
+        // 3) 内层红色装甲板
+        g = ctx.createLinearGradient(x0, y0, x0, y0 + W);
+        g.addColorStop(0, '#9c2b3d');
+        g.addColorStop(0.45, '#641829');
+        g.addColorStop(1, '#2e0a15');
+        ctx.fillStyle = g;
+        roundRectPath(x0 + 8, y0 + 8, W - 16, W - 16, 10);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 176, 156, 0.3)';
+        ctx.lineWidth = 1.2;
+        roundRectPath(x0 + 8, y0 + 8, W - 16, W - 16, 10);
+        ctx.stroke();
 
-        // 炮塔：朝蛇头方向转动
+        // 4) 内板细节：九宫格暗缝 + 角落警示斜纹
+        ctx.save();
+        roundRectPath(x0 + 8, y0 + 8, W - 16, W - 16, 10);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+        ctx.lineWidth = 1.4;
+        for (let i = 1; i < ENEMY_SIZE; i++) {
+          ctx.beginPath(); ctx.moveTo(x0 + i * CELL, y0 + 8); ctx.lineTo(x0 + i * CELL, y0 + W - 8); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x0 + 8, y0 + i * CELL); ctx.lineTo(x0 + W - 8, y0 + i * CELL); ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(255, 200, 180, 0.08)';
+        for (let i = 1; i < ENEMY_SIZE; i++) {
+          ctx.beginPath(); ctx.moveTo(x0 + i * CELL + 1.2, y0 + 8); ctx.lineTo(x0 + i * CELL + 1.2, y0 + W - 8); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x0 + 8, y0 + i * CELL + 1.2); ctx.lineTo(x0 + W - 8, y0 + i * CELL + 1.2); ctx.stroke();
+        }
+        hazardBlock(x0 + 9, y0 + 9, 20, 6.5, 'rgba(255, 198, 70, 0.9)', 'rgba(20, 12, 8, 0.92)', 0.9);
+        hazardBlock(x0 + W - 29, y0 + W - 15.5, 20, 6.5, 'rgba(255, 198, 70, 0.9)', 'rgba(20, 12, 8, 0.92)', 0.9);
+        ctx.restore();
+
+        // 5) 外框四角大铆钉
+        drawBolt(x0 + 13, y0 + 13, 2.6, '#c8d4e7');
+        drawBolt(x0 + W - 13, y0 + 13, 2.6, '#c8d4e7');
+        drawBolt(x0 + 13, y0 + W - 13, 2.6, '#c8d4e7');
+        drawBolt(x0 + W - 13, y0 + W - 13, 2.6, '#c8d4e7');
+
+        // 6) 炮管（朝蛇头方向转动，开火时后坐 + 制退器闪光）
         const hp = currentHeadPixel();
         const ang = Math.atan2(hp.y - cy, hp.x - cx);
+        const recoil = e.flash > 0 ? Math.min(4.5, (e.flash / 160) * 5) : 0;
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(ang);
-        ctx.fillStyle = '#1a0a12';
-        roundRectPath(4, -4.5, 26, 9, 3);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 140, 120, 0.6)';
-        ctx.lineWidth = 1;
-        roundRectPath(4, -4.5, 26, 9, 3);
-        ctx.stroke();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+        roundRectPath(4 - recoil, -4, 46, 13, 5); ctx.fill();
+        ctx.save();
+        ctx.translate(-recoil, 0);
+        g = ctx.createLinearGradient(0, -8, 0, 8);
+        g.addColorStop(0, '#93a0b8');
+        g.addColorStop(0.45, '#424a60');
+        g.addColorStop(1, '#161a25');
+        ctx.fillStyle = g;
+        roundRectPath(6, -7, 40, 14, 5); ctx.fill();
+        ctx.strokeStyle = '#0b0d14'; ctx.lineWidth = 1.3;
+        roundRectPath(6, -7, 40, 14, 5); ctx.stroke();
+        // 炮管箍
+        ctx.fillStyle = '#2b3142';
+        roundRectPath(24, -8.5, 6, 17, 2.5); ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+        roundRectPath(8, -5, 33, 2.4, 1.2); ctx.fill();
+        // 炮口制退器
+        g = ctx.createLinearGradient(0, -10, 0, 10);
+        g.addColorStop(0, '#a2aec5');
+        g.addColorStop(0.5, '#454e63');
+        g.addColorStop(1, '#151923');
+        ctx.fillStyle = g;
+        roundRectPath(43, -9.5, 12, 19, 3.5); ctx.fill();
+        ctx.strokeStyle = '#080a10'; ctx.lineWidth = 1.3;
+        roundRectPath(43, -9.5, 12, 19, 3.5); ctx.stroke();
+        ctx.fillStyle = '#07090e';
+        roundRectPath(51, -6, 4, 12, 2); ctx.fill();
+        // 炮口闪光
         if (e.flash > 0) {
           const k = e.flash / 160;
-          ctx.fillStyle = `rgba(255, 200, 80, ${k})`;
-          ctx.beginPath();
-          ctx.arc(32, 0, 6 + (1 - k) * 8, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.fillStyle = `rgba(255, 210, 96, ${Math.min(1, k * 1.2)})`;
+          ctx.beginPath(); ctx.arc(57, 0, 6 + (1 - k) * 10, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = `rgba(255, 255, 230, ${Math.min(1, k * 1.4)})`;
+          ctx.beginPath(); ctx.arc(57, 0, 3 + (1 - k) * 5, 0, Math.PI * 2); ctx.fill();
         }
         ctx.restore();
+        ctx.restore();
 
-        // 核心：QQ「暴怒」脸（塔怪头像比小兵明显大一圈，配金属铆钉装甲环，与士兵区分）
+        // 7) 中枢：金属圆环炮塔座 + 凶悍 QQ 脸（塔怪头像比小兵大一圈）
         ctx.save();
-        ctx.fillStyle = '#2a0816';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 24.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = canKill ? 'rgba(125, 255, 224, 0.85)' : 'rgba(255, 130, 110, 0.7)';
+        g = ctx.createRadialGradient(cx - 10, cy - 12, 4, cx, cy, 31);
+        g.addColorStop(0, '#8e99b0');
+        g.addColorStop(0.5, '#464f65');
+        g.addColorStop(1, '#151924');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(cx, cy, 30, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = canKill ? 'rgba(125, 255, 224, 0.9)' : 'rgba(255, 150, 120, 0.85)';
         ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 24.5, 0, Math.PI * 2);
-        ctx.stroke();
-        // 装甲环上的 8 颗铆钉（塔怪专属）
-        ctx.fillStyle = 'rgba(255, 190, 120, 0.85)';
-        for (let i = 0; i < 8; i++) {
-          const a = i * Math.PI / 4 + Math.PI / 8;
-          ctx.beginPath();
-          ctx.arc(cx + Math.cos(a) * 21.5, cy + Math.sin(a) * 21.5, 1.9, 0, Math.PI * 2);
-          ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, 30, 0, Math.PI * 2); ctx.stroke();
+        for (let i = 0; i < 10; i++) {
+          const a = i * Math.PI / 5 + Math.PI / 10;
+          drawBolt(cx + Math.cos(a) * 27, cy + Math.sin(a) * 27, 1.9, '#d6e0f0');
         }
+        ctx.fillStyle = '#1e0811';
+        ctx.beginPath(); ctx.arc(cx, cy, 24.5, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
-        drawQQFace(cx, cy, 20.5, 'ferocious', t, 'fierce');
+        drawQQFace(cx, cy, 21.5, 'ferocious', t, 'fierce');
 
-        // 护甲钢板（带护甲的面）
+        // 8) 角落警示灯（呼吸闪烁的红点）
+        const led = 0.45 + 0.55 * Math.abs(Math.sin(t / 320 + (e.seed || 0) * 6));
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 80, 70, ${0.35 + 0.65 * led})`;
+        ctx.shadowColor = 'rgba(255, 60, 50, 0.9)';
+        ctx.shadowBlur = 8 * led;
+        ctx.beginPath(); ctx.arc(x0 + W - 20, y0 + 20, 2.6, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x0 + 20, y0 + W - 20, 2.6, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        // 9) 护甲钢板（带护甲的面）/ 弱点凹槽（无护甲的面）
         drawArmorPlates(e, x0, y0, W);
 
-        // 血量：❤ + 数字（图标 + 数量，不用文字）
-        drawHpBadge(cx, y0 + 15, e.hp, 1.0);
+        // 10) 血量：❤ + 数字（图标 + 数量，不用文字）
+        drawHpBadge(cx, y0 + 16, e.hp, 1.0);
 
-        // 底部：强攻消耗 = 士兵头像 + 数字（可强攻青色 / 否则红色，含护甲 +3）
+        // 11) 底部：强攻消耗 = 士兵头像 + 数字（可强攻青色 / 否则红色，含护甲 +3）
         drawCostBadge(cx, y0 + W - 15, cost, canKill, 1.0);
         ctx.restore();
       }
     }
   }
+
 
   // ====================== 渲染：巡逻兵（1 格 1 血，会移动） ======================
   function drawRoamers(t) {
@@ -7926,14 +8051,14 @@
 
   // ====================== 渲染：BOSS-A ======================
   function drawBossArmor(b, x0, y0, W, t) {
-    const th = 11;
+    const th = 12;
     const sides = ['top', 'bottom', 'left', 'right'];
     const ah = ensureArmorHp(b, BOSS_ARMOR_DURA);
     const plateRect = (side) => {
-      if (side === 'top') return [x0 + 10, y0 - 4, W - 20, th, true];
-      if (side === 'bottom') return [x0 + 10, y0 + W - th + 4, W - 20, th, true];
-      if (side === 'left') return [x0 - 4, y0 + 10, th, W - 20, false];
-      return [x0 + W - th + 4, y0 + 10, th, W - 20, false];
+      if (side === 'top') return [x0 + 18, y0 - 4, W - 36, th, true];
+      if (side === 'bottom') return [x0 + 18, y0 + W - th + 4, W - 36, th, true];
+      if (side === 'left') return [x0 - 4, y0 + 18, th, W - 36, false];
+      return [x0 + W - th + 4, y0 + 18, th, W - 36, false];
     };
     for (const side of sides) {
       if (!b.armor[side]) continue;
@@ -8047,115 +8172,265 @@
     if (miniBoss) { ctx.save(); ctx.translate(cx, cy); ctx.scale(0.82, 0.82); ctx.translate(-cx, -cy); }
     const t2 = b.tier === 2; // 更强形态（紫红狂暴配色 + 双角）
     const glowPulse = 0.5 + 0.5 * Math.sin(t / (t2 ? 120 : 170) + b.seed * 6.28);
+    const accentGlow = t2 ? 'rgba(255, 70, 160, 0.85)' : 'rgba(255, 90, 60, 0.8)';
+    const hullTop = t2 ? '#8c1d54' : '#8f2436';
+    const hullMid = t2 ? '#55103a' : '#5d1525';
+    const hullBot = t2 ? '#25081a' : '#290914';
 
+    // 切角八边形路径（重型堡体轮廓）
+    const oct = (ins) => {
+      const ax = x0 + ins, ay = y0 + ins, bx = x0 + W - ins, by = y0 + W - ins;
+      const c = Math.max(6, 20 - ins * 0.35);
+      ctx.beginPath();
+      ctx.moveTo(ax + c, ay);
+      ctx.lineTo(bx - c, ay);
+      ctx.lineTo(bx, ay + c);
+      ctx.lineTo(bx, by - c);
+      ctx.lineTo(bx - c, by);
+      ctx.lineTo(ax + c, by);
+      ctx.lineTo(ax, by - c);
+      ctx.lineTo(ax, ay + c);
+      ctx.closePath();
+    };
+
+    // 1) 落地阴影
     ctx.save();
-    // 外发光
-    ctx.shadowColor = t2 ? 'rgba(255, 70, 160, 0.85)' : 'rgba(255, 70, 60, 0.75)';
-    ctx.shadowBlur = 20 + glowPulse * 12;
-    const g = ctx.createLinearGradient(x0, y0, x0, y0 + W);
-    if (t2) { g.addColorStop(0, '#70133f'); g.addColorStop(0.5, '#4a0d2b'); g.addColorStop(1, '#240716'); }
-    else { g.addColorStop(0, '#6a1626'); g.addColorStop(0.5, '#450e1c'); g.addColorStop(1, '#220813'); }
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    roundRectPath(x0 + 9, y0 + 12, W - 18, W - 15, 20); ctx.fill();
+    ctx.restore();
+
+    // 2) 外层重型金属堡体（切角八边形 + 外发光）
+    ctx.save();
+    ctx.shadowColor = accentGlow;
+    ctx.shadowBlur = 22 + glowPulse * 14;
+    let g = ctx.createLinearGradient(x0, y0, x0, y0 + W);
+    g.addColorStop(0, '#646d84');
+    g.addColorStop(0.42, '#363e52');
+    g.addColorStop(1, '#12151f');
     ctx.fillStyle = g;
-    roundRectPath(x0 + 4, y0 + 4, W - 8, W - 8, 12);
-    ctx.fill();
+    oct(3); ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.strokeStyle = t2 ? 'rgba(255, 120, 190, 0.88)' : 'rgba(255, 120, 100, 0.8)';
-    ctx.lineWidth = 2.5;
-    roundRectPath(x0 + 4, y0 + 4, W - 8, W - 8, 12);
-    ctx.stroke();
+    ctx.strokeStyle = t2 ? 'rgba(255, 140, 200, 0.9)' : (miniBoss ? 'rgba(255, 176, 132, 0.86)' : 'rgba(255, 132, 106, 0.86)');
+    ctx.lineWidth = 2.6;
+    oct(3); ctx.stroke();
+    ctx.restore();
 
-    // 网格（体现占 4x4 格）
-    ctx.strokeStyle = 'rgba(255, 130, 130, 0.12)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
+    // 3) 内层装甲板（红 / 紫红）
+    g = ctx.createLinearGradient(x0, y0, x0, y0 + W);
+    g.addColorStop(0, hullTop);
+    g.addColorStop(0.5, hullMid);
+    g.addColorStop(1, hullBot);
+    ctx.fillStyle = g;
+    oct(12); ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 190, 170, 0.28)';
+    ctx.lineWidth = 1.4;
+    oct(12); ctx.stroke();
+
+    // 4) 内板细节：4×4 格缝 + 底部警示斜纹 + 散热口
+    ctx.save();
+    oct(12); ctx.clip();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.24)';
+    ctx.lineWidth = 1.5;
     for (let i = 1; i < BOSS_SIZE; i++) {
-      ctx.moveTo(x0 + i * CELL, y0 + 8); ctx.lineTo(x0 + i * CELL, y0 + W - 8);
-      ctx.moveTo(x0 + 8, y0 + i * CELL); ctx.lineTo(x0 + W - 8, y0 + i * CELL);
+      ctx.beginPath(); ctx.moveTo(x0 + i * CELL, y0 + 10); ctx.lineTo(x0 + i * CELL, y0 + W - 10); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x0 + 10, y0 + i * CELL); ctx.lineTo(x0 + W - 10, y0 + i * CELL); ctx.stroke();
     }
-    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 200, 180, 0.07)';
+    for (let i = 1; i < BOSS_SIZE; i++) {
+      ctx.beginPath(); ctx.moveTo(x0 + i * CELL + 1.4, y0 + 10); ctx.lineTo(x0 + i * CELL + 1.4, y0 + W - 10); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x0 + 10, y0 + i * CELL + 1.4); ctx.lineTo(x0 + W - 10, y0 + i * CELL + 1.4); ctx.stroke();
+    }
+    hazardBlock(x0 + 15, y0 + W - 20, 24, 7, 'rgba(255, 198, 70, 0.92)', 'rgba(20, 12, 8, 0.92)', 0.92);
+    hazardBlock(x0 + W - 39, y0 + W - 20, 24, 7, 'rgba(255, 198, 70, 0.92)', 'rgba(20, 12, 8, 0.92)', 0.92);
+    for (const sgn of [-1, 1]) {
+      const vx = cx + sgn * 42, vy = y0 + W - 34;
+      ctx.fillStyle = 'rgba(10, 8, 12, 0.85)';
+      roundRectPath(vx - 10, vy - 5, 20, 10, 3); ctx.fill();
+      ctx.fillStyle = t2 ? `rgba(255, 110, 190, ${0.45 + 0.45 * glowPulse})` : `rgba(255, 152, 72, ${0.45 + 0.45 * glowPulse})`;
+      for (let k = -1; k <= 1; k++) { roundRectPath(vx - 7 + (k + 1) * 5, vy - 3, 3, 6, 1.2); ctx.fill(); }
+    }
+    ctx.restore();
 
-    // 双联重炮塔（朝玩家转动）
+    // 5) 外框重铆钉（四角 + 四边中点）
+    const bpts = [[x0 + 10, y0 + 10], [x0 + W - 10, y0 + 10], [x0 + 10, y0 + W - 10], [x0 + W - 10, y0 + W - 10], [cx, y0 + 7], [cx, y0 + W - 7], [x0 + 7, cy], [x0 + W - 7, cy]];
+    for (const bp of bpts) drawBolt(bp[0], bp[1], 2.8, '#c9d5e8');
+
+    // 6) 双联重炮塔（朝玩家转动，开火后坐）
     const hp = currentHeadPixel();
     const aim = Math.atan2(hp.y - cy, hp.x - cx);
+    const recoil = b.flash > 0 ? Math.min(6, (b.flash / 160) * 7) : 0;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(aim);
-    ctx.fillStyle = '#160810';
-    roundRectPath(6, -10, 36, 8, 3); ctx.fill();
-    roundRectPath(6, 2, 36, 8, 3); ctx.fill();
-    ctx.fillStyle = '#2a1018';
-    roundRectPath(38, -12, 9, 11, 2); ctx.fill();
-    roundRectPath(38, 1, 9, 11, 2); ctx.fill();
+    ctx.translate(-recoil, 0);
+    // 炮座护盾（梯形装甲）
+    ctx.fillStyle = '#1b202c';
+    roundRectPath(4, -19, 28, 38, 8); ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 160, 130, 0.45)'; ctx.lineWidth = 1.4;
+    roundRectPath(4, -19, 28, 38, 8); ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    roundRectPath(7, -16, 4, 32, 2); ctx.fill();
+    // 双联炮管
+    for (const sgn of [-1, 1]) {
+      const by = sgn * 9;
+      g = ctx.createLinearGradient(0, by - 6, 0, by + 6);
+      g.addColorStop(0, '#9ba7bf');
+      g.addColorStop(0.45, '#40485c');
+      g.addColorStop(1, '#13161f');
+      ctx.fillStyle = g;
+      roundRectPath(20, by - 6, 36, 12, 4); ctx.fill();
+      ctx.strokeStyle = '#0a0c12'; ctx.lineWidth = 1.3;
+      roundRectPath(20, by - 6, 36, 12, 4); ctx.stroke();
+      // 炮管箍
+      ctx.fillStyle = '#2c3344';
+      roundRectPath(36, by - 7.5, 6, 15, 2.5); ctx.fill();
+      // 炮口制退器
+      g = ctx.createLinearGradient(0, by - 8.5, 0, by + 8.5);
+      g.addColorStop(0, '#aebad0');
+      g.addColorStop(0.5, '#485066');
+      g.addColorStop(1, '#141822');
+      ctx.fillStyle = g;
+      roundRectPath(54, by - 8.5, 11, 17, 3.5); ctx.fill();
+      ctx.strokeStyle = '#080a10'; ctx.lineWidth = 1.3;
+      roundRectPath(54, by - 8.5, 11, 17, 3.5); ctx.stroke();
+      ctx.fillStyle = '#06080c';
+      roundRectPath(61, by - 5.5, 4, 11, 2); ctx.fill();
+      // 炮管高光
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      roundRectPath(23, by - 4, 29, 2.2, 1.1); ctx.fill();
+    }
+    // 开火闪光
     if (b.flash > 0) {
       const k = Math.min(1, b.flash / 160);
-      ctx.fillStyle = `rgba(255, 210, 90, ${k})`;
-      ctx.beginPath(); ctx.arc(49, -6.5, 5 + (1 - k) * 9, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(49, 6.5, 5 + (1 - k) * 9, 0, Math.PI * 2); ctx.fill();
+      for (const sgn of [-1, 1]) {
+        ctx.fillStyle = `rgba(255, 214, 100, ${k})`;
+        ctx.beginPath(); ctx.arc(68, sgn * 9, 6 + (1 - k) * 11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(255, 255, 235, ${Math.min(1, k * 1.3)})`;
+        ctx.beginPath(); ctx.arc(68, sgn * 9, 3 + (1 - k) * 5, 0, Math.PI * 2); ctx.fill();
+      }
     }
     ctx.restore();
 
-    // 堡垒本体：QQ「暴怒」脸（更强形态为紫红狂暴配色 + 双角）
+    // 7) 更强形态双角 / 普通形态重装尖刺冠（位于反应堆后方）
     if (t2) {
-      // 双角（4x4 体型按比例缩小）
       ctx.save();
-      ctx.fillStyle = '#8f1746';
-      ctx.strokeStyle = 'rgba(255, 150, 200, 0.85)';
-      ctx.lineWidth = 1.5;
+      g = ctx.createLinearGradient(0, cy - 58, 0, cy - 14);
+      g.addColorStop(0, '#ffa2d4'); g.addColorStop(0.4, '#a3215c'); g.addColorStop(1, '#4a0d2b');
+      ctx.fillStyle = g;
+      ctx.strokeStyle = 'rgba(255, 160, 210, 0.9)';
+      ctx.lineWidth = 1.6;
       for (const sgn of [-1, 1]) {
         ctx.beginPath();
-        ctx.moveTo(cx + sgn * 9, cy - 19);
-        ctx.quadraticCurveTo(cx + sgn * 19, cy - 27, cx + sgn * 24, cy - 37);
-        ctx.quadraticCurveTo(cx + sgn * 29, cy - 26, cx + sgn * 21, cy - 12);
+        ctx.moveTo(cx + sgn * 17, cy - 27);
+        ctx.quadraticCurveTo(cx + sgn * 33, cy - 41, cx + sgn * 37, cy - 58);
+        ctx.quadraticCurveTo(cx + sgn * 43, cy - 37, cx + sgn * 29, cy - 15);
         ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.fillStyle = '#3d4559';
+      ctx.strokeStyle = 'rgba(255, 170, 140, 0.55)';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 6; i++) {
+        const a = -Math.PI / 2 + i * Math.PI / 3 + Math.PI / 6;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const px = -sa * 6, py = ca * 6;
+        const x1 = cx + ca * 46, y1 = cy + sa * 46;
+        const x2 = cx + ca * 58, y2 = cy + sa * 58;
+        ctx.beginPath();
+        ctx.moveTo(cx + ca * 40 - px * 0.25, cy + sa * 40 - py * 0.25);
+        ctx.lineTo(x1 - px, y1 - py); ctx.lineTo(x2, y2); ctx.lineTo(x1 + px, y1 + py);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
       }
       ctx.restore();
     }
-    ctx.save();
-    ctx.fillStyle = t2 ? '#2a071c' : '#2a0714';
-    ctx.beginPath(); ctx.arc(cx, cy, 25.5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = t2 ? 'rgba(255, 140, 200, 0.85)' : 'rgba(255, 140, 110, 0.75)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(cx, cy, 25.5, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
-    drawQQFace(cx, cy, 23.5, 'boss', t, t2 ? 'rage' : 'red');
 
-    // 护甲（已获得钢板的边；破绽边虚化 + 橙色虚线）
+    // 8) 反应堆核心：大型金属环 + 旋转能量弧 + 堡垒 QQ 脸
+    const RING = 42;
+    ctx.save();
+    g = ctx.createRadialGradient(cx - 14, cy - 16, 6, cx, cy, RING + 3);
+    g.addColorStop(0, '#a0abc2');
+    g.addColorStop(0.5, '#4b5469');
+    g.addColorStop(1, '#161a25');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, RING, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = t2 ? 'rgba(255, 150, 210, 0.9)' : 'rgba(255, 160, 130, 0.85)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(cx, cy, RING, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6 + Math.PI / 12;
+      drawBolt(cx + Math.cos(a) * (RING - 4.5), cy + Math.sin(a) * (RING - 4.5), 2.1, '#dbe6f7');
+    }
+    // 旋转能量弧（呼吸发光）
+    ctx.strokeStyle = t2 ? `rgba(255, 110, 190, ${0.55 + 0.4 * glowPulse})` : `rgba(255, 172, 92, ${0.5 + 0.4 * glowPulse})`;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = t2 ? 'rgba(255, 80, 180, 0.9)' : 'rgba(255, 140, 60, 0.85)';
+    ctx.shadowBlur = 10;
+    for (let i = 0; i < 3; i++) {
+      const a0 = t / 520 + i * Math.PI * 2 / 3;
+      ctx.beginPath(); ctx.arc(cx, cy, RING - 10, a0, a0 + 0.85); ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    // 内凹暗槽
+    const INNER = 34;
+    ctx.fillStyle = t2 ? '#22061a' : '#200710';
+    ctx.beginPath(); ctx.arc(cx, cy, INNER, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, INNER, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    drawQQFace(cx, cy, 30, 'boss', t, t2 ? 'rage' : 'red');
+
+    // 9) 护甲（已获得钢板的边；破绽边虚化 + 橙色虚线）
     drawBossArmor(b, x0, y0, W, t);
 
-    // 血条
-    const barX = x0 + 12, barY = y0 + 9, barW = W - 24, barH = 8;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    // 10) 血条（带边框、高光与每 5 血刻度）
+    const barX = x0 + 14, barY = y0 + 12, barW = W - 28, barH = 9;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
     roundRectPath(barX, barY, barW, barH, 4.5);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 224, 204, 0.38)';
+    ctx.lineWidth = 1;
+    roundRectPath(barX, barY, barW, barH, 4.5);
+    ctx.stroke();
     const frac = Math.max(0, Math.min(1, b.hp / b.maxHp));
     if (frac > 0) {
       const hg = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-      hg.addColorStop(0, t2 ? '#ff4f9e' : '#ff7a4a');
-      hg.addColorStop(1, t2 ? '#ff9fd0' : '#ffd166');
+      hg.addColorStop(0, t2 ? '#ff4f9e' : '#ff6a4a');
+      hg.addColorStop(0.5, t2 ? '#ff86c2' : '#ffb24a');
+      hg.addColorStop(1, t2 ? '#ffd1ea' : '#ffe18a');
       ctx.fillStyle = hg;
-      roundRectPath(barX, barY, Math.max(6, barW * frac), barH, 4.5);
+      roundRectPath(barX, barY, Math.max(7, barW * frac), barH, 4.5);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      roundRectPath(barX + 2, barY + 1.5, Math.max(4, barW * frac - 4), 2.4, 1.2);
       ctx.fill();
     }
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.lineWidth = 1;
+    for (let v = 5; v < b.maxHp; v += 5) {
+      const tx = barX + barW * (v / b.maxHp);
+      ctx.beginPath(); ctx.moveTo(tx, barY + 1.5); ctx.lineTo(tx, barY + barH - 1.5); ctx.stroke();
+    }
     ctx.fillStyle = '#fff';
-    ctx.font = 'bold 9px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.font = 'bold 10px system-ui, "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0,0,0,0.9)';
+    ctx.shadowColor = 'rgba(0,0,0,0.95)';
     ctx.shadowBlur = 3;
-    ctx.fillText(`${b.hp} / ${b.maxHp}`, barX + barW / 2, barY + barH / 2 + 0.5);
+    ctx.fillText(`${b.hp} / ${b.maxHp}`, barX + barW / 2, barY + barH / 2 + 0.6);
     ctx.shadowBlur = 0;
 
     // 不显示名字与机制文字；装甲以「钢板 + 抵挡值数字 + 裂纹」表达
 
-    // 底部：强攻消耗 = 士兵头像 + 数字（可强攻青色 / 否则红色）
+    // 11) 底部：强攻消耗 = 士兵头像 + 数字（可强攻青色 / 否则红色）
     const side = approachSide(b, BOSS_SIZE);
     const armored = bossSideArmored(b, side);
     const cost = b.hp + (armored ? ARMOR_EXTRA : 0);
     const canKill = G.snake.length > cost;
     drawCostBadge(cx, y0 + W - 14, cost, canKill, 1.05);
-    ctx.restore();
     if (miniBoss) ctx.restore();
     // 技能预警只用扇面 / 炮弹落点等图形表达，不再显示文字说明
   }
