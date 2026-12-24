@@ -703,11 +703,15 @@
   const PRISON_CHANCE = 0.15;     // 每次刷新 2x2 塔时，小概率改成刷出【监狱】（我方 2x2，碰到解救 3 名人质）
   const LAKE_MIN = 5, LAKE_MAX = 9; // 每个湖泊占 5~9 格（范围比草丛大）
   const LAKE_SLOW_FACTOR = 1.35;  // 蛇头在湖泊中时：持续减速倍率
-  const LOW_PROB_TYPES = ['double', 'engineer', 'gunner', 'ironhead', 'rocket']; // “低概率人质”品种（暗规则奖励从中随机）
-  // ---- 炸药包（限时地图道具） ----
-  const BOMB_FIRST_SPAWN = 7000;  // 第一包炸药出现时间
-  const BOMB_SPAWN_MIN = 13000, BOMB_SPAWN_VAR = 5000; // 之后的刷新间隔
-  const BOMB_LIFE_MS = 12000;     // 炸药包限时存在 12 秒
+  const LOW_PROB_TYPES = ['double', 'engineer', 'ironhead']; // “低概率人质”品种（暗规则奖励从中随机；枪/火箭筒已改为限时「道具」）
+  // ---- 道具类（狙击枪 / 火箭筒 / 炸药包 统一为一类「道具」，都限时存在、带倒计时环与闪烁） ----
+  const ITEM_KINDS = ['bomb', 'gun', 'rocket'];
+  const ITEM_FIRST_SPAWN = 6000;   // 第一个道具出现时间
+  const ITEM_SPAWN_MIN = 9000, ITEM_SPAWN_VAR = 4000; // 之后的刷新间隔 9~13 秒
+  const ITEM_LIFE_MS = 12000;      // 道具限时存在 12 秒（与炸药包一致）
+  const ITEM_MAX_ON_FIELD = 1;     // 场上同时最多 1 个道具
+  const DEMO_ITEM_FIRST = 3500;    // 爆破鬼才：第一个道具出现时间
+  const DEMO_ITEM_MIN = 5500, DEMO_ITEM_VAR = 2500; // 爆破鬼才：之后刷新间隔 5.5~8 秒（更常刷出炸药包）
   const BOMB_RADIUS = 6 * 1.3 * CELL; // 冲击波大范围半径（6 格 ×1.3 = 7.8 格，范围提升 30%）
   const BOMB_ENEMY_DMG = 5;       // 冲击波对范围内所有敌人造成 5 点伤害
   // ---- 英雄系统 ----
@@ -738,8 +742,6 @@
   const ASSASSIN_STRIKE_RANGE = 1.8; // 刺客近身刺杀触发距离（格：头部到巡逻兵中心；相邻格 1 格、对角格 1.41 格都算“接近”，隔一格 2 格不算）
   const ASSASSIN_STRIKE_CD = 360;    // 刺客近身刺杀间隔（ms）
   const DEMO_BOMB_DELAY_MS = 5000;  // 爆破鬼才：拾取炸药包后带在身上、延迟爆炸的时间
-  const DEMO_BOMB_FIRST = 3800;     // 爆破鬼才：第一包炸药出现时间（普通 7 秒）
-  const DEMO_BOMB_MIN = 6500, DEMO_BOMB_VAR = 2500; // 爆破鬼才：之后刷新间隔 6.5~9 秒（普通 13~18 秒）
   const SHARPSHOOTER_INTERVAL = 2000; // 神枪手：初始射击间隔（2 秒 1 发）
   const SHARPSHOOTER_STEP = 300;      // 神枪手：每次拾取狙击枪缩短的间隔
   const SHARPSHOOTER_MIN_INTERVAL = 300; // 神枪手：最快射击间隔
@@ -820,7 +822,7 @@
   const DOUBLE_HOSTAGE_MAX_SQUAD = 20; // 部队数 > 20 时不再刷出 ×2 人质
   const FORTRESS_3_SQUAD = 15;         // 部队数 ≥ 15 时，塔堡垒上限 2 → 3
   const HOSTAGE_REGEN_MS = 2200;       // 部队少/上限提高时，每隔约 2.2 秒补刷 1 个人质直到达到上限
-  const MAX_BENEFICIAL = 4;       // 场上最多同时 4 个我方有利的东西：人质（含特殊人质/火箭筒/狙击枪）+ 监狱 + 炸药包
+  const MAX_BENEFICIAL = 4;       // 场上最多同时 4 个我方有利的东西：人质（含特殊人质）+ 监狱 + 道具（炸药包/狙击枪/火箭筒）
   const BOSS_WARN_MS = 1800;      // 强敌刷新前的全屏警报时长
   const BOSS_EXPOSE_MS = 4000;    // 每次扫射/炮击后，朝向玩家的半边护甲失效时间
   const BOSS_KILL_SCORE = 300;    // 击败 BOSS 得分
@@ -1354,8 +1356,8 @@
     shootTimer: 0,    // 下一次自动射击的冷却
     gunRecoil: null,  // 狙击枪最近一次开火的士兵后坐表现：{ i: 士兵下标（0=队首首领）, k: 1→0 }
     pShots: [],       // 狙击弹：{ x, y, vx, vy, kind, ref }
-    bomb: null,       // 地图上的限时炸药包：{ x, y, life, max, seed }
-    bombTimer: 7000,  // 下一包炸药的刷新计时
+    items: [],        // 地图上的限时「道具」类：{ kind: 'bomb'|'gun'|'rocket', x, y, life, max, seed }
+    itemTimer: 6000,  // 下一个道具的刷新计时
     bombFx: null,     // 炸药包冲击波特效：{ x, y, t }
     rocket: false,    // 火箭筒储存（最多 1 发）
     rocketShot: null, // 飞行中的火箭弹：{ x, y, vx, vy, kind, ref }
@@ -1442,6 +1444,7 @@
       if (G.prison && x >= G.prison.x && x < G.prison.x + ENEMY_SIZE && y >= G.prison.y && y < G.prison.y + ENEMY_SIZE) return true;
     }
     if (opts.roamers && G.roamers.some(r => r.x === x && r.y === y)) return true;
+    if (G.items && G.items.some(it => it.x === x && it.y === y)) return true; // 限时道具占据格子（避免刷怪/其它拾取重叠）
     return false;
   }
 
@@ -1511,7 +1514,7 @@
   }
 
   // 对小队造成 n 点伤害：优先消耗「铁头」格挡次数（每次抵挡 1 点即失效），其余从队尾减员
-  function damageSquad(n) {
+  function damageSquad(n, src) {
     let blocked = 0, lost = 0;
     for (let k = 0; k < n; k++) {
       if (!G.snake.length) break;
@@ -1524,6 +1527,11 @@
       }
     }
     if (G.blocks > G.snake.length) G.blocks = G.snake.length; // 格挡次数不超过当前兵力
+    if (G.runLog && (lost > 0 || blocked > 0)) {
+      const key = src || 'other';
+      G.runLog.stats.damage[key] = (G.runLog.stats.damage[key] || 0) + lost;
+      runLogEvent('damage', { src: key, lost, blocked, squad: G.snake.length });
+    }
     return { blocked, lost };
   }
 
@@ -1542,13 +1550,13 @@
   function enemyCap() { return G.snake.length >= FORTRESS_3_SQUAD ? 3 : MAX_ENEMIES; }
   // 我方有利的东西（人质 + 监狱 + 炸药包）总数与名额
   function beneficialCount() {
-    return G.hostages.length + (G.prison ? 1 : 0) + (G.bomb ? 1 : 0);
+    return G.hostages.length + (G.prison ? 1 : 0) + (G.items ? G.items.length : 0);
   }
   function canAddBeneficial() { return beneficialCount() < MAX_BENEFICIAL; }
   // 人质实际可刷新的上限：既受动态人质上限限制，又受“总共最多 4 个我方有利物”限制；
   // 监狱和炸药包会占用这个名额（监狱占用特殊人质的名额）
   function hostageSlotCap() {
-    const occupied = (G.prison ? 1 : 0) + (G.bomb ? 1 : 0);
+    const occupied = (G.prison ? 1 : 0) + (G.items ? G.items.length : 0);
     return Math.max(0, Math.min(hostageCap(), MAX_BENEFICIAL - occupied));
   }
   function enemyInterval() { return G.bossSpawned ? BOSS_ENEMY_INTERVAL : 10500; }
@@ -1564,15 +1572,13 @@
 
   // ====================== 生成逻辑 ======================
   // ---- 人质 ----
-  // 特殊品种概率：减速 12%、×2 / 工程师 / 狙击手 / 铁头 / 火箭筒各 3%，其余 73% 为普通人质
+  // 特殊品种概率：减速 12%、×2 / 工程师 / 铁头各 3%，其余 79% 为普通人质（狙击枪 / 火箭筒已改为限时「道具」，不再从人质中刷出）
   function rollHostageType() {
     const r = Math.random();
     if (r < 0.12) return 'slow';
     if (r < 0.15) return 'double';
     if (r < 0.18) return 'engineer';
-    if (r < 0.21) return 'gunner';
-    if (r < 0.24) return 'ironhead';
-    if (r < 0.27) return 'rocket';
+    if (r < 0.21) return 'ironhead';
     return 'normal';
   }
   function spawnHostage(type) {
@@ -1982,6 +1988,82 @@
     return opts.length ? opts[(Math.random() * opts.length) | 0] : null;
   }
 
+  // ====================== 对局记录器（用于复盘与体验优化） ======================
+  // 每局记录关键事件时间线（解救/受伤/道具/强攻/强敌/死亡）与统计摘要，保存在本地；
+  // 结算界面可一键导出 JSON（最近 8 局），方便复盘分析。
+  const RUNLOG_KEY = 'snake-squad-runlog-v1';
+  const RUNLOG_MAX_RUNS = 8;
+  function runLogLoad() {
+    try {
+      const v = JSON.parse(localStorage.getItem(RUNLOG_KEY) || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch (e) { return []; }
+  }
+  function runLogSave(list) {
+    try { localStorage.setItem(RUNLOG_KEY, JSON.stringify(list)); } catch (e) { /* ignore */ }
+  }
+  function runLogStart() {
+    const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
+    const vh = (typeof window !== 'undefined' && window.innerHeight) || 0;
+    const touch = (typeof TOUCH_UI !== 'undefined') && TOUCH_UI;
+    G.runLog = {
+      v: 1, startedAt: Date.now(), hero: G.hero || lbCurrentHero(),
+      env: vw + 'x' + vh + (touch ? ' touch' : ' desktop'),
+      events: [],
+      stats: { maxSquad: G.snake.length, loot: { bomb: 0, gun: 0, rocket: 0 }, damage: {}, assaults: 0 },
+    };
+    runLogEvent('run_start', { squad: G.snake.length, stepMs: Math.round(G.stepMs), hero: G.runLog.hero });
+  }
+  function runLogEvent(type, data) {
+    const rl = G.runLog;
+    if (!rl || rl.finalized) return;
+    const ev = { t: Date.now() - rl.startedAt, type };
+    if (data) for (const k in data) ev[k] = data[k];
+    if (rl.events.length < 800) rl.events.push(ev);
+  }
+  function runLogFinalize() {
+    const rl = G.runLog;
+    if (!rl || rl.finalized) return;
+    rl.finalized = true;
+    const summary = {
+      time: new Date(rl.startedAt).toISOString(),
+      hero: rl.hero, env: rl.env,
+      durationMs: Date.now() - rl.startedAt,
+      score: G.score, best: G.best, kills: G.kills, rescued: G.rescued,
+      bossKills: G.bossKills || 0, maxSquad: rl.stats.maxSquad,
+      cause: G.cause, loot: rl.stats.loot, assaults: rl.stats.assaults, damage: rl.stats.damage,
+      events: rl.events.slice(-320),
+    };
+    const list = runLogLoad();
+    list.push(summary);
+    while (list.length > RUNLOG_MAX_RUNS) list.shift();
+    runLogSave(list);
+    G.runLog = null;
+  }
+  function exportRunLogs() {
+    try {
+      let list = runLogLoad();
+      if (G.runLog && !G.runLog.finalized) {
+        // 进行中的对局也附带一份快照
+        list = list.concat([{ time: new Date(G.runLog.startedAt).toISOString(), hero: G.runLog.hero, env: G.runLog.env, inProgress: true, score: G.score, kills: G.kills, rescued: G.rescued, events: G.runLog.events.slice(-320) }]);
+      }
+      const data = JSON.stringify(list, null, 1);
+      if (typeof document === 'undefined' || !document.createElement) return list.length;
+      const blob = new Blob([data], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      a.href = url;
+      a.download = 'snake-runlog-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 4000);
+      return list.length;
+    } catch (e) { console.warn('export runlog failed', e); return 0; }
+  }
+
   // ====================== 流程控制 ======================
   function resetBoard() {
     const my = Math.floor(ROWS / 2), sx = START_X;
@@ -2010,6 +2092,7 @@
     G.nextBossScore = BOSS_SCORE;
     G.assault = null;
     G.cam = null;
+    G.runLog = null;
     G.introT = 0;
     G.introDur = 0;
     G.introLanded = false;
@@ -2060,8 +2143,8 @@
     G.flameTimer = FLAME_FIRST_DELAY;
     G.t2Defeated = false;
     G.bossKills = 0;
-    G.bomb = null;
-    G.bombTimer = G.hero === 'demolition' ? DEMO_BOMB_FIRST : BOMB_FIRST_SPAWN;
+    G.items = [];
+    G.itemTimer = G.hero === 'demolition' ? DEMO_ITEM_FIRST : ITEM_FIRST_SPAWN;
     G.bombFx = null;
     G.rocket = false;
     G.rocketShot = null;
@@ -2080,6 +2163,7 @@
     ui.toast = null;
     G.best = lbMyBest();
     resetBoard();
+    runLogStart();
     // 开场入场动画：飞机飞过、主角乘降落伞空降、提示「任务开始」后进入可操作状态
     G.state = 'intro';
     G.introT = 0;
@@ -2096,6 +2180,7 @@
     G.state = 'playing';
     G.acc = 0;
     G.stepMs = BASE_STEP;
+    runLogEvent('battle_start', { squad: G.snake.length, skippedIntro: true });
     updateHUD();
   }
   // 结算后返回主界面
@@ -2174,6 +2259,7 @@
       sfx('hit');
     }
 
+    runLogEvent('death', { cause, x, y, squad: G.snake.length, score: G.score, kills: G.kills, bossKills: G.bossKills || 0, stepMs: Math.round(G.stepMs) });
     // 结算：把本局分数记入排行榜，并计算「分数变高」时的排名变化
     const run = lbRecordRun(G.score);
     G.runResult = run;
@@ -2298,6 +2384,7 @@
     addScore(BOSS_KILL_SCORE);
     // 下一轮强敌刷新门槛：击败本轮后，再获得 800 + 100 × 轮次（= 已击败强敌数）分时刷新
     G.nextBossScore = G.score + BOSS_SCORE + BOSS_ROUND_STEP * G.bossKills;
+    runLogEvent('boss_kill', { tier: wasTier, mode, kills: G.bossKills, score: G.score, nextBossScore: G.nextBossScore, squad: G.snake.length });
     // 每次击败强敌：获取分数效率提高 20%（×1.2，可叠加）
     G.scoreMult = Math.round((G.scoreMult || 1) * BOSS_SCORE_MULT * 100) / 100;
     G.shake = 22;
@@ -2399,7 +2486,7 @@
     burstAt(cx, cy, ['#c9b89a', '#9a8c76', '#6b6058'], 16, 0.9);
     if (hits > 0) {
       // 铁头护盾可逐次抵挡；其余从队尾减员
-      const res = damageSquad(hits);
+      const res = damageSquad(hits, 'shell');
       if (res.blocked > 0) {
         burstAt(cx, cy, ['#dbe8ff', '#9fd0ff', '#ffffff'], 10 * res.blocked, 1.0);
         addFloater(cx, cy - 24, `铁头格挡 ${res.blocked}!`, '#bfe4ff');
@@ -2427,6 +2514,13 @@
       if (inNewZone(G.mines[i].x, G.mines[i].y)) {
         burstCell(G.mines[i].x, G.mines[i].y, ['#6b7899', '#aab6d6', '#ff8a8a'], 10, 0.9);
         G.mines.splice(i, 1);
+      }
+    }
+    for (let i = G.items.length - 1; i >= 0; i--) {
+      const it = G.items[i];
+      if (inNewZone(it.x, it.y)) {
+        burstCell(it.x, it.y, ['#ffd166', '#ff8a3c', '#ffffff'], 10, 0.9);
+        G.items.splice(i, 1);
       }
     }
     for (let i = G.enemies.length - 1; i >= 0; i--) {
@@ -2474,6 +2568,7 @@
       shells: [], flash: 0, seed: Math.random(),
     };
     fillHostages();
+    runLogEvent('boss_spawn', { tier, round: (G.bossKills || 0) + 1, x: bx, y: by, hp, score: G.score });
     G.shake = Math.max(G.shake, tier === 2 ? 14 : 8);
     sfx('bossAlarm');
   }
@@ -2667,6 +2762,8 @@
     };
     G.cam = { x: cx, y: cy, zoom: G.cam ? G.cam.zoom : 1, focus: 1.14 };
     G.shake = Math.max(G.shake, 4);
+    if (G.runLog) G.runLog.stats.assaults += 1;
+    runLogEvent('assault_start', { target: kind, hp: ref.hp, armor: armored, cost, squad: G.snake.length });
     updateHUD();
   }
   function assaultTick() {
@@ -2730,6 +2827,7 @@
       spawnUnitDeathFx('tower', a.cx, a.cy);
       registerKill();
       addScore(50);
+      runLogEvent('kill', { target: 'tower', method: a.armorTicks > 0 ? 'assault_armor' : 'assault', squad: G.snake.length, score: G.score });
       G.shake = Math.max(G.shake, 11);
       G.shock = { x: a.cx, y: a.cy, t: 0 };
       burstAt(a.cx, a.cy, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 46, 1.5);
@@ -2888,6 +2986,7 @@
         addFloater(fx, fy, '+1 兵  +10', '#7dffe0');
         sfx('eat');
       }
+      runLogEvent('rescue', { kind: htype, squad: G.snake.length, score: G.score, stepMs: Math.round(G.stepMs) });
     } else {
       G.snake.pop();
     }
@@ -2909,6 +3008,7 @@
         const ecy = (e.y + ENEMY_SIZE / 2) * CELL;
         G.shock = { x: ecx, y: ecy, t: 0 };
         spawnUnitDeathFx('tower', ecx, ecy);
+        runLogEvent('kill', { target: 'tower', method: 'execute', squad: G.snake.length, score: G.score });
         burstAt(ecx, ecy, ['#9dffe6', '#3ef0c0', '#ffd166', '#ffffff'], 44, 1.5);
         burstAt(ecx, ecy, ['#ff5a36', '#ffb703', '#fff3b0'], 18, 1.2);
         addSlashFx(ecx, ecy, false); // 刀光斩痕特效
@@ -2932,6 +3032,7 @@
         const ecy = (e.y + ENEMY_SIZE / 2) * CELL;
         G.shock = { x: ecx, y: ecy, t: 0 };
         spawnUnitDeathFx('tower', ecx, ecy);
+        runLogEvent('kill', { target: 'tower', method: 'assault_fast', squad: G.snake.length, score: G.score });
         burstAt(ecx, ecy, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 46, 1.5);
         burstAt(ecx, ecy, ['#7fd65a', '#a9e38a', '#3ef0c0'], 16, 1.1);
         if (armored) burstAt(ecx, ecy, ['#dbe4f2', '#93a1ba', '#5d6a84'], 14, 1.2);
@@ -2958,6 +3059,7 @@
         burstCell(nx, ny, ['#9dffe6', '#3ef0c0', '#ffd166', '#ffffff'], 22, 1.15);
         addSlashFx((nx + 0.5) * CELL, (ny + 0.5) * CELL, false); // 刀光斩痕特效
         addFloater((nx + 0.5) * CELL, ny * CELL + 6, `斩杀${roamerName(ro)}! +${pts}${bonus > 0 ? ` · 连斩 ×${G.chain} +${bonus}` : ''}`, '#9dffe6');
+        runLogEvent('kill', { target: ro.kind || 'roamer', method: 'execute', squad: G.snake.length, score: G.score });
         sfx('kill');
         updateHUD();
       } else if (G.snake.length > ro.hp) {
@@ -2969,6 +3071,7 @@
         G.shake = Math.max(G.shake, 6);
         burstCell(nx, ny, ['#ff5a36', '#ffb703', '#fff3b0', '#ff8f8f'], 18, 1.1);
         addFloater((nx + 0.5) * CELL, ny * CELL + 6, `−1 兵  +${pts}`, '#ffd166');
+        runLogEvent('kill', { target: ro.kind || 'roamer', method: 'ram', squad: G.snake.length, score: G.score });
         sfx('kill');
         updateHUD();
       } else {
@@ -2992,12 +3095,20 @@
       }
     }
 
-    // 拾取炸药包：普通英雄 → 自己失去一半部队（可被铁头格挡）并立刻爆炸；
-    // 爆破鬼才 → 不损兵，原地延迟 5 秒后爆炸
-    if (G.bomb && nx === G.bomb.x && ny === G.bomb.y) {
-      if (G.hero === 'demolition') pickupBombCarried(nx, ny);
-      else triggerBomb(nx, ny);
-      if (G.state !== 'playing') return;
+    // 拾取「道具」（炸药包 / 狙击枪 / 火箭筒 统一为限时道具类；都不占兵力）
+    const itemIdx = G.items.findIndex(it => it.x === nx && it.y === ny);
+    if (itemIdx >= 0) {
+      const item = G.items.splice(itemIdx, 1)[0];
+      if (item.kind === 'bomb') {
+        // 普通英雄 → 自己失去一半部队（可被铁头格挡）并立刻爆炸；爆破鬼才 → 照常减半但带在身上延迟 5 秒爆炸
+        if (G.hero === 'demolition') pickupBombCarried(nx, ny);
+        else triggerBomb(nx, ny);
+        if (G.state !== 'playing') return;
+      } else if (item.kind === 'gun') {
+        pickupGunItem(nx, ny);
+      } else if (item.kind === 'rocket') {
+        pickupRocketItem(nx, ny);
+      }
     }
 
     // 碰到地雷：平时踩到已引爆的地雷即失败；工程师的弹性墙生效期间，地雷变成可拆除的（+30 分并移除）
@@ -3188,7 +3299,7 @@
         G.roamers.splice(i, 1);
         burstAt(cx, cy, ['#ffb703', '#ff5a36', '#ff8f8f', '#fff3b0'], 16, 1.0);
         G.shake = Math.max(G.shake, 8);
-        const res = damageSquad(1);
+        const res = damageSquad(1, 'roamer');
         if (res.blocked > 0) {
           burstAt(cx, cy, ['#dbe8ff', '#9fd0ff', '#ffffff'], 10, 1.0);
           addFloater(cx, cy - 8, '铁头格挡!', '#bfe4ff');
@@ -3259,7 +3370,6 @@
             for (let dx = 0; dx < FLAME_SIZE && ok; dx++) {
               const cx = x + dx, cy = y + dy;
               if (cellTaken(cx, cy, { snake: true, hostages: true, mines: true, enemies: true, roamers: true })) { ok = false; break; }
-              if (G.bomb && G.bomb.x === cx && G.bomb.y === cy) { ok = false; break; }
               if (G.prison && cx >= G.prison.x && cx < G.prison.x + ENEMY_SIZE && cy >= G.prison.y && cy < G.prison.y + ENEMY_SIZE) { ok = false; break; }
               if (G.boss && cx >= G.boss.x && cx < G.boss.x + BOSS_SIZE && cy >= G.boss.y && cy < G.boss.y + BOSS_SIZE) { ok = false; break; }
               if (head) dist = Math.min(dist, Math.abs(cx - head.x) + Math.abs(cy - head.y));
@@ -3400,7 +3510,7 @@
         if (ft.tickT <= 0) {
           ft.tickT = FLAME_TICK_MS;
           if (squadInFlameCone(ft)) {
-            const res = damageSquad(1);
+            const res = damageSquad(1, 'flame');
             const hp = currentHeadPixel();
             if (res.blocked > 0) {
               burstAt(hp.x, hp.y, ['#dbe8ff', '#9fd0ff', '#ffffff'], 8, 1.0);
@@ -3444,7 +3554,7 @@
     if (!inFire) { G.fireBurnT = 0; return; }
     if (G.fireBurnT <= 0) {
       G.fireBurnT = BURN_TICK_MS;
-      const res = damageSquad(1);
+      const res = damageSquad(1, 'fire');
       const hp = currentHeadPixel();
       if (res.blocked > 0) {
         burstAt(hp.x, hp.y, ['#dbe8ff', '#9fd0ff', '#ffffff'], 8, 1.0);
@@ -3532,7 +3642,6 @@
       for (let y = 0; y < ROWS; y++) {
         for (let x = 0; x < COLS; x++) {
           if (cellTaken(x, y, { snake: true, hostages: true, mines: true, enemies: true, roamers: true })) continue;
-          if (G.bomb && G.bomb.x === x && G.bomb.y === y) continue;
           if (G.prison && x >= G.prison.x && x < G.prison.x + ENEMY_SIZE && y >= G.prison.y && y < G.prison.y + ENEMY_SIZE) continue;
           if (G.boss && x >= G.boss.x && x < G.boss.x + BOSS_SIZE && y >= G.boss.y && y < G.boss.y + BOSS_SIZE) continue;
           if (head && Math.abs(x - head.x) + Math.abs(y - head.y) < minDist) continue;
@@ -3756,7 +3865,7 @@
     burstAt(b.x, b.y, ['#ffb703', '#ff5a36', '#fff3b0'], 12, 0.9);
     G.shake = Math.max(G.shake, 7);
     // 子弹命中任意一名士兵：有「铁头」护盾则抵挡，否则从队尾减员 1 名
-    const res = damageSquad(1);
+    const res = damageSquad(1, 'bullet');
     if (res.blocked > 0) {
       burstAt(b.x, b.y, ['#dbe8ff', '#9fd0ff', '#ffffff'], 10, 1.0);
       addFloater(b.x, b.y - 8, '铁头格挡!', '#bfe4ff');
@@ -3899,6 +4008,7 @@
         G.shake = Math.max(G.shake, 6);
         G.shock = { x: px, y: py, t: 0 };
         spawnUnitDeathFx('tower', px, py);
+        runLogEvent('kill', { target: 'tower', method: ice ? 'ice_shot' : 'shot', squad: G.snake.length, score: G.score });
         burstAt(px, py, ice ? ['#e6f7ff', '#8fd8ff', '#4fb8ff', '#ffffff', '#ffd166'] : ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 34, 1.3);
         addFloater(px, py - 12, '击毁! +50', ice ? '#bfe8ff' : '#ffd166');
         registerKill();
@@ -4007,8 +4117,8 @@
     }
   }
 
-  // ====================== 炸药包（限时地图道具） ======================
-  function findBombCell() {
+  // ====================== 道具类（狙击枪 / 火箭筒 / 炸药包，统一限时地图道具） ======================
+  function findItemCell() {
     const head = G.snake[0];
     const ahead = new Set();
     for (let k = 1; k <= 4; k++) {
@@ -4021,7 +4131,7 @@
       for (let y = 0; y < ROWS; y++) {
         for (let x = 0; x < COLS; x++) {
           if (ahead.has(keyOf(x, y))) continue;
-          if (isBush(x, y) || isLake(x, y)) continue; // 炸药包不藏在草丛/湖里
+          if (isBush(x, y) || isLake(x, y)) continue; // 道具不藏在草丛/湖里
           if (cellTaken(x, y, { snake: true, hostages: true, mines: true, enemies: true, roamers: true })) continue;
           if (Math.abs(x - head.x) + Math.abs(y - head.y) < minDist) continue;
           cands.push({ x, y });
@@ -4031,38 +4141,81 @@
     }
     return null;
   }
-  function updateBombItem(dt) {
-    if (G.bomb) {
-      G.bomb.life -= dt;
-      if (G.bomb.life <= 0) {
-        // 限时到了：炸药包自行熄灭消失
-        burstCell(G.bomb.x, G.bomb.y, ['#ffb703', '#ff5a36', '#8a8f9c'], 10, 0.9);
-        G.bomb = null;
+  // 随机道具种类：普通英雄三种等概率；爆破鬼才更容易刷出炸药包（50% 炸弹 / 25% 枪 / 25% 火箭）
+  function rollItemKind() {
+    const r = Math.random();
+    if (G.hero === 'demolition') return r < 0.5 ? 'bomb' : (r < 0.75 ? 'gun' : 'rocket');
+    return r < 0.34 ? 'bomb' : (r < 0.67 ? 'gun' : 'rocket');
+  }
+  // 刷新 & 限时：三种道具都带 life 倒计时，到期自行消失（和原来的炸药包一致）
+  function updateItems(dt) {
+    if (!G.items) G.items = [];
+    for (let i = G.items.length - 1; i >= 0; i--) {
+      const it = G.items[i];
+      it.life -= dt;
+      if (it.life <= 0) {
+        // 限时到了：道具自行熄灭消失
+        const cols = it.kind === 'bomb' ? ['#ffb703', '#ff5a36', '#8a8f9c']
+          : it.kind === 'gun' ? ['#ff69b4', '#b9e0ff', '#8a8f9c'] : ['#ff8a3c', '#ffd166', '#8a8f9c'];
+        burstCell(it.x, it.y, cols, 10, 0.9);
+        G.items.splice(i, 1);
+        runLogEvent('item_expire', { kind: it.kind });
       }
     }
-    G.bombTimer -= dt;
-    if (G.bombTimer <= 0) {
-      if (!G.bomb && canAddBeneficial()) {
-        const cell = findBombCell();
+    G.itemTimer -= dt;
+    if (G.itemTimer <= 0) {
+      if (G.items.length < ITEM_MAX_ON_FIELD && canAddBeneficial()) {
+        const cell = findItemCell();
         if (cell) {
-          G.bomb = { x: cell.x, y: cell.y, life: BOMB_LIFE_MS, max: BOMB_LIFE_MS, seed: Math.random() };
-          burstCell(cell.x, cell.y, ['#ff5a36', '#ffb703', '#fff3b0'], 10, 0.85);
+          const kind = rollItemKind();
+          G.items.push({ kind, x: cell.x, y: cell.y, life: ITEM_LIFE_MS, max: ITEM_LIFE_MS, seed: Math.random() });
+          runLogEvent('item_spawn', { kind, x: cell.x, y: cell.y });
+          const cols = kind === 'bomb' ? ['#ff5a36', '#ffb703', '#fff3b0']
+            : kind === 'gun' ? ['#ff69b4', '#ffb3d9', '#ffffff'] : ['#ff8a3c', '#ffd166', '#ffffff'];
+          burstCell(cell.x, cell.y, cols, 10, 0.85);
           sfx('relocate');
         }
       }
-      G.bombTimer = G.hero === 'demolition'
-        ? DEMO_BOMB_MIN + Math.random() * DEMO_BOMB_VAR
-        : BOMB_SPAWN_MIN + Math.random() * BOMB_SPAWN_VAR;
+      G.itemTimer = G.hero === 'demolition'
+        ? DEMO_ITEM_MIN + Math.random() * DEMO_ITEM_VAR
+        : ITEM_SPAWN_MIN + Math.random() * ITEM_SPAWN_VAR;
     }
+  }
+  // 狙击枪道具：全军进入持枪形态（不占兵力、不加兵）：每人 1 发、从各自头顶发射；神枪手拾取可叠加射速
+  function pickupGunItem(x, y) {
+    const fx = (x + 0.5) * CELL, fy = y * CELL + 6;
+    G.ammo = G.snake.length;
+    G.shootTimer = 0;
+    G.gunRecoil = null;
+    G.gunStacks += 1; // 神枪手：每次拾取射击间隔 −0.3 秒
+    if (G.runLog) G.runLog.stats.loot.gun += 1;
+    runLogEvent('item_pickup', { kind: 'gun', squad: G.snake.length, score: G.score });
+    burstCell(x, y, ['#ff69b4', '#ffb3d9', '#ffffff'], 12, 0.9);
+    addFloater(fx, fy, `狙击枪! 全军持枪 ×${G.ammo}（每人 1 发）`, '#ff9fd0');
+    sfx('powerup');
+    updateHUD();
+  }
+  // 火箭筒道具：储存 1 发火箭弹（只能存 1 发），靠近塔 / 强敌自动发射
+  function pickupRocketItem(x, y) {
+    const fx = (x + 0.5) * CELL, fy = y * CELL + 6;
+    const had = G.rocket;
+    G.rocket = true;
+    if (G.runLog) G.runLog.stats.loot.rocket += 1;
+    runLogEvent('item_pickup', { kind: 'rocket', squad: G.snake.length, score: G.score });
+    burstCell(x, y, ['#ff8a3c', '#ffd166', '#ffffff'], 12, 0.9);
+    addFloater(fx, fy, had ? '火箭筒已满（最多存 1 发）' : '火箭筒! 已储存 1 发（靠近大体型敌人自动发射）', '#ffb066');
+    sfx('powerup');
+    updateHUD();
   }
   // 普通英雄拾取炸药包：自己失去一半部队（可被铁头格挡），随后立刻爆炸
   function triggerBomb(x, y) {
-    G.bomb = null;
+    if (G.runLog) G.runLog.stats.loot.bomb += 1;
+    runLogEvent('item_pickup', { kind: 'bomb', squad: G.snake.length, score: G.score });
     const cx = (x + 0.5) * CELL, cy = (y + 0.5) * CELL;
     const cost = Math.floor(G.snake.length / 2);
     let blocked = 0, lost = 0;
     if (cost > 0) {
-      const res = damageSquad(cost);
+      const res = damageSquad(cost, 'bomb');
       blocked = res.blocked; lost = res.lost;
     }
     if (blocked > 0) addFloater(cx, cy - 30, `铁头格挡 ${blocked}!`, '#bfe4ff');
@@ -4072,13 +4225,14 @@
   }
   // 爆破鬼才拾取炸药包：照常失去一半部队（可被铁头格挡），但炸弹不立刻爆炸而是带在身上，5 秒倒计时结束后在当前位置（身上）原地引爆（爆炸本身不伤我方）
   function pickupBombCarried(x, y) {
-    G.bomb = null;
+    if (G.runLog) G.runLog.stats.loot.bomb += 1;
+    runLogEvent('item_pickup', { kind: 'bomb', squad: G.snake.length, score: G.score });
     const cx = (x + 0.5) * CELL, cy = (y + 0.5) * CELL;
     // 与普通英雄一致：获得炸药包时失去一半部队（向下取整），铁头格挡次数可抵消
     const cost = Math.floor(G.snake.length / 2);
     let blocked = 0, lost = 0;
     if (cost > 0) {
-      const res = damageSquad(cost);
+      const res = damageSquad(cost, 'bomb');
       blocked = res.blocked; lost = res.lost;
     }
     const again = !!G.carriedBomb;
@@ -4130,6 +4284,7 @@
         G.enemies.splice(i, 1);
         addScore(50);
         spawnUnitDeathFx('tower', ex, ey);
+        runLogEvent('kill', { target: 'tower', method: 'bomb', squad: G.snake.length, score: G.score });
         burstAt(ex, ey, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 30, 1.25);
         addFloater(ex, e.y * CELL - 14, '击毁! +50', '#ffd166');
         registerKill();
@@ -4313,6 +4468,7 @@
         G.enemies.splice(G.enemies.indexOf(ref), 1);
         addScore(50);
         spawnUnitDeathFx('tower', px, py);
+        runLogEvent('kill', { target: 'tower', method: 'rocket', squad: G.snake.length, score: G.score });
         burstAt(px, py, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 40, 1.45);
         addFloater(px, ref.y * CELL - 14, '击毁! +50', '#ffd166');
         registerKill();
@@ -4433,6 +4589,7 @@
         // 第 1 轮：800 分刷新初始强敌；之后每轮：击败上一轮强敌后，再获得 800 + 100 × 轮次 分时刷新更强形态
         const first = (G.bossKills || 0) === 0;
         G.bossWarn = { t: 0, dur: BOSS_WARN_MS, tier: first ? 1 : 2, mode: first ? 'first' : 'second' };
+        runLogEvent('boss_warn', { tier: G.bossWarn.tier, round: (G.bossKills || 0) + 1, score: G.score });
         G.shake = Math.max(G.shake, 6);
         sfx('bossAlarm');
       }
@@ -4481,7 +4638,7 @@
         if (G.state === 'playing' && !G.assault) {
           // 铁头格挡次数不超过当前部队人数（减员后超出部分作废）
           if (G.blocks > G.snake.length) G.blocks = G.snake.length;
-          updateBombItem(dt);
+          updateItems(dt);
           if (G.state === 'playing') updateBombCarried(dt);
           updateRocket(dt);
           if (G.state === 'playing') updateMines(dt);
@@ -4510,6 +4667,7 @@
         G.introT = 0;
         G.acc = 0;
         G.stepMs = BASE_STEP;
+        runLogEvent('battle_start', { squad: G.snake.length });
         updateHUD();
       }
     } else if (G.state === 'dying') {
@@ -4518,6 +4676,7 @@
       if (G.dyingT <= 0) {
         G.dyingT = 0;
         G.state = 'over';
+        runLogFinalize();
         renderOverlay();
         updateHUD();
       }
@@ -5549,56 +5708,70 @@
     ctx.restore();
   }
 
-  // ====================== 渲染：炸药包（限时道具） ======================
-  function drawBombItem(t) {
-    const b = G.bomb;
-    if (!b) return;
-    const cx = (b.x + 0.5) * CELL, cy = (b.y + 0.5) * CELL;
-    const fr = Math.max(0, b.life / b.max);
-    const expiring = b.life < 3500;
-    const blink = expiring ? (0.45 + 0.55 * Math.abs(Math.sin(t / 90))) : 1;
-    const pulse = 0.5 + 0.5 * Math.sin(t / 220 + b.seed * 6.28);
-    ctx.save();
-    // 限时环（顺时针缩短，最后 3.5 秒闪烁）
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(cx, cy, CELL * 0.47, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = expiring ? `rgba(255, 90, 70, ${0.6 + 0.4 * blink})` : 'rgba(255, 176, 32, 0.9)';
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(cx, cy, CELL * 0.47, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * fr);
-    ctx.stroke();
-    // 炸药包本体
-    ctx.globalAlpha = blink;
-    ctx.shadowColor = `rgba(255, 90, 40, ${0.7 + 0.3 * pulse})`;
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = '#d8322e';
-    roundRectPath(cx - 8.2, cy - 7.4, 6.8, 15, 2.4); ctx.fill();
-    ctx.fillStyle = '#e2423a';
-    roundRectPath(cx + 1.4, cy - 7.4, 6.8, 15, 2.4); ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#c02824';
-    roundRectPath(cx - 3.3, cy - 8.6, 6.6, 17.2, 2.4); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.25)';
-    ctx.fillRect(cx - 2.2, cy - 7.4, 1.5, 14.8);
-    // 捆带
-    ctx.fillStyle = '#3a2a14';
-    ctx.fillRect(cx - 8.6, cy - 2.4, 17.2, 2.3);
-    ctx.fillRect(cx - 8.6, cy + 2.8, 17.2, 2.3);
-    // 引线 + 火花
-    ctx.strokeStyle = '#e8d9a8';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 8.6);
-    ctx.quadraticCurveTo(cx + 4, cy - 13, cx + 7, cy - 11.2);
-    ctx.stroke();
-    ctx.fillStyle = '#ffe066';
-    ctx.shadowColor = 'rgba(255, 200, 60, 0.95)';
-    ctx.shadowBlur = 7;
-    ctx.beginPath();
-    ctx.arc(cx + 7, cy - 11.2, 1.5 + pulse * 1.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+  // ====================== 渲染：道具类（炸药包 / 狙击枪 / 火箭筒，统一限时、带倒计时环） ======================
+  function drawItems(t) {
+    if (!G.items || !G.items.length) return;
+    for (const it of G.items) {
+      const cx = (it.x + 0.5) * CELL, cy = (it.y + 0.5) * CELL;
+      const fr = Math.max(0, it.life / it.max);
+      const expiring = it.life < 3500;
+      const blink = expiring ? (0.45 + 0.55 * Math.abs(Math.sin(t / 90))) : 1;
+      const pulse = 0.5 + 0.5 * Math.sin(t / 220 + it.seed * 6.28);
+      const ringCol = it.kind === 'gun' ? 'rgba(255, 120, 200, 0.92)' : 'rgba(255, 176, 32, 0.92)';
+      ctx.save();
+      // 限时环（所有道具一致：顺时针缩短，最后 3.5 秒红色闪烁）
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(cx, cy, CELL * 0.47, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = expiring ? `rgba(255, 90, 70, ${0.6 + 0.4 * blink})` : ringCol;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(cx, cy, CELL * 0.47, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * fr);
+      ctx.stroke();
+      ctx.globalAlpha = blink;
+      if (it.kind === 'bomb') {
+        // 炸药包本体
+        ctx.shadowColor = `rgba(255, 90, 40, ${0.7 + 0.3 * pulse})`;
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = '#d8322e';
+        roundRectPath(cx - 8.2, cy - 7.4, 6.8, 15, 2.4); ctx.fill();
+        ctx.fillStyle = '#e2423a';
+        roundRectPath(cx + 1.4, cy - 7.4, 6.8, 15, 2.4); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#c02824';
+        roundRectPath(cx - 3.3, cy - 8.6, 6.6, 17.2, 2.4); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.fillRect(cx - 2.2, cy - 7.4, 1.5, 14.8);
+        // 捆带
+        ctx.fillStyle = '#3a2a14';
+        ctx.fillRect(cx - 8.6, cy - 2.4, 17.2, 2.3);
+        ctx.fillRect(cx - 8.6, cy + 2.8, 17.2, 2.3);
+        // 引线 + 火花
+        ctx.strokeStyle = '#e8d9a8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 8.6);
+        ctx.quadraticCurveTo(cx + 4, cy - 13, cx + 7, cy - 11.2);
+        ctx.stroke();
+        ctx.fillStyle = '#ffe066';
+        ctx.shadowColor = 'rgba(255, 200, 60, 0.95)';
+        ctx.shadowBlur = 7;
+        ctx.beginPath();
+        ctx.arc(cx + 7, cy - 11.2, 1.5 + pulse * 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (it.kind === 'gun') {
+        // 狙击枪道具（武器图标 + 粉色光晕）
+        ctx.shadowColor = `rgba(255, 105, 180, ${0.65 + 0.35 * pulse})`;
+        ctx.shadowBlur = 12;
+        drawSniperGun(cx, cy);
+      } else {
+        // 火箭筒道具（武器图标 + 橙色光晕）
+        ctx.shadowColor = `rgba(255, 140, 60, ${0.65 + 0.35 * pulse})`;
+        ctx.shadowBlur = 12;
+        drawRocketLauncher(cx, cy);
+      }
+      ctx.restore();
+    }
   }
 
   // 爆破鬼才带在身上的炸弹：绑在英雄身侧滋滋冒火，头顶倒计时秒数，并显示爆炸范围虚线圈
@@ -6483,33 +6656,92 @@
         const bob = Math.sin(t / 160 + seed) * 0.9;
 
         if (r.kind === 'hound') {
-          // 猎犬怪：棕毛尖耳 + 凶狠坏笑脸 + 红项圈（跑得比巡逻兵快得多）
+          // 猎犬怪（敌方军犬）：黑毛恶犬头 + 血红发光眼 + 獠牙大口 + 带刺铁项圈 + 红色战纹（一眼看出是敌人）
+          const u = CELL / 42;
           ctx.save();
-          ctx.shadowColor = 'rgba(255, 120, 40, 0.85)';
+          ctx.translate(cx, cy + bob);
+          ctx.scale(u, u);
+          ctx.shadowColor = 'rgba(255, 40, 40, 0.65)';
           ctx.shadowBlur = 12;
-          drawQQFace(cx, cy + bob, CELL * 0.40, 'evil', t, null);
-          ctx.restore();
-          ctx.save();
-          // 尖耳朵
-          ctx.fillStyle = '#6e4420';
-          ctx.strokeStyle = 'rgba(36, 18, 6, 0.85)'; ctx.lineWidth = 1.1;
+          // 立起的尖耳（深色毛 + 暗红内耳）
           for (const sgn of [-1, 1]) {
+            ctx.fillStyle = '#1b1e25';
             ctx.beginPath();
-            ctx.moveTo(cx + sgn * CELL * 0.12, cy - CELL * 0.30 + bob);
-            ctx.lineTo(cx + sgn * CELL * 0.30, cy - CELL * 0.62 + bob);
-            ctx.lineTo(cx + sgn * CELL * 0.40, cy - CELL * 0.20 + bob);
-            ctx.closePath();
-            ctx.fill(); ctx.stroke();
+            ctx.moveTo(sgn * 5, -12);
+            ctx.lineTo(sgn * 14, -25);
+            ctx.lineTo(sgn * 17, -8);
+            ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#8a1f2b';
+            ctx.beginPath();
+            ctx.moveTo(sgn * 8, -13);
+            ctx.lineTo(sgn * 13.5, -21);
+            ctx.lineTo(sgn * 14.5, -11);
+            ctx.closePath(); ctx.fill();
           }
-          // 红项圈
-          ctx.strokeStyle = '#e2423a';
-          ctx.lineWidth = 3;
-          ctx.lineCap = 'round';
+          // 头部（黑灰毛）
+          const fg = ctx.createRadialGradient(-4, -6, 2, 0, -1, 20);
+          fg.addColorStop(0, '#4c525e');
+          fg.addColorStop(0.6, '#2a2e37');
+          fg.addColorStop(1, '#111318');
+          ctx.fillStyle = fg;
+          ctx.beginPath(); ctx.ellipse(0, -1, 15.5, 14, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = 'rgba(6, 8, 12, 0.95)'; ctx.lineWidth = 1.4; ctx.stroke();
+          // 红色战纹（额头两道）
+          ctx.strokeStyle = '#e23a30'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.arc(cx, cy + bob, CELL * 0.45, 0.22 * Math.PI, 0.78 * Math.PI);
+          ctx.moveTo(-8.5, -9.5); ctx.lineTo(-1.5, -6.8);
+          ctx.moveTo(8.5, -9.5); ctx.lineTo(1.5, -6.8);
           ctx.stroke();
-          ctx.fillStyle = '#ffd166';
-          ctx.beginPath(); ctx.arc(cx, cy + bob + CELL * 0.45, 2.1, 0, Math.PI * 2); ctx.fill();
+          // 灰棕吻部
+          ctx.fillStyle = '#5b4b43';
+          ctx.beginPath(); ctx.ellipse(0, 5.5, 9.2, 7.2, 0, 0, Math.PI * 2); ctx.fill();
+          // 血红发光眼 + 怒眉 + 竖瞳
+          for (const sgn of [-1, 1]) {
+            ctx.fillStyle = '#ff3b30';
+            ctx.shadowColor = 'rgba(255, 50, 40, 0.95)'; ctx.shadowBlur = 8;
+            ctx.beginPath(); ctx.ellipse(sgn * 6.2, -2.6, 3.2, 2.0, sgn * 0.35, 0, Math.PI * 2); ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#160d08';
+            ctx.beginPath(); ctx.ellipse(sgn * 6.2, -2.6, 1.0, 1.9, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#0a0c10'; ctx.lineWidth = 2.4;
+            ctx.beginPath(); ctx.moveTo(sgn * 10.8, -8.6); ctx.lineTo(sgn * 3.0, -4.8); ctx.stroke();
+          }
+          // 鼻头
+          ctx.fillStyle = '#101216';
+          ctx.beginPath(); ctx.ellipse(0, 1.4, 3.4, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.35)';
+          ctx.beginPath(); ctx.ellipse(-1.2, 0.6, 1.2, 0.6, 0, 0, Math.PI * 2); ctx.fill();
+          // 张开的大嘴 + 上下獠牙
+          ctx.fillStyle = '#3a0a10';
+          ctx.beginPath(); ctx.ellipse(0, 9.8, 8.4, 4.8, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          for (const tx of [-5.8, -2.0, 2.0, 5.8]) {
+            ctx.beginPath();
+            ctx.moveTo(tx - 1.5, 6.4); ctx.lineTo(tx + 1.5, 6.4); ctx.lineTo(tx, 11.0);
+            ctx.closePath(); ctx.fill();
+          }
+          for (const tx of [-4.0, 0, 4.0]) {
+            ctx.beginPath();
+            ctx.moveTo(tx - 1.4, 13.8); ctx.lineTo(tx + 1.4, 13.8); ctx.lineTo(tx, 9.6);
+            ctx.closePath(); ctx.fill();
+          }
+          // 带刺铁项圈（深铁色 + 金属高光 + 尖刺）
+          ctx.strokeStyle = '#343a45'; ctx.lineWidth = 3.8; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.arc(0, -1, 15.8, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
+          ctx.strokeStyle = 'rgba(160, 175, 195, 0.8)'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(0, -1, 15.8, 0.24 * Math.PI, 0.76 * Math.PI); ctx.stroke();
+          ctx.fillStyle = '#cfd8e6';
+          for (const a of [0.28, 0.5, 0.72]) {
+            const ang = a * Math.PI;
+            const px = Math.cos(ang) * 16.2, py = -1 + Math.sin(ang) * 16.2;
+            const ox = Math.cos(ang), oy = Math.sin(ang);
+            ctx.beginPath();
+            ctx.moveTo(px - oy * 2.2, py + ox * 2.2);
+            ctx.lineTo(px + oy * 2.2, py - ox * 2.2);
+            ctx.lineTo(px + ox * 5.2, py + oy * 5.2);
+            ctx.closePath(); ctx.fill();
+          }
           ctx.restore();
         } else {
           ctx.save();
@@ -7900,7 +8132,7 @@
     drawHostages(t);
     drawMines(t);
     drawPrison(t);
-    drawBombItem(t);
+    drawItems(t);
     drawEnemies(t);
     drawBoss(t);
     drawBossShells(t);
@@ -8192,18 +8424,18 @@
             <span><i class="dot slow"></i>减速人质：轻减速 6 秒 + 永久减速 1 档</span>
             <span><i class="dot double"></i>×2 人质：当前兵力直接翻倍（不再额外 +1 兵）</span>
             <span><i class="dot engineer"></i>工程师：弹性墙 9 秒（撞墙转向 + 可拆雷 +30）</span>
-            <span><i class="dot gunner"></i>狙击手＝狙击枪（不占兵力）：全军持枪，每人从自己头上发 1 弹（≤部队数），钢板可挡</span>
-            <span><i class="dot rocket"></i>火箭筒（武器图标）：+1 兵，存 1 发；靠近 3×3 及以上敌人 5 格内自动发射 −4 血</span>
+            <span><i class="dot gunner"></i>狙击枪（道具·限时 12 秒）：不占兵力、不加兵；全军持枪，每人从自己头上发 1 弹（≤部队数），钢板可挡</span>
+            <span><i class="dot rocket"></i>火箭筒（道具·限时 12 秒）：不占兵力、不加兵；存 1 发，靠近 3×3 及以上敌人 5 格内自动发射 −4 血</span>
             <span><i class="dot ironhead"></i>铁头：按当前兵力获得等量格挡（挡 1 次即失效）</span>
             <span><i class="dot bush"></i>草丛：里面的东西看不见</span>
             <span><i class="dot prison"></i>监狱（小概率 · 我方 3×3 · 占人质名额不占塔名额）：碰到解救 3 名人质 +3 兵 +30 分</span>
-            <span><i class="dot bomb"></i>炸药包（限时）：失去一半部队（可格挡），大范围敌人 −5 血，并炸毁范围内地雷/人质/监狱</span>
-            <span><i class="dot hostage"></i>我方有利物（人质 / 监狱 / 炸药包）场上最多同时 4 个</span>
+            <span><i class="dot bomb"></i>炸药包（道具·限时 12 秒）：失去一半部队（可格挡），大范围敌人 −5 血，并炸毁范围内地雷/人质/监狱</span>
+            <span><i class="dot hostage"></i>道具类（炸药包 / 狙击枪 / 火箭筒）统一为限时道具：约 12 秒消失、带倒计时环、最后 3.5 秒闪烁、场景上最多同时 1 个随机刷新<br>我方有利物（人质 / 监狱 / 道具）场上最多同时 4 个</span>
             <span><i class="dot enemy"></i>塔（3×3 敌人这一类）：血量 1~3（❤ 图标 + 数字）· 护甲 1~3 面（装甲显示抵挡值，子弹每次 −1，≤50% 出现裂纹，归零破碎；强攻消耗用士兵头像 + 数字表示）；塔与塔、塔与强敌之间至少间隔 2 格；炮塔初始射速降低，随轮次（已击败强敌数）逐轮加快</span>
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败强敌 1 后还会刷出更快的猎犬怪（+30）；场上无强敌且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>强敌：800 分刷新（先全屏警报）· 4×4 · 20 血；击败后再获得 800+100×轮次 分刷新下一轮更强形态；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；强敌是 4×4。阶段 1＝开局→强敌 1 死亡；阶段 2＝强敌 1 死亡→强敌 2 死亡；阶段 3＝强敌 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面额外 +3 兵；巡逻兵 −1 兵 +20 分；3×3 塔护甲最多 3 面；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、强敌每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱 / 炸药包）场上最多同时 4 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>炸药包限时存在：拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/强敌 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>强敌 20 血：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；击败强敌后，<b>再获得 800 + 100 × 轮次 分</b>时刷新下一轮更强形态（30 血、9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败强敌：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1、护甲 +1 面（3×3 护甲最多 3 面），巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认指挥官，其余用积分解锁；每局结算的得分累加为积分）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（16 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔初始射速较低（首轮约 2.8~3.7 秒/发），每击败一轮强敌射速加快一档（间隔 ×0.84，最低 1 秒）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有强敌（含强敌预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→强敌 1 死亡；阶段 2：强敌 1 死亡→强敌 2 死亡；阶段 3：强敌 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2/3 才会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；强敌是 4×4。阶段 1＝开局→强敌 1 死亡；阶段 2＝强敌 1 死亡→强敌 2 死亡；阶段 3＝强敌 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面额外 +3 兵；巡逻兵 −1 兵 +20 分；3×3 塔护甲最多 3 面；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、强敌每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱 / 道具）场上最多同时 4 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 1 个随机刷新、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/强敌 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>强敌 20 血：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；击败强敌后，<b>再获得 800 + 100 × 轮次 分</b>时刷新下一轮更强形态（30 血、9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败强敌：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1、护甲 +1 面（3×3 护甲最多 3 面），巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认指挥官，其余用积分解锁；每局结算的得分累加为积分）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（16 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔初始射速较低（首轮约 2.8~3.7 秒/发），每击败一轮强敌射速加快一档（间隔 ×0.84，最低 1 秒）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有强敌（含强敌预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→强敌 1 死亡；阶段 2：强敌 1 死亡→强敌 2 死亡；阶段 3：强敌 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2/3 才会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   function mainMenuHtml() {
@@ -8406,6 +8638,7 @@
         <div class="menu-row">
           <button type="button" class="btn-ghost" id="ovBackMenu">🏠 主界面</button>
           <button type="button" class="btn-ghost" id="ovLb">🏆 排行榜</button>
+          <button type="button" class="btn-ghost" id="ovExportLog">📥 导出对局记录</button>
         </div>
         <div class="hint">解救人质 ${G.rescued} 人 · 按 空格 / Enter 快速重开</div>
       </div>`;
@@ -8525,6 +8758,7 @@
         }
       }
     } else if (G.state === 'over') {
+      onEl('ovExportLog', () => { const n = exportRunLogs(); setMenuToast('已导出 ' + n + ' 局对局记录（JSON 已下载）'); });
       onEl('ovBackMenu', backToMenu);
       onEl('ovLb', () => { ui.view = 'leaderboard'; ui.lbTab = LB.div; renderOverlay(); });
       onEl('ovLbPlay', () => { ensureAudio(); startGame(); });
@@ -8783,7 +9017,7 @@
 
   // ====================== 启动 ======================
   // 调试 / 自动化测试用的小接口（不影响游戏）
-  window.__gameApi = { spawnHostage, spawnRoamer, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, shootInterval: shootIntervalMs, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
+  window.__gameApi = { spawnHostage, spawnRoamer, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, shootInterval: shootIntervalMs, runLogs: runLogLoad, exportRunLogs, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
   resetBoard();
   renderOverlay();
   updateHUD();
