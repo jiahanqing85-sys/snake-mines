@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v18'; // v18: 3 tutorial levels + unlock endless mode & hero switch after clearing level 3
+const CACHE = 'snake-squad-pwa-v19'; // v19: 4 tutorial levels with cutscenes (L1 rescue 10 / L2 tower weakness / L3 special hostages & items 500 / L4 mini boss 15hp), unlock endless & hero switch after level 4
 const ASSETS = [
   './snake-mines.html',
   './index.html',
