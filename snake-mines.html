@@ -397,9 +397,11 @@
     user-select: none; -webkit-user-select: none;
   }
   .ctrl-bar { display: flex; align-items: center; justify-content: center; gap: 30px; }
-  .joy-col { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .joy-col { position: relative; width: 104px; height: 118px; flex: none; }
   /* 摇杆占位槽：固定 104x104（摇杆本体绝对定位，触控时可浮动偏移） */
   .joy-slot { position: relative; width: 104px; height: 104px; flex: none; }
+  /* 隐形加大热区：圆盘四周扩 22px 都能按到（不影响布局与视觉，也不碰两侧按钮） */
+  .joystick::before { content: ''; position: absolute; inset: -22px; border-radius: 50%; }
   /* 手机端底部整条触控区（隐形）：按住任意位置都能唤出/拖动浮动摇杆 */
   .joy-zone { display: none; }
   .ctrl-btn {
@@ -451,7 +453,7 @@
     box-shadow: 0 4px 12px -4px rgba(0, 0, 0, .6), 0 0 18px rgba(255, 209, 102, .85);
   }
   .joystick.active.steer { opacity: 1; border-color: rgba(255, 209, 102, .8); box-shadow: inset 0 0 18px rgba(255, 209, 102, .18), 0 0 22px -6px rgba(255, 190, 70, .55); }
-  .joy-tip { font-size: 9.5px; color: #7f8eb4; letter-spacing: .04em; }
+  .joy-tip { position: absolute; top: 106px; left: 50%; transform: translateX(-50%); font-size: 9.5px; color: #7f8eb4; letter-spacing: .04em; pointer-events: none; white-space: nowrap; }
   .foot { margin: 0; text-align: center; font-size: 12px; color: #6f7ea6; letter-spacing: .03em; }
 
   @media (pointer: coarse), (max-width: 640px) {
@@ -8952,7 +8954,8 @@
   });
   canvas.addEventListener('pointercancel', () => { touchStart = null; });
 
-  // 手机虚拟摇杆（稳定版）：固定在底部正中，按住圆盘拖动（屏幕滑动转向已取消，仅保留摇杆）。
+  // 手机虚拟摇杆（稳定版）：固定在底部正中，按住圆盘（含外圈加大热区）拖动（屏幕滑动转向已取消，仅保留摇杆）。
+  //  - 以「手指按下的位置」为拖动起点（相对位移），按在圆盘任意位置/边缘都不会瞬间误触转向；
   //  - 轻触 / 浅推（< 半程约 17px）不会转向；
   //  - 推过半程（JOY_TURN）才锁定方向并出发；
   //  - 已锁定方向后：相对当前方向偏转 ≥ 40° 才转向（朝偏转的那一侧转 90°），转一圈可依次换向；
@@ -9045,8 +9048,9 @@
       ensureAudio();
       if (G.state === 'intro') skipIntro();
       else if (G.state === 'ready' || G.state === 'over') startGame();
-      const rect = joyEl.getBoundingClientRect();
-      joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      // 关键：以按下点作为本次拖动的原点（而不是圆盘中心），这样无论左手/右手、按在圆盘哪个位置，
+      // 都是「从按下处拖出半程才出发」，不会因为按在边缘就瞬间触发某个方向
+      joyCenter = { x: e.clientX, y: e.clientY };
       joyId = e.pointerId; joyDir = null;
       if (joyEl.classList) joyEl.classList.add('active');
       try { joyEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
