@@ -633,7 +633,7 @@
             <div class="joy-knob" id="joyKnob"></div>
           </div>
         </div>
-        <div class="joy-tip">按住下方拖动 · 偏转40°转向 · 松手回弹</div>
+        <div class="joy-tip">按住下方拖动 · 指向哪边就往哪边 · 松手回弹</div>
       </div>
       <button type="button" id="muteBtnM" class="ctrl-btn" title="音效开关" aria-label="音效开关">🔊</button>
     </div>
@@ -8850,21 +8850,23 @@
   });
   canvas.addEventListener('pointercancel', () => { touchStart = null; });
 
-  // 手机虚拟摇杆（浮动式）：底部整条区域任意位置按下，摇杆底座就出现在拇指下；拖出最大半径时底座跟着手指走，
-  // 可绕圈连续改变方向；松手后底座弹回原位。偏转 ≥40° 转向；从静止出发推过半程才锁定方向；轻触不转向。
+  // 手机虚拟摇杆（浮动式 · 直觉版）：
+  //  - 底部整条区域任意位置按下，摇杆底座就出现在拇指按下的位置（不夹边，避免按在屏幕边缘时误触发方向）；
+  //  - 底座固定不动，摇柄跟手，指向哪个方向就往哪个方向走（45° 分界，偏转 ≥40° 即换向）；
+  //  - 只要拉出很小的死区（约 8px）就立刻出发，不用再推过半程；轻触/抖动不转向；
+  //  - 松手后底座弹回底部原位。
   const joyEl = document.getElementById('joystick');
   const joyKnob = document.getElementById('joyKnob');
   const joySlotEl = document.getElementById('joySlot');
   const joyZoneEl = document.getElementById('joyZone');
   const joyHints = (joyEl && joyEl.querySelectorAll) ? Array.from(joyEl.querySelectorAll('.joy-hint')) : [];
-  const JOY_MAX = 30;   // 摇杆最大偏移（px，圆盘 104px / 摇柄 44px，整体比原来缩小 30%）
-  const JOY_DEAD = 8;   // 死区（px）
-  const JOY_R = 52;     // 圆盘半径（用于把底座夹在屏幕内）
-  const JOY_TURN = Math.round(JOY_MAX * 0.55); // 从静止出发：推过半程（约 17px）才锁定初始方向（轻触/浅推不出发）
-  const JOY_TURN_DEG = 40; // 改变方向：摇杆相对当前方向偏转 ≥ 40° 就转向
+  const JOY_MAX = 30;   // 摇杆最大偏移（px，圆盘 104px / 摇柄 44px）
+  const JOY_DEAD = 6;   // 死区（px）：小于此距离视为轻触/抖动，不转向
+  const JOY_START = 8;  // 拉出死区就立刻锁定方向（更跟手）
+  const JOY_TURN_DEG = 40; // 换向保护阈值：偏转 ≥ 40° 才转向（8 方向分界的实际门槛是 45°）
   let joyId = null, joyDir = null;
   let joyHome = { x: 0, y: 0 };  // 摇杆原位中心（松手后弹回的位置）
-  let joyBase = { x: 0, y: 0 };  // 当前底座中心（按下后跟随拇指）
+  let joyBase = { x: 0, y: 0 };  // 本次按下的底座中心（= 按下位置，固定不动）
   function joyDirName(d) {
     if (!d) return '';
     return d.x > 0 ? 'right' : d.x < 0 ? 'left' : d.y > 0 ? 'down' : 'up';
@@ -8896,48 +8898,36 @@
     if (joyKnob && joyKnob.style) joyKnob.style.transform = 'translate(0px, 0px)';
   }
   function joyUpdate(e) {
-    let dx = e.clientX - joyBase.x, dy = e.clientY - joyBase.y;
-    let dist = Math.hypot(dx, dy);
-    if (dist > JOY_MAX) {
-      // 浮动跟随：底座跟着手指移动，摇柄保持在最大半径处（方便绕圈连续改方向）
-      const ux = dx / dist, uy = dy / dist;
-      const vw = window.innerWidth || 390, vh = window.innerHeight || 844;
-      joyBase.x = Math.max(JOY_R + 2, Math.min(vw - JOY_R - 2, e.clientX - ux * JOY_MAX));
-      joyBase.y = Math.max(JOY_R + 2, Math.min(vh - JOY_R - 2, e.clientY - uy * JOY_MAX));
-      joyApplyBase();
-      dx = e.clientX - joyBase.x; dy = e.clientY - joyBase.y; dist = Math.hypot(dx, dy);
-    }
+    const dx = e.clientX - joyBase.x, dy = e.clientY - joyBase.y;
+    const dist = Math.hypot(dx, dy);
     let ox = dx, oy = dy;
     if (dist > JOY_MAX) { ox = dx / dist * JOY_MAX; oy = dy / dist * JOY_MAX; }
     if (joyKnob && joyKnob.style) joyKnob.style.transform = `translate(${ox.toFixed(1)}px, ${oy.toFixed(1)}px)`;
-    if (dist < JOY_DEAD) { joyDir = null; joyPaint(false); return; }
+    if (dist < JOY_DEAD) { joyPaint(false); return; } // 轻触 / 轻微抖动：不转向（已锁定的方向保持）
     if (G.state !== 'playing') { joyDir = null; joyPaint(false); return; } // 入场动画 / 暂停 / 结算期间不响应转向
+    const nd = joyAxisDir(dx, dy); // 指向哪个方向就是哪个方向（45° 分界）
     if (!joyDir) {
-      // 从静止出发：轻触 / 浅推不转向，推过半程才锁定初始方向
-      if (dist >= JOY_TURN) {
-        joyDir = joyAxisDir(dx, dy);
-        enqueueDir(joyDir);
-        joyHaptic(8);
+      // 刚开始操作：只要拉出死区就立刻出发（不需要再推过半程）
+      if (dist >= JOY_START) {
+        joyDir = nd;
+        enqueueDir(nd);
+        joyHaptic(6);
         joyPaint(true);
       } else {
         joyPaint(false);
       }
       return;
     }
-    // 已锁定方向：摇杆相对当前方向偏转 ≥ 40° 就转向（朝偏转的那一侧转 90°）
-    const dot = joyDir.x * dx + joyDir.y * dy;
-    const cross = joyDir.x * dy - joyDir.y * dx;
-    const dev = Math.atan2(cross, dot) * 180 / Math.PI; // (-180, 180]，正=顺时针（朝下/左）
-    const ad = Math.abs(dev);
-    if (ad < JOY_TURN_DEG) { joyPaint(true); return; }
-    let nd;
-    if (ad > 135) nd = joyAxisDir(dx, dy); // 几乎拉到反向：按摇杆主方向处理（反向会被游戏规则拦下）
-    else if (dev > 0) nd = { x: -joyDir.y, y: joyDir.x };
-    else nd = { x: joyDir.y, y: -joyDir.x };
     if (nd.x !== joyDir.x || nd.y !== joyDir.y) {
-      joyDir = nd;
-      enqueueDir(nd);
-      joyHaptic(10);
+      // 换方向：摇杆相对当前方向偏转 ≥ 40°（主导轴切换即 ≥45°）才转向
+      const dot = joyDir.x * dx + joyDir.y * dy;
+      const cross = joyDir.x * dy - joyDir.y * dx;
+      const dev = Math.abs(Math.atan2(cross, dot) * 180 / Math.PI);
+      if (dev >= JOY_TURN_DEG) {
+        joyDir = nd;
+        enqueueDir(nd);
+        joyHaptic(8);
+      }
     }
     joyPaint(true);
   }
@@ -8952,11 +8942,8 @@
       const slot = joySlotEl || joyEl;
       const rect = slot.getBoundingClientRect();
       joyHome = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      const vw = window.innerWidth || 390, vh = window.innerHeight || 844;
-      joyBase = {
-        x: Math.max(JOY_R + 2, Math.min(vw - JOY_R - 2, e.clientX)),
-        y: Math.max(JOY_R + 2, Math.min(vh - JOY_R - 2, e.clientY)),
-      };
+      // 底座就放在拇指按下的位置（不做边界夹取，避免贴边按下时自动产生偏移/误转向）
+      joyBase = { x: e.clientX, y: e.clientY };
       joyId = e.pointerId; joyDir = null;
       if (joyEl && joyEl.classList) joyEl.classList.add('active');
       try { joyTarget.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
