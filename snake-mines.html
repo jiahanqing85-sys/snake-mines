@@ -382,6 +382,10 @@
   .hitem-name { font-size: 13.5px; font-weight: 800; color: #f2f6ff; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .hitem-cost { font-size: 9.5px; font-weight: 700; color: #ffd98a; background: rgba(255, 214, 102, .12); border: 1px solid rgba(255, 214, 102, .3); border-radius: 999px; padding: 1px 6px; }
   .hitem-cost.free { color: #9dffe6; background: rgba(125, 255, 224, .1); border-color: rgba(125, 255, 224, .3); }
+  .level-item.done { background: linear-gradient(135deg, rgba(125, 255, 224, .12), rgba(90, 150, 255, .05)); border-color: rgba(125, 255, 224, .35); }
+  .btn.locked, .btn-big.locked, .btn-sm.locked { opacity: .62; }
+  .edit-btn.locked { opacity: .6; cursor: not-allowed; }
+  .buff.goal { color: #ffd166; border-color: rgba(255, 209, 102, .55); background: rgba(255, 209, 102, .14); }
   .hitem-skill { font-size: 10.5px; color: #9fb0d6; line-height: 1.45; }
   .hprog { width: 100%; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, .08); overflow: hidden; margin-top: 2px; }
   .hprog i { display: block; height: 100%; background: linear-gradient(90deg, #7dffe0, #ffd166); border-radius: 999px; }
@@ -1328,6 +1332,11 @@
     eaten: 0,
     rescued: 0,
     kills: 0,
+    mode: 'endless',  // 游玩模式：endless 无尽模式 | level 教学关卡
+    level: 0,         // 教学关卡序号（1~3，0=非关卡模式）
+    levelTowerTotal: 0,   // 第 2 关：需要击毁的塔总数
+    levelMiniSpawned: false, // 第 3 关：小 BOSS 是否已召出
+    levelClearInfo: null,    // 过关信息：{ idx, firstClear, unlockedEndless }
     bossStage: 0,     // 强敌阶段：0 未出现 / 1 初始强敌 / 2 更强形态及之后各轮
     nextBossScore: BOSS_SCORE, // 下一个强敌的刷新分数门槛（第一轮 800；之后为：击败上一轮后 +800+100×轮次）
     assault: null,    // 逐个「人头」结算的强攻演出：{ kind:'enemy'|'boss', ref, side, cost, armorTicks, hpTicks, done, timer, interval, cx, cy }
@@ -1577,6 +1586,7 @@
   // ---- 人质 ----
   // 特殊品种概率：减速 12%、×2 / 工程师 / 铁头各 3%，其余 79% 为普通人质（狙击枪 / 火箭筒已改为限时「道具」，不再从人质中刷出）
   function rollHostageType() {
+    if (G.mode === 'level') return 'normal'; // 教学关卡只刷普通人质
     const r = Math.random();
     if (r < 0.12) return 'slow';
     if (r < 0.15) return 'double';
@@ -1995,6 +2005,33 @@
     return opts.length ? opts[(Math.random() * opts.length) | 0] : null;
   }
 
+  // ====================== 教学关卡 & 解锁进度 ======================
+  // 通关顺序：第 1 关 → 第 2 关 → 第 3 关；通关第 3 关后解锁「无尽模式」与「更换角色」。
+  const LEVEL_KEY = 'snake-squad-levels-v1';
+  const LEVELS = [
+    { name: '新兵训练', desc: '避开地雷与巡逻兵，营救 5 名人质', short: '营救 5 名人质' },
+    { name: '攻坚训练', desc: '积攒部队，击毁地图上的 2 座塔（4 血 · 2 面装甲墙）', short: '击毁 2 座塔' },
+    { name: '小强敌', desc: '击败弱化版的小 BOSS（10 血 · 不叠护甲 · 火力更弱）', short: '击败小强敌' },
+  ];
+  const LEVEL1_RESCUE_GOAL = 5;
+  const LEVEL2_TOWER_HP = 4;
+  const MINI_BOSS_HP = 10;
+  function levelsLoad() {
+    try {
+      const v = JSON.parse(localStorage.getItem(LEVEL_KEY) || 'null');
+      const c = (v && Array.isArray(v.cleared)) ? v.cleared : [];
+      return { cleared: [!!c[0], !!c[1], !!c[2]] };
+    } catch (e) { return { cleared: [false, false, false] }; }
+  }
+  function levelsSave(pg) { try { localStorage.setItem(LEVEL_KEY, JSON.stringify(pg)); } catch (e) { /* ignore */ } }
+  function levelCleared(i) { return !!levelsLoad().cleared[i]; }
+  function levelUnlockedBy(i) { return i === 0 || levelCleared(i - 1); }
+  function tutorialDone() { const c = levelsLoad().cleared; return !!(c[0] && c[1] && c[2]); }
+  function endlessUnlocked() { return tutorialDone(); }
+  function heroSwitchUnlocked() { return tutorialDone(); }
+  function setLevelsProgressForTest(arr) { levelsSave({ cleared: [!!(arr && arr[0]), !!(arr && arr[1]), !!(arr && arr[2])] }); }
+  function unlockTutorialForTest() { levelsSave({ cleared: [true, true, true] }); }
+
   // ====================== 对局记录器（用于复盘与体验优化） ======================
   // 每局记录关键事件时间线（解救/受伤/道具/强攻/强敌/死亡）与统计摘要，保存在本地；
   // 结算界面可一键导出 JSON（最近 8 局），方便复盘分析。
@@ -2019,7 +2056,7 @@
       events: [],
       stats: { maxSquad: G.snake.length, loot: { bomb: 0, gun: 0, rocket: 0 }, damage: {}, assaults: 0 },
     };
-    runLogEvent('run_start', { squad: G.snake.length, stepMs: Math.round(G.stepMs), hero: G.runLog.hero });
+    runLogEvent('run_start', { squad: G.snake.length, stepMs: Math.round(G.stepMs), hero: G.runLog.hero, mode: G.mode, level: G.level });
   }
   function runLogEvent(type, data) {
     const rl = G.runLog;
@@ -2096,6 +2133,11 @@
     G.eaten = 0;
     G.rescued = 0;
     G.kills = 0;
+    G.mode = 'endless';
+    G.level = 0;
+    G.levelTowerTotal = 0;
+    G.levelMiniSpawned = false;
+    G.levelClearInfo = null;
     G.bossStage = 0;
     G.nextBossScore = BOSS_SCORE;
     G.assault = null;
@@ -2131,8 +2173,8 @@
     G.shootTimer = 0;
     G.gunRecoil = null;
     G.pShots = [];
-    // 英雄系统：读取当前选择的出战英雄并重置相关状态
-    G.hero = lbCurrentHero();
+    // 英雄系统：读取当前选择的出战英雄（通关教学关卡前固定为默认指挥官）并重置相关状态
+    G.hero = heroSwitchUnlocked() ? lbCurrentHero() : 'commander';
     G.rescueProgress = 0;
     G.chain = 0;
     G.chainT = 0;
@@ -2172,6 +2214,7 @@
     ui.toast = null;
     G.best = lbMyBest();
     resetBoard();
+    G.mode = 'endless'; G.level = 0;
     runLogStart();
     // 开场入场动画：飞机飞过、主角乘降落伞空降、提示「任务开始」后进入可操作状态
     G.state = 'intro';
@@ -2181,6 +2224,11 @@
     renderOverlay();
     updateHUD();
   }
+  // 战斗开始统一入口：记录日志 + 第 3 关在入场结束时召出弱化版小 BOSS
+  function onBattleStart(skippedIntro) {
+    runLogEvent('battle_start', { squad: G.snake.length, skippedIntro: !!skippedIntro, mode: G.mode, level: G.level });
+    if (G.mode === 'level' && G.level === 3 && !G.levelMiniSpawned) beginMiniBoss();
+  }
   // 跳过入场动画直接开始操作
   function skipIntro() {
     if (G.state !== 'intro') return;
@@ -2189,7 +2237,154 @@
     G.state = 'playing';
     G.acc = 0;
     G.stepMs = BASE_STEP;
-    runLogEvent('battle_start', { squad: G.snake.length, skippedIntro: true });
+    onBattleStart(true);
+    updateHUD();
+  }
+  // 开始教学关卡（idx: 1~3）
+  function startLevel(idx) {
+    idx = Math.max(1, Math.min(3, idx | 0));
+    if (!levelUnlockedBy(idx - 1)) { setMenuToast('🔒 先通关上一关才能解锁本关'); return false; }
+    ui.view = 'main';
+    ui.toast = null;
+    G.best = lbMyBest();
+    resetBoard();
+    G.mode = 'level';
+    G.level = idx;
+    applyLevelConfig(idx);
+    runLogStart();
+    G.state = 'intro';
+    G.introT = 0;
+    G.introDur = INTRO_DUR_MS;
+    G.introLanded = false;
+    renderOverlay();
+    updateHUD();
+    return true;
+  }
+  // 教学关卡配置：关闭/开启刷怪系统并预置目标物
+  function applyLevelConfig(idx) {
+    // 教学关卡通用：关闭 监狱 / 限时道具 / 增援波次 / 火焰塔
+    G.itemTimer = 999999; G.items = [];
+    G.waveTimer = 999999;
+    G.flameTimer = 999999; G.flameTowers = [];
+    G.bossWarn = null;
+    G.prison = null;
+    G.hostageRegenT = 500; // 人质补刷更快，方便教学关推进
+    for (const h of G.hostages) h.type = 'normal'; // 教学关卡只保留普通人质
+    if (idx === 1) {
+      // 第 1 关：避开地雷与巡逻兵，营救 5 名人质
+      G.enemyTimer = 999999; G.enemies = [];
+      G.mineTimer = 1500;
+      G.roamerTimer = 1600;
+      fillHostages();
+    } else if (idx === 2) {
+      // 第 2 关：积攒部队，击毁地图上的 2 座塔（4 血 · 2 面装甲墙）
+      G.mineTimer = 999999; G.mines = [];
+      G.roamerTimer = 999999; G.roamers = [];
+      G.enemyTimer = 999999; G.enemies = [];
+      const spots = [
+        { x: 11, y: 3, sides: ['top', 'right'] },
+        { x: 11, y: 15, sides: ['bottom', 'left'] },
+      ];
+      const inTower = (cx, cy) => spots.some(s => cx >= s.x && cx < s.x + ENEMY_SIZE && cy >= s.y && cy < s.y + ENEMY_SIZE);
+      G.bushes = G.bushes.filter(b => !inTower(b.x, b.y));
+      G.lakes = G.lakes.filter(l => !inTower(l.x, l.y));
+      G.hostages = G.hostages.filter(h => !inTower(h.x, h.y));
+      G.mines = G.mines.filter(m => !inTower(m.x, m.y));
+      G.roamers = G.roamers.filter(r => !inTower(r.x, r.y));
+      for (const s of spots) {
+        const armor = { top: false, bottom: false, left: false, right: false };
+        const armorHp = { top: 0, bottom: 0, left: 0, right: 0 };
+        for (const side of s.sides) { armor[side] = true; armorHp[side] = ARMOR_DURA; }
+        G.enemies.push({
+          x: s.x, y: s.y, state: 'arming', armT: 1300,
+          hp: LEVEL2_TOWER_HP, maxHp: LEVEL2_TOWER_HP, armor, armorHp,
+          shotTimer: enemyFirstShot(), flash: 0, seed: Math.random(), levelTower: true,
+        });
+      }
+      G.levelTowerTotal = spots.length;
+      fillHostages();
+    } else if (idx === 3) {
+      // 第 3 关：击败弱化版小 BOSS（入场动画结束后召唤）
+      G.mineTimer = 999999; G.mines = [];
+      G.roamerTimer = 999999; G.roamers = [];
+      G.enemyTimer = 999999; G.enemies = [];
+      G.levelMiniSpawned = false;
+      fillHostages();
+    }
+  }
+  // 弱化版小 BOSS：10 血、不获得护甲、火力更弱（扫射 4 发更窄更慢、炮弹 2 发更小）
+  function beginMiniBoss() {
+    if (G.boss || G.levelMiniSpawned) return;
+    startBossEvent(1);
+    const b = G.boss;
+    if (!b) return;
+    b.mini = true;
+    b.maxHp = MINI_BOSS_HP;
+    b.hp = MINI_BOSS_HP;
+    b.armT = 1500;
+    b.skill = 'gun';
+    b.skillTimer = 1400;
+    b.armorGrants = 0;
+    G.levelMiniSpawned = true;
+    runLogEvent('boss_spawn', { tier: 1, mini: true, hp: b.hp, score: G.score, round: 0 });
+  }
+  // 关卡目标判定（仅 playing 时调用）
+  function checkLevelWin() {
+    if (G.state !== 'playing' || G.mode !== 'level') return;
+    if (G.level === 1) {
+      if (G.rescued >= LEVEL1_RESCUE_GOAL) winLevel(1);
+    } else if (G.level === 2) {
+      if (G.levelTowerTotal > 0 && G.enemies.every(e => !e.levelTower)) winLevel(2);
+    } else if (G.level === 3) {
+      if (G.levelMiniSpawned && G.bossDefeated && !G.boss) winLevel(3);
+    }
+  }
+  function winLevel(idx) {
+    if (G.state !== 'playing') return;
+    G.state = 'levelclear';
+    G.assault = null;
+    G.cam = null;
+    G.bossWarn = null;
+    const i = Math.max(1, Math.min(3, idx | 0));
+    const prog = levelsLoad();
+    const firstClear = !prog.cleared[i - 1];
+    prog.cleared[i - 1] = true;
+    levelsSave(prog);
+    G.levelClearInfo = { idx: i, firstClear, unlockedEndless: i === 3 };
+    runLogEvent('level_clear', { level: i, score: G.score, rescued: G.rescued, kills: G.kills, squad: G.snake.length });
+    runLogFinalize();
+    G.shake = Math.max(G.shake, 8);
+    burstAt(SIZE_W / 2, SIZE_H / 2, ['#ffd166', '#7dffe0', '#ffffff', '#ff8a3c'], 40, 1.5);
+    sfx('double');
+    renderOverlay();
+    updateHUD();
+  }
+  function restartRun() {
+    ensureAudio();
+    if (G.mode === 'level' && G.level) return startLevel(G.level);
+    return requestEndlessStart();
+  }
+  function advanceLevelAfterClear() {
+    const info = G.levelClearInfo || { idx: G.level || 1 };
+    if (info.idx < 3) return startLevel(info.idx + 1);
+    return requestEndlessStart();
+  }
+  function requestEndlessStart() {
+    ensureAudio();
+    if (!endlessUnlocked()) {
+      if (G.state === 'ready') { ui.view = 'main'; setMenuToast('🔒 先通关「教学关卡」第 3 关，解锁无尽模式'); renderOverlay(); }
+      return false;
+    }
+    startGame();
+    return true;
+  }
+  function backToLevels() {
+    resetBoard();
+    G.state = 'ready';
+    ui.view = 'levels';
+    ui.toast = null;
+    G.best = lbMyBest();
+    renderOverlay();
     updateHUD();
   }
   // 结算后返回主界面
@@ -2320,13 +2515,13 @@
     return out;
   }
   // ---- 强敌形态参数（tier 1 = 初始强敌；tier 2 = 2000 分出现的更强形态） ----
-  function bossSkillGap(b) { return b.tier === 2 ? BOSS_T2_SKILL_GAP : BOSS_SKILL_GAP; }
-  function bossArmorEvery(b) { return b.tier === 2 ? BOSS_T2_ARMOR_ATTACKS : BOSS_ARMOR_ATTACKS; }
-  function bossGunShots(b) { return b.tier === 2 ? BOSS_T2_GUN_SHOTS : BOSS_GUN_SHOTS; }
-  function bossGunSpread(b) { return b.tier === 2 ? BOSS_T2_GUN_SPREAD : BOSS_GUN_SPREAD; }
-  function bossGunSpeed(b) { return b.tier === 2 ? BOSS_T2_GUN_SPEED : BOSS_GUN_SPEED; }
-  function bossBurstGap(b) { return b.tier === 2 ? BOSS_T2_BURST_GAP : BOSS_BURST_GAP; }
-  function bossShellRadius(b) { return b.tier === 2 ? BOSS_T2_SHELL_RADIUS : BOSS_SHELL_RADIUS; }
+  function bossSkillGap(b) { if (b.mini) return 5200; return b.tier === 2 ? BOSS_T2_SKILL_GAP : BOSS_SKILL_GAP; }
+  function bossArmorEvery(b) { if (b.mini) return 9999; return b.tier === 2 ? BOSS_T2_ARMOR_ATTACKS : BOSS_ARMOR_ATTACKS; }
+  function bossGunShots(b) { if (b.mini) return 4; return b.tier === 2 ? BOSS_T2_GUN_SHOTS : BOSS_GUN_SHOTS; }
+  function bossGunSpread(b) { if (b.mini) return 0.9; return b.tier === 2 ? BOSS_T2_GUN_SPREAD : BOSS_GUN_SPREAD; }
+  function bossGunSpeed(b) { if (b.mini) return 6.2; return b.tier === 2 ? BOSS_T2_GUN_SPEED : BOSS_GUN_SPEED; }
+  function bossBurstGap(b) { if (b.mini) return 140; return b.tier === 2 ? BOSS_T2_BURST_GAP : BOSS_BURST_GAP; }
+  function bossShellRadius(b) { if (b.mini) return 44; return b.tier === 2 ? BOSS_T2_SHELL_RADIUS : BOSS_SHELL_RADIUS; }
   function scheduleNextBossSkill(b) {
     b.skill = b.skill === 'gun' ? 'shell' : 'gun';
     b.skillTimer = bossSkillGap(b);
@@ -2357,6 +2552,7 @@
   // 释放技能：血量高于 3 时自损 1 血（3 血及以下不再扣血）；额外刷新 1 个人质（不显示文字）；每攻击 N 次获得 1 层护甲；血量到 0 时力竭自毁
   function bossLoseHpFromSkill(b) {
     if (G.boss !== b) return;
+    if (b.mini) return; // 弱化版小 BOSS：不因释放技能自损、不额外刷人质、不获得护甲
     const c = bossCenterPixel(b);
     if (b.hp > BOSS_FREE_SKILL_HP) {
       b.hp = Math.max(0, b.hp - BOSS_SKILL_HP_COST);
@@ -2444,20 +2640,26 @@
       y = Math.max(0, Math.min(ROWS - 1, y));
       if (!targets.some(t => t.tx === x && t.ty === y)) targets.push({ tx: x, ty: y });
     };
-    add(head.x, head.y);                                             // 1. 玩家当前位置
-    add(head.x + G.dir.x * 5, head.y + G.dir.y * 5);                 // 2. 前进方向 5 格
-    const sgn = Math.random() < 0.5 ? 1 : -1;
-    add(head.x - G.dir.y * 5 * sgn, head.y + G.dir.x * 5 * sgn);     // 3. 侧向 5 格
-    // 4. 周围一圈里随机再撒一发（离玩家 6~10 格，让炮击更分散）
-    for (let tries = 0; tries < 8; tries++) {
-      const ang = Math.random() * Math.PI * 2;
-      const dist = 6 + Math.random() * 4;
-      const before = targets.length;
-      add(Math.round(head.x + Math.cos(ang) * dist), Math.round(head.y + Math.sin(ang) * dist));
-      if (targets.length > before) break;
+    if (b.mini) {
+      // 弱化版小 BOSS：只炸当前位置 + 前方 4 格（2 发）
+      add(head.x, head.y);
+      add(head.x + G.dir.x * 4, head.y + G.dir.y * 4);
+    } else {
+      add(head.x, head.y);                                             // 1. 玩家当前位置
+      add(head.x + G.dir.x * 5, head.y + G.dir.y * 5);                 // 2. 前进方向 5 格
+      const sgn = Math.random() < 0.5 ? 1 : -1;
+      add(head.x - G.dir.y * 5 * sgn, head.y + G.dir.x * 5 * sgn);     // 3. 侧向 5 格
+      // 4. 周围一圈里随机再撒一发（离玩家 6~10 格，让炮击更分散）
+      for (let tries = 0; tries < 8; tries++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 6 + Math.random() * 4;
+        const before = targets.length;
+        add(Math.round(head.x + Math.cos(ang) * dist), Math.round(head.y + Math.sin(ang) * dist));
+        if (targets.length > before) break;
+      }
+      // 更强形态：再多 1 发（身后 5 格）
+      if (b.tier === 2) add(head.x - G.dir.x * 5, head.y - G.dir.y * 5);
     }
-    // 更强形态：再多 1 发（身后 5 格）
-    if (b.tier === 2) add(head.x - G.dir.x * 5, head.y - G.dir.y * 5);
     const rad = bossShellRadius(b);
     for (const t of targets) {
       b.shells.push({ tx: t.tx, ty: t.ty, timer: BOSS_SHELL_FALL_MS, total: BOSS_SHELL_FALL_MS, r: rad });
@@ -4594,8 +4796,8 @@
           if (w.mode === 'second') startSecondBoss();
           else startBossEvent(w.tier);
         }
-      } else if (!G.boss && !G.assault && G.score >= G.nextBossScore) {
-        // 第 1 轮：800 分刷新初始强敌；之后每轮：击败上一轮强敌后，再获得 800 + 100 × 轮次 分时刷新更强形态
+      } else if (G.mode !== 'level' && !G.boss && !G.assault && G.score >= G.nextBossScore) {
+        // 第 1 轮：800 分刷新初始强敌；之后每轮：击败上一轮强敌后，再获得 800 + 100 × 轮次 分时刷新更强形态（仅无尽模式）
         const first = (G.bossKills || 0) === 0;
         G.bossWarn = { t: 0, dur: BOSS_WARN_MS, tier: first ? 1 : 2, mode: first ? 'first' : 'second' };
         runLogEvent('boss_warn', { tier: G.bossWarn.tier, round: (G.bossKills || 0) + 1, score: G.score });
@@ -4669,6 +4871,7 @@
           if (G.state === 'playing') updateShooting(wdt);
         }
       }
+      if (G.state === 'playing' && G.mode === 'level') checkLevelWin();
     } else if (G.state === 'intro') {
       // 开场入场动画：飞机飞过 → 主角乘降落伞空降 → 落地后提示「任务开始!」→ 进入战斗
       G.introT += dt;
@@ -4683,7 +4886,7 @@
         G.introT = 0;
         G.acc = 0;
         G.stepMs = BASE_STEP;
-        runLogEvent('battle_start', { squad: G.snake.length });
+        onBattleStart(false);
         updateHUD();
       }
     } else if (G.state === 'dying') {
@@ -7396,6 +7599,8 @@
       ctx.restore();
     }
 
+    const miniBoss = !!b.mini; // 弱化版小 BOSS：整体略缩小以区分
+    if (miniBoss) { ctx.save(); ctx.translate(cx, cy); ctx.scale(0.82, 0.82); ctx.translate(-cx, -cy); }
     const t2 = b.tier === 2; // 更强形态（紫红狂暴配色 + 双角）
     const glowPulse = 0.5 + 0.5 * Math.sin(t / (t2 ? 120 : 170) + b.seed * 6.28);
 
@@ -7507,6 +7712,7 @@
     const canKill = G.snake.length > cost;
     drawCostBadge(cx, y0 + W - 14, cost, canKill, 1.05);
     ctx.restore();
+    if (miniBoss) ctx.restore();
     // 技能预警只用扇面 / 炮弹落点等图形表达，不再显示文字说明
   }
 
@@ -8453,11 +8659,11 @@
     }
     muteBtn.textContent = muted ? '🔇' : '🔊';
     pauseBtn.textContent = (G.state === 'playing' || G.state === 'intro') ? '⏸'
-      : (G.state === 'over' || G.state === 'dying') ? '↻' : '▶';
+      : (G.state === 'over' || G.state === 'dying' || G.state === 'levelclear') ? '↻' : '▶';
     // 手机端：暂停/设置按钮 + 战场上的透明分数 / 兵力
     if (muteBtnM) muteBtnM.textContent = muted ? '🔇' : '🔊';
     if (pauseBtnM) pauseBtnM.textContent = (G.state === 'playing' || G.state === 'intro') ? '⏸'
-      : (G.state === 'over' || G.state === 'dying') ? '↻' : '▶';
+      : (G.state === 'over' || G.state === 'dying' || G.state === 'levelclear') ? '↻' : '▶';
     if (mScoreEl) mScoreEl.textContent = G.score;
     if (mTroopsEl) mTroopsEl.textContent = n;
     if (mTroopsWrap) {
@@ -8469,6 +8675,15 @@
     if (G.ammo > G.snake.length) G.ammo = G.snake.length; // 可发射数不超过部队人数
     const parts = [];
     const heroDef = heroById(G.hero);
+    // 教学关卡目标（图标 + 进度）
+    if (G.mode === 'level' && G.level) {
+      if (G.level === 1) parts.push(`<span class="buff goal" title="关卡目标：营救 ${LEVEL1_RESCUE_GOAL} 名人质">🎯 🧍 ${Math.min(G.rescued, LEVEL1_RESCUE_GOAL)}/${LEVEL1_RESCUE_GOAL}</span>`);
+      else if (G.level === 2) {
+        const left = G.enemies.filter(e => e.levelTower).length;
+        const total = G.levelTowerTotal || 2;
+        parts.push(`<span class="buff goal" title="关卡目标：击毁 2 座塔">🎯 🏰 ${Math.max(0, total - left)}/${total}</span>`);
+      } else if (G.level === 3) parts.push(`<span class="buff goal" title="关卡目标：击败弱化版小 BOSS">🎯 👑</span>`);
+    }
     if (G.hero === 'commander') parts.push(`<span class="buff hero" title="指挥官：每营救 4 个人质，额外发现 1 个人质">${heroDef.icon} ${G.rescueProgress % 4}/4</span>`);
     else parts.push(`<span class="buff hero" title="出战英雄：${escHtml(heroDef.name)}">${heroDef.icon}</span>`);
     if (G.hero === 'assassin' && G.chain > 0) parts.push(`<span class="buff chain" title="刺客连斩层数">🗡️ ×${G.chain}</span>`);
@@ -8532,7 +8747,9 @@
     const best = cur ? cur.best : 0;
     const pts = cur ? (cur.points || 0) : 0;
     const rank = lbRankIn(LB.div, LB.me);
-    const hero = heroById(lbCurrentHero());
+    const hero = heroById(heroSwitchUnlocked() ? lbCurrentHero() : 'commander');
+    const tDone = tutorialDone();
+    const clearedCount = levelsLoad().cleared.filter(Boolean).length;
     return `
       <div class="panel menu-panel">
         <div class="eyebrow">SNAKE SQUAD · MINES &amp; ENEMIES</div>
@@ -8558,15 +8775,80 @@
             <div class="hcard-name">${hero.name}<span class="hcard-tag">出战中</span></div>
             <div class="hcard-skill">${escHtml(hero.short)}</div>
           </div>
-          <button type="button" class="edit-btn" id="ovHeroes" title="选择出战英雄">更换 ›</button>
+          ${heroSwitchUnlocked()
+            ? '<button type="button" class="edit-btn" id="ovHeroes" title="选择出战英雄">更换 ›</button>'
+            : '<button type="button" class="edit-btn locked" id="ovHeroLocked" title="通关教学关卡第 3 关解锁换角色">🔒 更换</button>'}
         </div>
         ${ui.toast ? `<div class="toast">${escHtml(ui.toast)}</div>` : ''}
-        <button type="button" class="btn btn-big" id="ovBtn">▶ 开始游戏</button>
+        <button type="button" class="btn btn-big" id="ovLevels">🎓 关卡模式${clearedCount > 0 ? ` · ${clearedCount}/3` : ''}</button>
+        <button type="button" class="btn btn-sm${tDone ? '' : ' locked'}" id="ovBtn">${tDone ? '♾ 无尽模式' : '🔒 无尽模式 · 通关教学关卡解锁'}</button>
         <div class="menu-row">
           <button type="button" class="btn-ghost" id="ovLb">🏆 排行榜</button>
           <button type="button" class="btn-ghost" id="ovHelp">📖 玩法说明</button>
         </div>
         <div class="hint">方向键 / WASD 移动 · 空格 暂停 · 手机拖动下方摇杆控制方向</div>
+      </div>`;
+  }
+
+  // 教学关卡列表
+  function levelsHtml() {
+    const prog = levelsLoad();
+    const cards = LEVELS.map((lv, i) => {
+      const done = !!prog.cleared[i];
+      const unlocked = levelUnlockedBy(i);
+      const stateTag = done ? '✅ 已通关' : unlocked ? '可挑战' : '🔒 未解锁';
+      const btn = unlocked
+        ? `<button type="button" class="btn btn-sm" id="ovLevel_${i + 1}">${done ? '↻ 再玩' : '开始 ▶'}</button>`
+        : `<button type="button" class="btn-ghost locked" id="ovLevel_${i + 1}" disabled>🔒 未解锁</button>`;
+      return `<div class="hero-item level-item${unlocked ? '' : ' locked'}${done ? ' done' : ''}">
+        <div class="hitem-icon">${i === 0 ? '🚩' : i === 1 ? '🏰' : '👑'}</div>
+        <div class="hitem-main">
+          <div class="hitem-name">第 ${i + 1} 关 · ${lv.name}<span class="hitem-cost${done ? ' free' : ''}">${stateTag}</span></div>
+          <div class="hitem-skill">${escHtml(lv.desc)}</div>
+        </div>
+        ${btn}
+      </div>`;
+    }).join('');
+    const tDone = tutorialDone();
+    return `
+      <div class="panel hero-panel level-panel">
+        <div class="lb-head">
+          <button type="button" class="mini-back" id="ovLevelBack" title="返回">←</button>
+          <h2>🎓 教学关卡</h2>
+        </div>
+        <div class="hero-list level-list">${cards}</div>
+        <div class="hint">${tDone ? '✅ 已通关全部教学关卡：♾ 无尽模式 与 🦸 换角色 已解锁！' : '通关第 3 关后解锁：♾ 无尽模式 + 🦸 换角色'}</div>
+        <button type="button" class="btn btn-sm" id="ovLevelBack2">返回</button>
+      </div>`;
+  }
+  // 过关结算面板
+  function levelClearHtml() {
+    const info = G.levelClearInfo || { idx: G.level || 1 };
+    const idx = info.idx;
+    const lv = LEVELS[idx - 1] || { name: '关卡' };
+    const rs = G.lastRunSummary;
+    const dur = rs ? rs.durationMs : 0;
+    const mm = Math.floor(dur / 60000), ss = Math.floor((dur % 60000) / 1000);
+    const unlockMsg = idx === 3
+      ? '<div class="rank-change"><div class="rc-top">🔓 解锁新内容</div><div class="rc-main"><b>无尽模式</b> 与 <b>换角色</b> 功能已解锁！</div></div>'
+      : '';
+    const nextIdx = idx < 3 ? idx + 1 : 0;
+    return `
+      <div class="panel over-panel">
+        <div class="eyebrow">LEVEL CLEAR · 第 ${idx} 关</div>
+        <h2>🎉 关卡通过！</h2>
+        <div class="hint">${lv.name} · ${escHtml(lv.desc)}</div>
+        ${unlockMsg}
+        <div class="run-recap">
+          <div class="rc-title">📝 本局小结</div>
+          <div class="rc-line">⏱ <b>${mm}:${String(ss).padStart(2, '0')}</b> · 🧍 解救 <b>${rs ? rs.rescued : G.rescued}</b> · ☠ 击杀 <b>${rs ? rs.kills : G.kills}</b> · 最高兵力 <b>${rs ? rs.maxSquad : G.snake.length}</b></div>
+        </div>
+        ${nextIdx ? `<button type="button" class="btn" id="ovNextLevel">下一关 ▶</button>` : `<button type="button" class="btn" id="ovBtn">♾ 进入无尽模式</button>`}
+        <div class="menu-row">
+          <button type="button" class="btn-ghost" id="ovLevelsBack">🎓 关卡列表</button>
+          <button type="button" class="btn-ghost" id="ovBackMenu">🏠 主界面</button>
+          <button type="button" class="btn-ghost" id="ovReplayLevel">↻ 重玩本关</button>
+        </div>
       </div>`;
   }
 
@@ -8687,6 +8969,7 @@
 
   // 结算界面：得分 / 最高分 / 歼敌 + 新纪录时的排名变化
   function overHtml() {
+    const inLevel = G.mode === 'level' && G.level > 0;
     const causeText = {
       mine: '💥 踩到地雷了！',
       wall: '🧱 撞到墙了！',
@@ -8729,7 +9012,7 @@
     }
     return `
       <div class="panel over-panel">
-        <div class="eyebrow">MISSION FAILED</div>
+        <div class="eyebrow">${inLevel ? 'LEVEL FAILED · 第 ' + G.level + ' 关' : 'MISSION FAILED'}</div>
         <h2>${causeText}</h2>
         <div class="over-stats">
           <div class="box"><div class="k">得分</div><div class="v" style="color:#3ef0c0">${G.score}</div></div>
@@ -8738,9 +9021,10 @@
         </div>
         ${rankHtml}
         ${recapHtml}
-        <button type="button" class="btn" id="ovBtn">再次出击</button>
+        <button type="button" class="btn" id="ovBtn">${inLevel ? '↻ 再次挑战' : '再次出击'}</button>
         <div class="menu-row">
           <button type="button" class="btn-ghost" id="ovBackMenu">🏠 主界面</button>
+          ${inLevel ? '<button type="button" class="btn-ghost" id="ovLevelsBack">🎓 关卡列表</button>' : ''}
           <button type="button" class="btn-ghost" id="ovLb">🏆 排行榜</button>
           <button type="button" class="btn-ghost" id="ovExportLog">📥 导出对局记录</button>
         </div>
@@ -8760,6 +9044,7 @@
       else if (ui.view === 'help') overlay.innerHTML = helpHtml();
       else if (ui.view === 'editname') overlay.innerHTML = editNameHtml();
       else if (ui.view === 'heroes') overlay.innerHTML = heroesHtml();
+      else if (ui.view === 'levels') overlay.innerHTML = levelsHtml();
       else overlay.innerHTML = mainMenuHtml();
     } else if (G.state === 'paused') {
       overlay.innerHTML = `
@@ -8773,6 +9058,8 @@
     } else if (G.state === 'over') {
       if (ui.view === 'leaderboard') overlay.innerHTML = leaderboardHtml();
       else overlay.innerHTML = overHtml();
+    } else if (G.state === 'levelclear') {
+      overlay.innerHTML = levelClearHtml();
     }
     bindOverlayUi();
   }
@@ -8784,11 +9071,15 @@
       return el;
     };
     const back = () => { ui.view = G.state === 'over' ? 'over' : 'main'; renderOverlay(); };
-    // 开始 / 继续 / 再次出击
+    // 开始 / 继续 / 再次出击 / 进入无尽
     onEl('ovBtn', (ev) => {
       if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
       ensureAudio();
-      if (G.state === 'paused') resume(); else startGame();
+      if (G.state === 'paused') resume();
+      else if (G.state === 'ready') requestEndlessStart();
+      else if (G.state === 'over') restartRun();
+      else if (G.state === 'levelclear') startGame();
+      else startGame();
     });
 
     if (G.state === 'ready') {
@@ -8804,6 +9095,16 @@
       });
       onEl('ovLb', () => { ui.view = 'leaderboard'; ui.lbTab = LB.div; renderOverlay(); });
       onEl('ovHelp', () => { ui.view = 'help'; renderOverlay(); });
+      onEl('ovLevels', () => { ui.view = 'levels'; renderOverlay(); });
+      onEl('ovLevelBack', back);
+      onEl('ovLevelBack2', back);
+      for (let li = 1; li <= 3; li++) {
+        onEl('ovLevel_' + li, (ev) => {
+          if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+          if (levelUnlockedBy(li - 1)) { ensureAudio(); startLevel(li); }
+        });
+      }
+      onEl('ovHeroLocked', () => { setMenuToast('🔒 先通关「教学关卡」第 3 关，解锁换角色'); renderOverlay(); });
       onEl('ovHeroes', () => { ui.view = 'heroes'; renderOverlay(); });
       onEl('ovHeroBack', back);
       onEl('ovHeroDone', back);
@@ -8817,7 +9118,7 @@
           renderOverlay();
         });
       }
-      onEl('ovLbPlay', () => { ensureAudio(); startGame(); });
+      onEl('ovLbPlay', () => { ensureAudio(); requestEndlessStart(); });
       onEl('ovLbClose', back);
       onEl('ovLbBack', back);
       onEl('ovHelpClose', back);
@@ -8864,11 +9165,18 @@
     } else if (G.state === 'over') {
       onEl('ovExportLog', () => { const n = exportRunLogs(); setMenuToast('已导出 ' + n + ' 局对局记录（JSON 已下载）'); });
       onEl('ovBackMenu', backToMenu);
+      onEl('ovLevelsBack', backToLevels);
       onEl('ovLb', () => { ui.view = 'leaderboard'; ui.lbTab = LB.div; renderOverlay(); });
-      onEl('ovLbPlay', () => { ensureAudio(); startGame(); });
+      onEl('ovLbPlay', () => { ensureAudio(); requestEndlessStart(); });
       onEl('ovLbClose', back);
       onEl('ovLbBack', back);
       for (const d of LB_DIVISIONS) onEl('ovTab_' + d.id, () => { ui.lbTab = d.id; renderOverlay(); });
+    } else if (G.state === 'levelclear') {
+      onEl('ovNextLevel', () => { ensureAudio(); const info = G.levelClearInfo || { idx: G.level || 1 }; startLevel(info.idx + 1); });
+      onEl('ovReplayLevel', () => { ensureAudio(); const info = G.levelClearInfo || { idx: G.level || 1 }; startLevel(info.idx); });
+      onEl('ovLevelsBack', backToLevels);
+      onEl('ovBackMenu', backToMenu);
+      onEl('ovBtn', () => { ensureAudio(); startGame(); });
     }
   }
 
@@ -8896,7 +9204,7 @@
       e.preventDefault();
       ensureAudio();
       if (e.repeat) return;
-      if (G.state === 'ready') startGame();
+      if (G.state === 'ready') requestEndlessStart();
       if (G.state === 'playing') {
         const [x, y] = KEY_DIRS[k];
         enqueueDir({ x, y });
@@ -8907,7 +9215,9 @@
       e.preventDefault();
       if (e.repeat) return;
       ensureAudio();
-      if (G.state === 'ready' || G.state === 'over') startGame();
+      if (G.state === 'ready') requestEndlessStart();
+      else if (G.state === 'over') restartRun();
+      else if (G.state === 'levelclear') advanceLevelAfterClear();
       else if (G.state === 'intro') skipIntro();
       else if (G.state === 'playing') pause();
       else if (G.state === 'paused') resume();
@@ -8919,7 +9229,9 @@
       ensureAudio();
       if (G.state === 'intro') skipIntro();
       else if (G.state === 'paused') resume();
-      else if (G.state === 'over' || G.state === 'ready') startGame();
+      else if (G.state === 'ready') requestEndlessStart();
+      else if (G.state === 'over') restartRun();
+      else if (G.state === 'levelclear') advanceLevelAfterClear();
       return;
     }
     if (k === 'p' || k === 'escape') {
@@ -8929,7 +9241,7 @@
       return;
     }
     if (k === 'r') {
-      if (!e.repeat && G.state !== 'dying') { ensureAudio(); startGame(); }
+      if (!e.repeat && G.state !== 'dying') restartRun();
     }
   });
 
@@ -9075,7 +9387,9 @@
     if (G.state === 'intro') skipIntro();
     else if (G.state === 'playing') pause();
     else if (G.state === 'paused') resume();
-    else if (G.state === 'ready' || G.state === 'over') startGame();
+    else if (G.state === 'ready') requestEndlessStart();
+    else if (G.state === 'over') restartRun();
+    else if (G.state === 'levelclear') advanceLevelAfterClear();
   };
   const onMuteClick = (btn) => {
     if (btn && btn.blur) btn.blur();
@@ -9110,7 +9424,7 @@
 
   // ====================== 启动 ======================
   // 调试 / 自动化测试用的小接口（不影响游戏）
-  window.__gameApi = { spawnHostage, spawnRoamer, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, shootInterval: shootIntervalMs, runLogs: runLogLoad, exportRunLogs, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
+  window.__gameApi = { spawnHostage, spawnRoamer, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, shootInterval: shootIntervalMs, runLogs: runLogLoad, exportRunLogs, levels: { load: levelsLoad, cleared: levelCleared, unlockedBy: levelUnlockedBy, tutorialDone, endlessUnlocked, heroSwitchUnlocked, setProgress: setLevelsProgressForTest, unlockTutorial: unlockTutorialForTest, startLevel, startEndless: startGame, restartRun, requestEndlessStart, winLevel, advanceLevelAfterClear }, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
   resetBoard();
   renderOverlay();
   updateHUD();
