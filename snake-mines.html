@@ -390,6 +390,10 @@
   }
   .ctrl-bar { display: flex; align-items: center; justify-content: center; gap: 30px; }
   .joy-col { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  /* 摇杆占位槽：固定 104x104（摇杆本体绝对定位，触控时可浮动偏移） */
+  .joy-slot { position: relative; width: 104px; height: 104px; flex: none; }
+  /* 手机端底部整条触控区（隐形）：按住任意位置都能唤出/拖动浮动摇杆 */
+  .joy-zone { display: none; }
   .ctrl-btn {
     flex: none; width: 44px; height: 44px; border-radius: 50%; padding: 0;
     display: flex; align-items: center; justify-content: center;
@@ -401,18 +405,21 @@
   }
   .ctrl-btn:active { transform: scale(.92); background: rgba(10, 20, 30, .6); }
   .joystick {
-    position: relative; width: 104px; height: 104px; border-radius: 50%;
+    position: absolute; left: 0; top: 0; width: 104px; height: 104px; border-radius: 50%;
     background: radial-gradient(circle at 50% 42%, rgba(125, 255, 224, .08), rgba(10, 20, 30, .24) 68%, rgba(6, 12, 20, .38));
     border: 1.5px solid rgba(125, 255, 224, .26);
     box-shadow: inset 0 0 14px rgba(0, 0, 0, .28), 0 6px 18px -10px rgba(0, 0, 0, .6);
     touch-action: none; cursor: grab;
-    opacity: .62; transition: opacity .15s ease, border-color .15s ease, box-shadow .15s ease;
+    opacity: .62;
+    transition: opacity .15s ease, border-color .15s ease, box-shadow .15s ease, transform .18s cubic-bezier(.22, 1.2, .36, 1);
+    will-change: transform;
   }
   .joystick.active {
     opacity: .95;
     border-color: rgba(125, 255, 224, .72);
     box-shadow: inset 0 0 18px rgba(125, 255, 224, .16), 0 0 22px -6px rgba(47, 227, 180, .5);
     cursor: grabbing;
+    transition: opacity .12s ease, border-color .12s ease, box-shadow .12s ease;
   }
   .joy-ring { position: absolute; inset: 11px; border-radius: 50%; border: 1px dashed rgba(150, 190, 255, .22); pointer-events: none; }
   .joy-hint { position: absolute; font-size: 9px; color: rgba(160, 200, 230, .55); pointer-events: none; line-height: 1; }
@@ -478,6 +485,14 @@
     .joy-wrap {
       order: 2; display: flex; position: relative; flex: none;
       align-self: center; margin: 0 auto; z-index: 35;
+      pointer-events: none; /* 触控交给底部整条 joy-zone，仅暂停/音效按钮可点 */
+    }
+    .ctrl-btn { pointer-events: auto; }
+    /* 底部整条隐形触控区：按住任意位置，浮动摇杆底座就出现在拇指下（松手弹回原位） */
+    .joy-zone {
+      display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 33;
+      height: calc(176px + env(safe-area-inset-bottom));
+      touch-action: none;
     }
     .foot { display: none; }
     .joy-tip { color: #b7c4e2; text-shadow: 0 1px 3px rgba(0, 0, 0, .95), 0 0 8px rgba(0, 0, 0, .85); text-align: center; white-space: nowrap; }
@@ -608,21 +623,24 @@
     <div class="ctrl-bar">
       <button type="button" id="pauseBtnM" class="ctrl-btn" title="暂停 / 继续" aria-label="暂停或继续">⏸</button>
       <div class="joy-col">
-        <div class="joystick" id="joystick" aria-label="方向摇杆">
-          <div class="joy-ring"></div>
-          <span class="joy-hint up" data-dir="up">▲</span>
-          <span class="joy-hint down" data-dir="down">▼</span>
-          <span class="joy-hint left" data-dir="left">◀</span>
-          <span class="joy-hint right" data-dir="right">▶</span>
-          <div class="joy-knob" id="joyKnob"></div>
+        <div class="joy-slot" id="joySlot">
+          <div class="joystick" id="joystick" aria-label="方向摇杆">
+            <div class="joy-ring"></div>
+            <span class="joy-hint up" data-dir="up">▲</span>
+            <span class="joy-hint down" data-dir="down">▼</span>
+            <span class="joy-hint left" data-dir="left">◀</span>
+            <span class="joy-hint right" data-dir="right">▶</span>
+            <div class="joy-knob" id="joyKnob"></div>
+          </div>
         </div>
-        <div class="joy-tip">推过半才转向 · 松手回弹</div>
+        <div class="joy-tip">按住下方拖动 · 偏转40°转向 · 松手回弹</div>
       </div>
       <button type="button" id="muteBtnM" class="ctrl-btn" title="音效开关" aria-label="音效开关">🔊</button>
     </div>
   </div>
 
-  <p class="foot">方向键 / WASD 移动 · 空格 暂停 · R 重开 · 手机拖动下方摇杆或滑动屏幕</p>
+  <p class="foot">方向键 / WASD 移动 · 空格 暂停 · R 重开 · 手机拖动下方摇杆控制方向</p>
+  <div class="joy-zone" id="joyZone" aria-hidden="true"></div>
 </div>
 
 <script>
@@ -1356,6 +1374,8 @@
     gunStacks: 0,        // 神枪手：本局拾取狙击枪的次数（每次提升射速）
     carriedBomb: null,   // 爆破鬼才：带在身上的炸弹 { t, total, seed }，倒计时结束在身上原地引爆
     slashes: [],         // 刺客斩杀刀光特效：{ x, y, t, dur, big, a1 }
+    strikers: [],        // 逐个结算时冲锋撞击目标的士兵（同归于尽演出）：{ x0, y0, x1, y1, t, dur, seed, spin }
+    deathFx: [],         // 敌方大型单位（塔 / 强敌）死亡特效：{ x, y, r, t, dur, big, seed }
     strikeCD: 0,         // 刺客近身刺杀冷却（ms）
     waveTimer: WAVE_FIRST_DELAY, // 巡逻增援波检查计时（仅在没有强敌时触发）
     waveCounts: [0, 0, 0],       // 各阶段已发生的增援波次数（阶段 1/2/3 各最多 2 次）
@@ -2027,6 +2047,8 @@
     G.gunStacks = 0;
     G.carriedBomb = null;
     G.slashes = [];
+    G.strikers = [];
+    G.deathFx = [];
     G.strikeCD = 0;
     G.shellFx = [];
     G.scorchMarks = [];
@@ -2280,6 +2302,7 @@
     G.scoreMult = Math.round((G.scoreMult || 1) * BOSS_SCORE_MULT * 100) / 100;
     G.shake = 22;
     G.shock = { x: bcx, y: bcy, t: 0 };
+    spawnUnitDeathFx('boss', bcx, bcy);
     burstAt(bcx, bcy, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 60, 1.6);
     burstAt(bcx, bcy, ['#7fd65a', '#a9e38a', '#3ef0c0'], 18, 1.2);
     burstAt(bcx, bcy, ['#dbe4f2', '#93a1ba'], 12, 1.1);
@@ -2409,6 +2432,7 @@
     for (let i = G.enemies.length - 1; i >= 0; i--) {
       const e = G.enemies[i];
       if (e.x < bx + BOSS_SIZE + TOWER_MIN_GAP && e.x + ENEMY_SIZE + TOWER_MIN_GAP > bx && e.y < by + BOSS_SIZE + TOWER_MIN_GAP && e.y + ENEMY_SIZE + TOWER_MIN_GAP > by) {
+        spawnUnitDeathFx('tower', (e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL);
         burstAt((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL, ['#ff5a36', '#ffb703', '#fff3b0'], 24, 1.2);
         G.enemies.splice(i, 1);
       }
@@ -2650,7 +2674,19 @@
     if (!a) return;
     const ref = a.ref;
     if (a.done >= a.cost) return;
-    if (G.snake.length) G.snake.pop(); // 每一下消耗 1 名士兵（从队尾减员）
+    // 身后的一名士兵离开队列 → 化作「冲锋兵」扑向目标（同归于尽的撞击演出）
+    if (G.snake.length) {
+      const vic = G.snake[G.snake.length - 1];
+      const vx = (vic.x + 0.5) * CELL, vy = (vic.y + 0.5) * CELL;
+      G.snake.pop();
+      if (!G.strikers) G.strikers = [];
+      G.strikers.push({
+        x0: vx, y0: vy,
+        x1: a.cx + (Math.random() - 0.5) * 22, y1: a.cy + (Math.random() - 0.5) * 22,
+        t: 0, dur: 150, seed: Math.random(), spin: (Math.random() - 0.5) * 2.4,
+        kind: a.kind,
+      });
+    }
     a.done += 1;
     G.shake = Math.max(G.shake, 3.5);
     const isBoss = a.kind === 'boss';
@@ -2661,12 +2697,12 @@
       ah[a.side] = Math.max(0, ah[a.side] - 1);
       ref.flash = Math.max(ref.flash || 0, 90);
       burstAt(a.cx + (Math.random() - 0.5) * 30, a.cy + (Math.random() - 0.5) * 30, ['#e3ebf7', '#98a6bf', '#5d6a84', '#ffffff'], 12, 1.15);
-      addFloater(a.cx + (Math.random() - 0.5) * 36, a.cy - 30 - a.done * 4, '−1 兵', '#dbe4f2');
+      addFloater(a.cx - 22 + (Math.random() - 0.5) * 14, a.cy - 36 - a.done * 16, '−1 兵', '#dbe4f2');
       if (a.done >= a.armorTicks) {
         ref.armor[a.side] = false;
         ah[a.side] = 0;
         burstAt(a.cx, a.cy, ['#e3ebf7', '#98a6bf', '#5d6a84', '#ffffff'], 20, 1.35);
-        addFloater(a.cx, a.cy - 52, '破甲!', '#dbe4f2');
+        addFloater(a.cx, a.cy - 64, '破甲!', '#dbe4f2');
         sfx('armorBreak');
       } else {
         sfx('clank');
@@ -2676,7 +2712,7 @@
       ref.hp = Math.max(0, ref.hp - 1);
       ref.flash = 160;
       burstAt(a.cx + (Math.random() - 0.5) * 28, a.cy + (Math.random() - 0.5) * 28, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 16, 1.2);
-      addFloater(a.cx + (Math.random() - 0.5) * 44, a.cy - 22 - (a.done - a.armorTicks) * 3, '−1 兵 −1 血', '#ffd166');
+      addFloater(a.cx + 22 + (Math.random() - 0.5) * 14, a.cy - 30 - (a.done - a.armorTicks) * 16, '−1 兵', '#ffd166');
       if (isBoss) G.shake = Math.max(G.shake, 5);
       sfx('hit');
     }
@@ -2691,6 +2727,7 @@
     if (a.kind === 'enemy') {
       const idx = G.enemies.indexOf(ref);
       if (idx >= 0) G.enemies.splice(idx, 1);
+      spawnUnitDeathFx('tower', a.cx, a.cy);
       registerKill();
       addScore(50);
       G.shake = Math.max(G.shake, 11);
@@ -2871,6 +2908,7 @@
         const ecx = (e.x + ENEMY_SIZE / 2) * CELL;
         const ecy = (e.y + ENEMY_SIZE / 2) * CELL;
         G.shock = { x: ecx, y: ecy, t: 0 };
+        spawnUnitDeathFx('tower', ecx, ecy);
         burstAt(ecx, ecy, ['#9dffe6', '#3ef0c0', '#ffd166', '#ffffff'], 44, 1.5);
         burstAt(ecx, ecy, ['#ff5a36', '#ffb703', '#fff3b0'], 18, 1.2);
         addSlashFx(ecx, ecy, false); // 刀光斩痕特效
@@ -2893,6 +2931,7 @@
         const ecx = (e.x + ENEMY_SIZE / 2) * CELL;
         const ecy = (e.y + ENEMY_SIZE / 2) * CELL;
         G.shock = { x: ecx, y: ecy, t: 0 };
+        spawnUnitDeathFx('tower', ecx, ecy);
         burstAt(ecx, ecy, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 46, 1.5);
         burstAt(ecx, ecy, ['#7fd65a', '#a9e38a', '#3ef0c0'], 16, 1.1);
         if (armored) burstAt(ecx, ecy, ['#dbe4f2', '#93a1ba', '#5d6a84'], 14, 1.2);
@@ -3859,6 +3898,7 @@
         addScore(50);
         G.shake = Math.max(G.shake, 6);
         G.shock = { x: px, y: py, t: 0 };
+        spawnUnitDeathFx('tower', px, py);
         burstAt(px, py, ice ? ['#e6f7ff', '#8fd8ff', '#4fb8ff', '#ffffff', '#ffd166'] : ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 34, 1.3);
         addFloater(px, py - 12, '击毁! +50', ice ? '#bfe8ff' : '#ffd166');
         registerKill();
@@ -4089,6 +4129,7 @@
       if (e.hp <= 0) {
         G.enemies.splice(i, 1);
         addScore(50);
+        spawnUnitDeathFx('tower', ex, ey);
         burstAt(ex, ey, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 30, 1.25);
         addFloater(ex, e.y * CELL - 14, '击毁! +50', '#ffd166');
         registerKill();
@@ -4271,6 +4312,7 @@
       if (ref.hp <= 0) {
         G.enemies.splice(G.enemies.indexOf(ref), 1);
         addScore(50);
+        spawnUnitDeathFx('tower', px, py);
         burstAt(px, py, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 40, 1.45);
         addFloater(px, ref.y * CELL - 14, '击毁! +50', '#ffd166');
         registerKill();
@@ -4327,7 +4369,26 @@
       sl.t += dt;
       if (sl.t > sl.dur) G.slashes.splice(i, 1);
     }
+    // 同归于尽冲锋兵：飞抵目标时补一圈撞击火花
+    if (G.strikers && G.strikers.length) {
+      for (let i = G.strikers.length - 1; i >= 0; i--) {
+        const s = G.strikers[i];
+        s.t += dt;
+        if (s.t >= s.dur) {
+          G.strikers.splice(i, 1);
+          burstAt(s.x1, s.y1, ['#ff5a36', '#ffb703', '#fff3b0', '#ffffff'], 12, 1.15);
+          G.shake = Math.max(G.shake, 4);
+        }
+      }
+    }
     // BOSS 炮弹爆炸特效 / 地面焦痕计时
+    if (G.deathFx && G.deathFx.length) {
+      for (let i = G.deathFx.length - 1; i >= 0; i--) {
+        const f = G.deathFx[i];
+        f.t += dt;
+        if (f.t >= f.dur) G.deathFx.splice(i, 1);
+      }
+    }
     for (let i = G.shellFx.length - 1; i >= 0; i--) {
       const sf = G.shellFx[i];
       sf.t += dt;
@@ -5825,32 +5886,8 @@
       ctx.stroke();
       ctx.restore();
     }
-    // 中心大警告文字
+    // 不显示任何文字：只用红色脉冲 / 滚动警示带 / 倒计时条 / 中心落点预告框表达警报
     const cx = VW / 2, cy = VH / 2;
-    const pop = Math.min(1, w.t / 180);
-    const sc = 0.7 + 0.3 * pop + 0.03 * blink;
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(sc, sc);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '900 44px system-ui, "Microsoft YaHei", sans-serif';
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = 'rgba(60, 0, 0, 0.92)';
-    ctx.strokeText('⚠ 强敌来袭 ⚠', 0, -16);
-    ctx.shadowColor = 'rgba(255, 60, 60, 0.95)';
-    ctx.shadowBlur = 24;
-    ctx.fillStyle = `rgb(255, ${Math.round(96 + 70 * blink)}, 76)`;
-    ctx.fillText('⚠ 强敌来袭 ⚠', 0, -16);
-    ctx.shadowBlur = 0;
-    ctx.font = 'bold 18px system-ui, "Microsoft YaHei", sans-serif';
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = 'rgba(40, 0, 0, 0.88)';
-    const sub = w.tier === 2 ? '更强形态正在逼近 · 立刻远离中心区域!' : '强敌即将刷新 · 立刻远离中心区域!';
-    ctx.strokeText(sub, 0, 32);
-    ctx.fillStyle = '#ffe1d6';
-    ctx.fillText(sub, 0, 32);
-    ctx.restore();
     // 倒计时条
     const barW = 240, barH = 8;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
@@ -6997,21 +7034,14 @@
       ctx.stroke();
       ctx.restore();
 
+      // 登场预警：只用红色斜纹区 + 倒计时条表达（不显示文字）
       ctx.save();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = 'bold 19px system-ui, "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = `rgba(255, 224, 210, ${0.7 + 0.3 * blink})`;
-      ctx.shadowColor = 'rgba(0,0,0,0.95)';
-      ctx.shadowBlur = 8;
-      ctx.fillText('⚠ 强敌来袭', cx, cy - 20);
-      ctx.shadowBlur = 0;
       const prog = 1 - Math.max(0, b.armT) / BOSS_ARM_MS;
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      roundRectPath(cx - 42, cy + 16, 84, 8, 4);
+      roundRectPath(cx - 48, cy - 6, 96, 8, 4);
       ctx.fill();
       ctx.fillStyle = '#ff5a5a';
-      roundRectPath(cx - 42, cy + 16, Math.max(6, 84 * prog), 8, 4);
+      roundRectPath(cx - 48, cy - 6, Math.max(6, 96 * prog), 8, 4);
       ctx.fill();
       ctx.restore();
       return;
@@ -7318,6 +7348,119 @@
     }
   }
   // 刺客斩杀刀光：两道交叉的新月斩痕快速划出、扩张并淡出，中心带十字闪光
+  // 敌方大型单位（3x3 塔 / 4x4 强敌）死亡特效：冲击波环 + 爆闪 + 碎块 + 烟团
+  function spawnUnitDeathFx(kind, cx, cy) {
+    if (!G.deathFx) G.deathFx = [];
+    const big = kind === 'boss';
+    const r = (big ? BOSS_SIZE : ENEMY_SIZE) * CELL / 2;
+    G.deathFx.push({ x: cx, y: cy, r, t: 0, dur: big ? 640 : 480, big, seed: Math.random() });
+    // 碎块（装甲 / 金属碎片，受重力下落）
+    const n = big ? 20 : 12;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (big ? 130 : 95) + Math.random() * (big ? 230 : 160);
+      G.particles.push({
+        x: cx + (Math.random() - 0.5) * r * 1.2, y: cy + (Math.random() - 0.5) * r * 1.2,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 70,
+        life: 420 + Math.random() * 280, max: 700, r: 2.2 + Math.random() * 3.2,
+        color: ['#4a2a30', '#8a2436', '#ff8a3c', '#ffd166', '#5d6a84'][i % 5],
+      });
+    }
+    // 烟团
+    const ns = big ? 8 : 5;
+    for (let i = 0; i < ns; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 20 + Math.random() * 42;
+      G.particles.push({
+        x: cx + (Math.random() - 0.5) * r, y: cy + (Math.random() - 0.5) * r,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 42 - Math.random() * 30,
+        life: 520 + Math.random() * 280, max: 800, r: 6 + Math.random() * 5,
+        color: Math.random() < 0.5 ? '#3a3338' : '#6b6058',
+      });
+    }
+    G.shake = Math.max(G.shake, big ? 16 : 7);
+  }
+  function drawDeathFx() {
+    if (!G.deathFx || !G.deathFx.length) return;
+    for (const f of G.deathFx) {
+      const k = Math.max(0, Math.min(1, f.t / f.dur));
+      const fade = 1 - k;
+      const e = 1 - Math.pow(1 - k, 3); // easeOutCubic
+      const R = f.r * (0.5 + 1.05 * e);
+      ctx.save();
+      // 爆闪核心（前半段）
+      if (k < 0.5) {
+        const fk = 1 - k / 0.5;
+        const g = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, f.r * (0.5 + 0.6 * (1 - fk)));
+        g.addColorStop(0, `rgba(255, 250, 220, ${(0.88 * fk).toFixed(3)})`);
+        g.addColorStop(0.45, f.big ? `rgba(255, 150, 190, ${(0.55 * fk).toFixed(3)})` : `rgba(255, 170, 80, ${(0.55 * fk).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(255, 120, 60, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(f.x, f.y, f.r * 1.2, 0, Math.PI * 2); ctx.fill();
+      }
+      // 冲击波双边环
+      ctx.strokeStyle = f.big ? `rgba(255, 140, 190, ${(0.8 * fade).toFixed(3)})` : `rgba(255, 190, 110, ${(0.8 * fade).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.5, (f.big ? 7 : 5) * fade);
+      ctx.beginPath(); ctx.arc(f.x, f.y, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.45 * fade).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1, 2.2 * fade);
+      ctx.beginPath(); ctx.arc(f.x, f.y, R * 0.72, 0, Math.PI * 2); ctx.stroke();
+      // 十字裂闪（最前 30%）
+      if (k < 0.3) {
+        const fk = 1 - k / 0.3;
+        ctx.strokeStyle = `rgba(255, 240, 200, ${(0.85 * fk).toFixed(3)})`;
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(f.x - R * 0.95, f.y); ctx.lineTo(f.x + R * 0.95, f.y);
+        ctx.moveTo(f.x, f.y - R * 0.95); ctx.lineTo(f.x, f.y + R * 0.95);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // 同归于尽冲锋兵：被结算掉的士兵从队尾位置跃起、拖着残影撞向目标（带翻滚与速度线）
+  function drawStrikers(t) {
+    if (!G.strikers || !G.strikers.length) return;
+    for (const s of G.strikers) {
+      const p = Math.max(0, Math.min(1, s.t / s.dur));
+      const dx = s.x1 - s.x0, dy = s.y1 - s.y0;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const posAt = (pp) => {
+        const e = pp * pp; // 越飞越快：俯冲撞击
+        return {
+          x: s.x0 + dx * e - uy * Math.sin(pp * Math.PI) * 16,
+          y: s.y0 + dy * e + ux * Math.sin(pp * Math.PI) * 16 - Math.sin(pp * Math.PI) * 26,
+        };
+      };
+      ctx.save();
+      // 速度线（残影拖尾）
+      for (let k = 3; k >= 1; k--) {
+        const q = posAt(Math.max(0, p - k * 0.09));
+        ctx.globalAlpha = 0.26 - k * 0.06;
+        ctx.fillStyle = k === 1 ? '#b9ffe9' : '#7dffe0';
+        ctx.beginPath(); ctx.arc(q.x, q.y, 13 - k * 2.4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(255, 245, 200, 0.75)';
+      ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      for (let k = 0; k < 3; k++) {
+        const off = (k - 1) * 7;
+        ctx.beginPath();
+        ctx.moveTo(posAt(p).x - ux * 14 - uy * off, posAt(p).y - uy * 14 + ux * off);
+        ctx.lineTo(posAt(p).x - ux * (30 + k * 4) - uy * off, posAt(p).y - uy * (30 + k * 4) + ux * off);
+        ctx.stroke();
+      }
+      const pos = posAt(p);
+      ctx.translate(pos.x, pos.y);
+      ctx.rotate(Math.sin(p * Math.PI) * 0.5 * s.spin + Math.atan2(uy, ux) * 0.25);
+      ctx.shadowColor = 'rgba(255, 220, 130, 0.9)'; ctx.shadowBlur = 12;
+      drawSoldier(0, 0, 11.5, 0.55, false, 0, t, false, null);
+      ctx.shadowBlur = 0;
+      ctx.restore();
+    }
+  }
+
   function drawSlashes() {
     if (!G.slashes || !G.slashes.length) return;
     for (const s of G.slashes) {
@@ -7770,6 +7913,8 @@
     if (G.state !== 'intro' || G.introLanded) drawSquad(t);
     drawCarriedBomb(t);
     drawEffects();
+    drawStrikers(t);
+    drawDeathFx();
     drawFlameCones(t);
     drawFireCells(t);
     drawSlashes();
@@ -8101,7 +8246,7 @@
           <button type="button" class="btn-ghost" id="ovLb">🏆 排行榜</button>
           <button type="button" class="btn-ghost" id="ovHelp">📖 玩法说明</button>
         </div>
-        <div class="hint">方向键 / WASD 移动 · 空格 暂停 · 手机拖动下方摇杆或滑动屏幕</div>
+        <div class="hint">方向键 / WASD 移动 · 空格 暂停 · 手机拖动下方摇杆控制方向</div>
       </div>`;
   }
 
@@ -8450,10 +8595,12 @@
     }
   });
 
-  // 滑动控制
+  // 滑动控制（仅桌面鼠标拖拽保留；手机端已取消屏幕滑动/按键转向，只保留虚拟摇杆）
+  const TOUCH_UI = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (window.innerWidth || 0) <= 640;
   let touchStart = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (G.state === 'intro') skipIntro(); // 入场动画期间点一下画面＝提前开始
+    if (TOUCH_UI || e.pointerType === 'touch') { touchStart = null; return; }
     touchStart = { x: e.clientX, y: e.clientY, id: e.pointerId };
   });
   canvas.addEventListener('pointerup', (e) => {
@@ -8469,18 +8616,30 @@
   });
   canvas.addEventListener('pointercancel', () => { touchStart = null; });
 
-  // 手机虚拟摇杆：按住圆盘拖动控制方向（上/下/左/右），松手回弹复位
-  // 防误触：只有把摇杆推过半程以上（JOY_TURN）才会锁定方向 / 改变方向；轻触和轻微抖动不会转向
+  // 手机虚拟摇杆（浮动式）：底部整条区域任意位置按下，摇杆底座就出现在拇指下；拖出最大半径时底座跟着手指走，
+  // 可绕圈连续改变方向；松手后底座弹回原位。偏转 ≥40° 转向；从静止出发推过半程才锁定方向；轻触不转向。
   const joyEl = document.getElementById('joystick');
   const joyKnob = document.getElementById('joyKnob');
+  const joySlotEl = document.getElementById('joySlot');
+  const joyZoneEl = document.getElementById('joyZone');
   const joyHints = (joyEl && joyEl.querySelectorAll) ? Array.from(joyEl.querySelectorAll('.joy-hint')) : [];
   const JOY_MAX = 30;   // 摇杆最大偏移（px，圆盘 104px / 摇柄 44px，整体比原来缩小 30%）
   const JOY_DEAD = 8;   // 死区（px）
-  const JOY_TURN = Math.round(JOY_MAX * 0.55); // 转向阈值：推过半程（约 17px）才算真正推过去
-  let joyId = null, joyDir = null, joyCenter = { x: 0, y: 0 };
+  const JOY_R = 52;     // 圆盘半径（用于把底座夹在屏幕内）
+  const JOY_TURN = Math.round(JOY_MAX * 0.55); // 从静止出发：推过半程（约 17px）才锁定初始方向（轻触/浅推不出发）
+  const JOY_TURN_DEG = 40; // 改变方向：摇杆相对当前方向偏转 ≥ 40° 就转向
+  let joyId = null, joyDir = null;
+  let joyHome = { x: 0, y: 0 };  // 摇杆原位中心（松手后弹回的位置）
+  let joyBase = { x: 0, y: 0 };  // 当前底座中心（按下后跟随拇指）
   function joyDirName(d) {
     if (!d) return '';
     return d.x > 0 ? 'right' : d.x < 0 ? 'left' : d.y > 0 ? 'down' : 'up';
+  }
+  function joyAxisDir(dx, dy) {
+    return Math.abs(dx) >= Math.abs(dy) ? { x: dx > 0 ? 1 : -1, y: 0 } : { x: 0, y: dy > 0 ? 1 : -1 };
+  }
+  function joyHaptic(ms) {
+    try { if (navigator && navigator.vibrate) navigator.vibrate(ms || 8); } catch (e) { /* ignore */ }
   }
   function joyPaint(steer) {
     if (joyEl && joyEl.classList) joyEl.classList.toggle('steer', !!steer);
@@ -8490,72 +8649,95 @@
       if (h.classList) h.classList.toggle('on', on);
     }
   }
+  function joyApplyBase() {
+    if (!joyEl || !joyEl.style) return;
+    const ox = joyBase.x - joyHome.x, oy = joyBase.y - joyHome.y;
+    joyEl.style.transform = `translate(${ox.toFixed(1)}px, ${oy.toFixed(1)}px)`;
+  }
   function joyReset() {
     joyId = null; joyDir = null;
     if (joyEl && joyEl.classList) joyEl.classList.remove('active');
     joyPaint(false);
+    if (joyEl && joyEl.style) joyEl.style.transform = 'translate(0px, 0px)'; // 底座弹回原位（CSS 弹性过渡）
     if (joyKnob && joyKnob.style) joyKnob.style.transform = 'translate(0px, 0px)';
   }
   function joyUpdate(e) {
-    const dx = e.clientX - joyCenter.x, dy = e.clientY - joyCenter.y;
-    const dist = Math.hypot(dx, dy);
+    let dx = e.clientX - joyBase.x, dy = e.clientY - joyBase.y;
+    let dist = Math.hypot(dx, dy);
+    if (dist > JOY_MAX) {
+      // 浮动跟随：底座跟着手指移动，摇柄保持在最大半径处（方便绕圈连续改方向）
+      const ux = dx / dist, uy = dy / dist;
+      const vw = window.innerWidth || 390, vh = window.innerHeight || 844;
+      joyBase.x = Math.max(JOY_R + 2, Math.min(vw - JOY_R - 2, e.clientX - ux * JOY_MAX));
+      joyBase.y = Math.max(JOY_R + 2, Math.min(vh - JOY_R - 2, e.clientY - uy * JOY_MAX));
+      joyApplyBase();
+      dx = e.clientX - joyBase.x; dy = e.clientY - joyBase.y; dist = Math.hypot(dx, dy);
+    }
     let ox = dx, oy = dy;
     if (dist > JOY_MAX) { ox = dx / dist * JOY_MAX; oy = dy / dist * JOY_MAX; }
     if (joyKnob && joyKnob.style) joyKnob.style.transform = `translate(${ox.toFixed(1)}px, ${oy.toFixed(1)}px)`;
     if (dist < JOY_DEAD) { joyDir = null; joyPaint(false); return; }
-    const nd = Math.abs(dx) >= Math.abs(dy) ? { x: dx > 0 ? 1 : -1, y: 0 } : { x: 0, y: dy > 0 ? 1 : -1 };
-    // 新方向上的拉伸量：沿该方向必须推过半程以上才算数
-    const pull = nd.x !== 0 ? dx * nd.x : dy * nd.y;
     if (G.state !== 'playing') { joyDir = null; joyPaint(false); return; } // 入场动画 / 暂停 / 结算期间不响应转向
     if (!joyDir) {
-      // 尚未锁定方向：轻触 / 浅推不转向，过半才锁定并出发
-      if (pull >= JOY_TURN) {
-        joyDir = nd;
-        if (G.state === 'playing') enqueueDir(nd);
+      // 从静止出发：轻触 / 浅推不转向，推过半程才锁定初始方向
+      if (dist >= JOY_TURN) {
+        joyDir = joyAxisDir(dx, dy);
+        enqueueDir(joyDir);
+        joyHaptic(8);
         joyPaint(true);
       } else {
         joyPaint(false);
       }
       return;
     }
-    if (joyDir.x === nd.x && joyDir.y === nd.y) {
-      // 仍指向当前方向：保持锁定；只有把摇杆真正拉回半程以内才显示未过线的暗淡态
-      joyPaint(dist >= JOY_TURN || pull >= JOY_TURN);
-      return;
-    }
-    // 想换方向：必须在新方向上拉过半程以上才转向；否则保持原方向（轻触/小幅斜推不转向）
-    if (pull >= JOY_TURN) {
+    // 已锁定方向：摇杆相对当前方向偏转 ≥ 40° 就转向（朝偏转的那一侧转 90°）
+    const dot = joyDir.x * dx + joyDir.y * dy;
+    const cross = joyDir.x * dy - joyDir.y * dx;
+    const dev = Math.atan2(cross, dot) * 180 / Math.PI; // (-180, 180]，正=顺时针（朝下/左）
+    const ad = Math.abs(dev);
+    if (ad < JOY_TURN_DEG) { joyPaint(true); return; }
+    let nd;
+    if (ad > 135) nd = joyAxisDir(dx, dy); // 几乎拉到反向：按摇杆主方向处理（反向会被游戏规则拦下）
+    else if (dev > 0) nd = { x: -joyDir.y, y: joyDir.x };
+    else nd = { x: joyDir.y, y: -joyDir.x };
+    if (nd.x !== joyDir.x || nd.y !== joyDir.y) {
       joyDir = nd;
-      if (G.state === 'playing') enqueueDir(nd);
-      joyPaint(true);
-    } else {
-      const keepPull = joyDir.x !== 0 ? dx * joyDir.x : dy * joyDir.y;
-      joyPaint(keepPull >= JOY_TURN);
+      enqueueDir(nd);
+      joyHaptic(10);
     }
+    joyPaint(true);
   }
-  if (joyEl) {
-    joyEl.addEventListener('pointerdown', (e) => {
+  if (joyZoneEl || joyEl) {
+    const joyTarget = joyZoneEl || joyEl;
+    joyTarget.addEventListener('pointerdown', (e) => {
       if (joyId !== null) return;
       e.preventDefault();
       ensureAudio();
       if (G.state === 'intro') skipIntro();
       else if (G.state === 'ready' || G.state === 'over') startGame();
-      const rect = joyEl.getBoundingClientRect();
-      joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      const slot = joySlotEl || joyEl;
+      const rect = slot.getBoundingClientRect();
+      joyHome = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      const vw = window.innerWidth || 390, vh = window.innerHeight || 844;
+      joyBase = {
+        x: Math.max(JOY_R + 2, Math.min(vw - JOY_R - 2, e.clientX)),
+        y: Math.max(JOY_R + 2, Math.min(vh - JOY_R - 2, e.clientY)),
+      };
       joyId = e.pointerId; joyDir = null;
-      if (joyEl.classList) joyEl.classList.add('active');
-      try { joyEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      if (joyEl && joyEl.classList) joyEl.classList.add('active');
+      try { joyTarget.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      joyApplyBase();
       joyUpdate(e);
     });
-    joyEl.addEventListener('pointermove', (e) => {
+    joyTarget.addEventListener('pointermove', (e) => {
       if (joyId === null || e.pointerId !== joyId) return;
       e.preventDefault();
       joyUpdate(e);
     });
     const joyEnd = (e) => { if (joyId === null || (e && e.pointerId !== joyId)) return; joyReset(); };
-    joyEl.addEventListener('pointerup', joyEnd);
-    joyEl.addEventListener('pointercancel', joyEnd);
-    joyEl.addEventListener('lostpointercapture', joyEnd);
+    joyTarget.addEventListener('pointerup', joyEnd);
+    joyTarget.addEventListener('pointercancel', joyEnd);
+    joyTarget.addEventListener('lostpointercapture', joyEnd);
   }
   window.addEventListener('blur', joyReset);
 
