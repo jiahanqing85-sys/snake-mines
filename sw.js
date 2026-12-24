@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v21'; // v21: refined dialogue box (opaque VN-style panel under battlefield, bottom controls hidden while open); L3 cutscene explains extra rewards of special hostages/items and demos picking up a gun (ammo granted)
+const CACHE = 'snake-squad-pwa-v22'; // v22: shorter L3 dialogue with unit icons; bosses renamed to 堡垒; enemy words in red; minimal level result panels (fail: 关卡失败+重来/返回；win: 胜利+下一关/返回)
 const ASSETS = [
   './snake-mines.html',
   './index.html',

@@ -416,6 +416,14 @@
   .hitem-cost { font-size: 9.5px; font-weight: 700; color: #ffd98a; background: rgba(255, 214, 102, .12); border: 1px solid rgba(255, 214, 102, .3); border-radius: 999px; padding: 1px 6px; }
   .hitem-cost.free { color: #9dffe6; background: rgba(125, 255, 224, .1); border-color: rgba(125, 255, 224, .3); }
   .level-item.done { background: linear-gradient(135deg, rgba(125, 255, 224, .12), rgba(90, 150, 255, .05)); border-color: rgba(125, 255, 224, .35); }
+  .enemy-word { color: #ff6262; font-weight: 800; }
+  .dlg-text .enemy-word, .battle-hud .enemy-word { color: #ff5a5a; text-shadow: 0 0 8px rgba(255, 80, 80, .4); }
+  .panel h2.result-title { margin: 10px 0 16px; font-size: clamp(44px, 13vw, 62px); font-weight: 900; letter-spacing: .22em; text-indent: .22em; line-height: 1.1; }
+  .panel h2.result-title.win { color: #7dffe0; text-shadow: 0 0 26px rgba(125, 255, 224, .5), 0 3px 0 rgba(0, 0, 0, .35); }
+  .panel h2.result-title.lose { color: #ff6b6b; text-shadow: 0 0 26px rgba(255, 90, 90, .45), 0 3px 0 rgba(0, 0, 0, .35); }
+  .level-result { gap: 12px; }
+  .level-result .btn { min-width: 190px; }
+  .level-result .btn-ghost { min-width: 190px; }
   .hero-list.level-list { max-height: min(430px, 58vh); }
   .btn.locked, .btn-big.locked, .btn-sm.locked { opacity: .62; }
   .edit-btn.locked { opacity: .6; cursor: not-allowed; }
@@ -703,18 +711,18 @@
   const WALL = 24;                 // 四周墙体厚度（画在战场外侧）
   const SIZE_W = COLS * CELL, SIZE_H = ROWS * CELL; // 战场区域 672 x 924
   const VIEW_W = SIZE_W + WALL * 2, VIEW_H = SIZE_H + WALL * 2; // 整块画布 720 x 972
-  const START_X = 0;               // 小队初始列（占 0..2 列），远离正中的强敌落点区
+  const START_X = 0;               // 小队初始列（占 0..2 列），远离正中的堡垒落点区
   const MAX_MINES = 3;        // 场上最多同时存在的地雷数
   const ARM_MS = 1800;        // 地雷预警时长（预警期间不致死）
   const MAX_ENEMIES = 2;      // 场上最多同时存在的敌军阵地
   const ENEMY_SIZE = 3;       // 敌军阵地占 3x3 = 9 格
-  const TOWER_MIN_GAP = 2;    // 塔与塔、塔与强敌之间至少间隔 2 格（空格）
+  const TOWER_MIN_GAP = 2;    // 塔与塔、塔与堡垒之间至少间隔 2 格（空格）
   const ENEMY_HP_MAX = 3;     // 敌人血量随机 1 ~ 3
   const ARMOR_EXTRA = 3;      // 从带护甲的一面撞击，额外消耗 3 名士兵
   const ARMOR_DURA = 3;       // 普通塔：每面装甲的「抵挡值」（被子弹命中每次 −1，不掉血；≤50% 时出现裂痕；归零破碎）
-  const BOSS_ARMOR_DURA = 4;  // 强敌：每面装甲的「抵挡值」
+  const BOSS_ARMOR_DURA = 4;  // 堡垒：每面装甲的「抵挡值」
   const ARMOR_CRACK_RATIO = 0.5; // 抵挡值 ≤ 50% 上限 → 裂痕装甲
-  const BOSS_FREE_SKILL_HP = 3;  // 强敌血量 ≤ 3 时，释放技能不再自损血量
+  const BOSS_FREE_SKILL_HP = 3;  // 堡垒血量 ≤ 3 时，释放技能不再自损血量
   const ENEMY_ARM_MS = 1700;  // 敌军阵地生成前的预警时间
   // 炮塔（普通塔）射击节奏：首次开火延迟较长（2.2 秒）；之后射击间隔随分数平滑加快（每 200 分 −4%，下限 1.1 秒）
   const ENEMY_FIRST_SHOT = 2200;  // 激活后首次开火延迟（基础值，随分数加快而缩短）
@@ -797,14 +805,14 @@
   const SHARPSHOOTER_MIN_INTERVAL = 300; // 神枪手：最快射击间隔
   const SHARPSHOOTER_SHOOT_SPEED = 16; // 神枪手专属：狙击弹速度（格/秒，普通 10 格/秒）
   const HOUND_STEP_MS = 230;        // 猎犬怪：每走一格的基础间隔（巡逻兵 430ms，明显更快）
-  const HOUND_SPAWN_CHANCE = 0.5;   // 击败第一个强敌后，巡逻兵刷新时变成猎犬怪的概率
+  const HOUND_SPAWN_CHANCE = 0.5;   // 击败第一个堡垒后，巡逻兵刷新时变成猎犬怪的概率
   const HOUND_SCORE = 30;           // 猎犬怪击杀得分
-  // ---- 火焰塔（防御塔：第 2 个强敌「更强形态」被击败后才出现） ----
+  // ---- 火焰塔（防御塔：第 2 个堡垒「更强形态」被击败后才出现） ----
   const FLAME_HP = 2;               // 火焰塔耐久：狙击弹 2 发 / 炸弹 1 下 / 强攻需兵力 > 2（消耗 2 兵）/ 刺客可斩杀 1 血残塔
   const FLAME_ENABLED = false;      // 火焰塔暂时废弃（保留代码以便以后重新启用）
   const FLAME_SIZE = 3;             // 火焰塔占 3×3 格（与普通「塔」同类）
   const FLAME_TOWER_CAP = 1;        // 场上最多同时存在 1 座火焰塔
-  const FLAME_FIRST_DELAY = 4500;   // 第 2 个强敌被击败后，首座火焰塔出现时间
+  const FLAME_FIRST_DELAY = 4500;   // 第 2 个堡垒被击败后，首座火焰塔出现时间
   const FLAME_RESPAWN = 13000;      // 被摧毁后的重生间隔（+ 随机 0~4 秒）
   const FLAME_CONE_HALF = 0.24;     // 火焰扇面半角（弧度，约 13.7°；全角约 27.5°，锐角）
   const FLAME_CONE_RANGE = 11.5 * 1.5; // 火焰射程（格）：原 11.5 格，射程提升 50% → 17.25 格（长射程）
@@ -814,7 +822,7 @@
   const FLAME_TICK_MS = 450;        // 喷射期间每隔 0.45 秒灼烧扇形内的士兵 1 名（可被铁头格挡）
   const FLAME_KILL_SCORE = 50;      // 摧毁火焰塔得分
   const PHASE2_TURRETS_AS_FLAME = false; // 火焰塔已废弃：阶段 2 依旧刷常规炮塔
-  // ---- 巡逻增援波（没有强敌时、部队较多时，低频率间歇性额外刷一波巡逻兵；每个阶段最多 2 次） ----
+  // ---- 巡逻增援波（没有堡垒时、部队较多时，低频率间歇性额外刷一波巡逻兵；每个阶段最多 2 次） ----
   const WAVE_FIRST_DELAY = 12000;   // 开局后第一次检查增援波的时间
   const WAVE_MIN_DELAY = 18000, WAVE_MAX_DELAY = 26000; // 之后每 18~26 秒检查一次（低频率）
   const WAVE_MIN_SQUAD = 8;         // 只在部队较多（≥ 8 人）时才刷增援波
@@ -840,12 +848,12 @@
   const SPEED_GAIN_PER_RESCUE = 1.5; // 每救出一人提速的毫秒数（越小速度增长越慢）
 
   // ---- BOSS-A ----
-  const BOSS_SCORE = 800;         // 第一个强敌：累计达到 800 分刷新
-  const BOSS_ROUND_STEP = 100;    // 之后每一轮：击败上一轮强敌后，再获得 800 + 100 × 轮次 分刷新下一个强敌
+  const BOSS_SCORE = 800;         // 第一个堡垒：累计达到 800 分刷新
+  const BOSS_ROUND_STEP = 100;    // 之后每一轮：击败上一轮堡垒后，再获得 800 + 100 × 轮次 分刷新下一个堡垒
   const BOSS_SIZE = 4;            // 占 4x4 格
   const BOSS_X = Math.round((COLS - BOSS_SIZE) / 2), BOSS_Y = Math.round((ROWS - BOSS_SIZE) / 2); // 16x22 棋盘正中（6..9 列、9..12 行）
   const BOSS_HP = 20;             // 初始 20 血（只有一条命）
-  const BOSS_ARMOR_ATTACKS = 4;   // 强敌每攻击（释放技能）4 次：随机 1 面获得 1 层护甲
+  const BOSS_ARMOR_ATTACKS = 4;   // 堡垒每攻击（释放技能）4 次：随机 1 面获得 1 层护甲
   const BOSS_SKILL_HP_COST = 1;   // 每次释放技能自损 1 血
   const BOSS_ARM_MS = 2200;       // BOSS 登场预警时间
   const BOSS_SKILL_GAP = 4000;    // 技能间隔
@@ -857,8 +865,8 @@
   const BOSS_SHELL_WINDUP = 450;  // 炮弹发射前摇
   const BOSS_SHELL_FALL_MS = 1350; // 炮弹落点预警时间
   const BOSS_SHELL_RADIUS = 58;   // 炮弹爆炸半径（px，约覆盖落点 2x2 区域）
-  // ---- 强敌·更强形态（分数到达 2000 出现） ----
-  const BOSS_T2_SCORE = 2000;         // 分数到达 2000：出现比初始强敌更强的形态
+  // ---- 堡垒·更强形态（分数到达 2000 出现） ----
+  const BOSS_T2_SCORE = 2000;         // 分数到达 2000：出现比初始堡垒更强的形态
   const BOSS_T2_HP = 30;              // 更强形态 30 血
   const BOSS_T2_SKILL_GAP = 3000;     // 技能间隔更短
   const BOSS_T2_GUN_SHOTS = 9;        // 扫射 9 连发
@@ -867,13 +875,13 @@
   const BOSS_T2_BURST_GAP = 80;       // 连发间隔更短
   const BOSS_T2_SHELL_RADIUS = 64;    // 炮弹爆炸半径更大
   const BOSS_T2_ARMOR_ATTACKS = 3;    // 每攻击 3 次就获得 1 层护甲
-  const BOSS_SCORE_MULT = 1.2;        // 每次击败强敌：得分效率 +20%（×1.2）
+  const BOSS_SCORE_MULT = 1.2;        // 每次击败堡垒：得分效率 +20%（×1.2）
   // ---- 动态难度调整（DDA） ----
   const DOUBLE_HOSTAGE_MAX_SQUAD = 20; // 部队数 > 20 时不再刷出 ×2 人质
   const FORTRESS_3_SQUAD = 15;         // 部队数 ≥ 15 时，塔堡垒上限 2 → 3
   const HOSTAGE_REGEN_MS = 2200;       // 部队少/上限提高时，每隔约 2.2 秒补刷 1 个人质直到达到上限
   const MAX_BENEFICIAL = 4;       // 场上最多同时 4 个我方有利的东西：人质（含特殊人质）+ 监狱 + 道具（炸药包/狙击枪/火箭筒）
-  const BOSS_WARN_MS = 1800;      // 强敌刷新前的全屏警报时长
+  const BOSS_WARN_MS = 1800;      // 堡垒刷新前的全屏警报时长
   const BOSS_EXPOSE_MS = 4000;    // 每次扫射/炮击后，朝向玩家的半边护甲失效时间
   const BOSS_KILL_SCORE = 300;    // 击败 BOSS 得分
   const POST_BOSS_ROAMER_CAP = 5; // 击败 BOSS 后：巡逻兵上限 3 → 5
@@ -1376,7 +1384,7 @@
     floaters: [],     // { x, y, text, color, life, max }
     shock: null,      // { x, y, t }
     score: 0,
-    scoreMult: 1,     // 得分效率倍率：每击败一次强敌 ×1.2（+20%）
+    scoreMult: 1,     // 得分效率倍率：每击败一次堡垒 ×1.2（+20%）
     best: lbMyBest(),  // 当前玩家的历史最高分（来自排行榜档案）
     eaten: 0,
     rescued: 0,
@@ -1384,10 +1392,10 @@
     mode: 'endless',  // 游玩模式：endless 无尽模式 | level 教学关卡
     level: 0,         // 教学关卡序号（1~3，0=非关卡模式）
     levelTowerTotal: 0,   // 第 2 关：需要击毁的塔总数
-    levelMiniSpawned: false, // 第 3 关：小 BOSS 是否已召出
+    levelMiniSpawned: false, // 第 3 关：堡垒 是否已召出
     levelClearInfo: null,    // 过关信息：{ idx, firstClear, unlockedEndless }
-    bossStage: 0,     // 强敌阶段：0 未出现 / 1 初始强敌 / 2 更强形态及之后各轮
-    nextBossScore: BOSS_SCORE, // 下一个强敌的刷新分数门槛（第一轮 800；之后为：击败上一轮后 +800+100×轮次）
+    bossStage: 0,     // 堡垒阶段：0 未出现 / 1 初始堡垒 / 2 更强形态及之后各轮
+    nextBossScore: BOSS_SCORE, // 下一个堡垒的刷新分数门槛（第一轮 800；之后为：击败上一轮后 +800+100×轮次）
     assault: null,    // 逐个「人头」结算的强攻演出：{ kind:'enemy'|'boss', ref, side, cost, armorTicks, hpTicks, done, timer, interval, cx, cy }
     cam: null,        // 聚焦镜头：{ x, y, zoom }
     introT: 0,        // 开场入场动画计时（飞机 + 空降）
@@ -1402,7 +1410,7 @@
     boss: null,       // BOSS-A：{ x, y, state:'arming'|'active', armT, hp, maxHp, armor, armorGrants, exposed, armorDownMs, skill, skillTimer, windup, windupTotal, burstLeft, burstFired, burstTimer, burstAngle, shells, flash, seed }
     bossSpawned: false,
     bossDefeated: false,
-    bossWarn: null,   // 强敌刷新前的全屏警报：{ t, dur, tier, mode: 'first'|'second' }
+    bossWarn: null,   // 堡垒刷新前的全屏警报：{ t, dur, tier, mode: 'first'|'second' }
     hitStop: 0,       // 打击感顿帧剩余毫秒（炸药包爆炸 / 火箭命中时短暂冻结战场逻辑）
     flashFx: null,    // 全屏闪光：{ t, dur, r, g, b, a }
     rocketFx: null,   // 火箭命中火球：{ x, y, t }
@@ -1438,18 +1446,18 @@
     carriedBomb: null,   // 爆破鬼才：带在身上的炸弹 { t, total, seed }，倒计时结束在身上原地引爆
     slashes: [],         // 刺客斩杀刀光特效：{ x, y, t, dur, big, a1 }
     strikers: [],        // 逐个结算时冲锋撞击目标的士兵（同归于尽演出）：{ x0, y0, x1, y1, t, dur, seed, spin }
-    deathFx: [],         // 敌方大型单位（塔 / 强敌）死亡特效：{ x, y, r, t, dur, big, seed }
+    deathFx: [],         // 敌方大型单位（塔 / 堡垒）死亡特效：{ x, y, r, t, dur, big, seed }
     strikeCD: 0,         // 刺客近身刺杀冷却（ms）
-    waveTimer: WAVE_FIRST_DELAY, // 巡逻增援波检查计时（仅在没有强敌时触发）
+    waveTimer: WAVE_FIRST_DELAY, // 巡逻增援波检查计时（仅在没有堡垒时触发）
     waveCounts: [0, 0, 0],       // 各阶段已发生的增援波次数（阶段 1/2/3 各最多 2 次）
     fireCells: [],       // 被火焰塔点燃的草丛火海：{ x, y, t, dur, seed }
     fireBurnT: 0,        // 站在火海里的灼烧节拍计时（ms）
     shellFx: [],         // BOSS 炮弹爆炸特效：{ x, y, t, dur, r, seed }
     scorchMarks: [],     // BOSS 炮弹留下的地面焦痕：{ x, y, r, t, dur }
     flameTowers: [],     // 火焰塔（防御塔）：{ x, y, hp, maxHp, state:'idle'|'warn'|'spray', t, angle, tickT, flash, seed }
-    flameTimer: FLAME_FIRST_DELAY, // 下一座火焰塔的刷新计时（第 2 个强敌被击败后才开始倒计时）
-    t2Defeated: false,   // 第 2 个强敌（更强形态）是否已被击败
-    bossKills: 0,        // 已击败的强敌数：阶段 = bossKills + 1（阶段1：开局→强敌1死亡；阶段2：强敌1死亡→强敌2死亡；阶段3：强敌2死亡之后……）
+    flameTimer: FLAME_FIRST_DELAY, // 下一座火焰塔的刷新计时（第 2 个堡垒被击败后才开始倒计时）
+    t2Defeated: false,   // 第 2 个堡垒（更强形态）是否已被击败
+    bossKills: 0,        // 已击败的堡垒数：阶段 = bossKills + 1（阶段1：开局→堡垒1死亡；阶段2：堡垒1死亡→堡垒2死亡；阶段3：堡垒2死亡之后……）
   };
   window.__game = G; // 便于调试 / 自动化测试
 
@@ -1467,7 +1475,7 @@
     ctx.closePath();
   }
 
-  // 加分（受“击败强敌后得分效率 +20%”倍率影响）
+  // 加分（受“击败堡垒后得分效率 +20%”倍率影响）
   function addScore(base) {
     if (levelScoreHidden()) return; // 关卡模式：除分数目标关（第 3 关）外不记录分数
     G.score += Math.round(base * (G.scoreMult || 1));
@@ -1564,7 +1572,7 @@
   function roamerScore(r) { return r && r.kind === 'hound' ? HOUND_SCORE : 20; }
   function roamerStepBase(r) { return r && r.kind === 'hound' ? HOUND_STEP_MS : ROAMER_STEP_MS; }
   function roamerName(r) { return r && r.kind === 'hound' ? '猎犬' : ''; }
-  // 刺客斩杀刀光：记录一道新月形斩痕特效（大号用于斩杀强敌），并迸溅冷色火花
+  // 刺客斩杀刀光：记录一道新月形斩痕特效（大号用于斩杀堡垒），并迸溅冷色火花
   function addSlashFx(cx, cy, big) {
     G.slashes.push({
       x: cx, y: cy, t: 0,
@@ -1803,12 +1811,12 @@
   }
 
   // ---- 敌军阵地（2x2 共 4 格） ----
-  // 大型方块（塔 / 监狱 / 强敌）间距判定：两者之间至少隔开 gap 格空行/空列（切比雪夫间距 ≥ gap）
+  // 大型方块（塔 / 监狱 / 堡垒）间距判定：两者之间至少隔开 gap 格空行/空列（切比雪夫间距 ≥ gap）
   function blockTooClose(x, y, size, ox, oy, osize, gap) {
     const sep = gap == null ? TOWER_MIN_GAP : gap;
     return x < ox + osize + sep && x + size + sep > ox && y < oy + osize + sep && y + size + sep > oy;
   }
-  // 塔的新落点是否与场上其它塔 / 监狱 / 强敌保持至少 gap 格距离（默认 2 格；拥挤时可按 1→0 放宽）
+  // 塔的新落点是否与场上其它塔 / 监狱 / 堡垒保持至少 gap 格距离（默认 2 格；拥挤时可按 1→0 放宽）
   function towerSpotClear(x, y, gap) {
     const sz = ENEMY_SIZE;
     for (const e of G.enemies) if (blockTooClose(x, y, sz, e.x, e.y, sz, gap)) return false;
@@ -1828,7 +1836,7 @@
         if (ax >= 0 && ay >= 0 && ax < COLS && ay < ROWS) ahead.add(keyOf(ax, ay));
       }
     }
-    // 优先满足「与其它塔 / 强敌至少间隔 2 格」；若实在找不到位置，依次放宽为 1 格 → 0 格（只要不重叠就换个位置刷），保证一定能刷出塔
+    // 优先满足「与其它塔 / 堡垒至少间隔 2 格」；若实在找不到位置，依次放宽为 1 格 → 0 格（只要不重叠就换个位置刷），保证一定能刷出塔
     for (const gap of [TOWER_MIN_GAP, 1, 0]) {
       for (const minDist of [6, 3, 1]) {
         const spots = [];
@@ -1861,7 +1869,7 @@
     // 血量随机 1 ~ 3（击败 BOSS 后全体 +1 → 2 ~ 4）
     const hpBonus = G.bossDefeated ? 1 : 0;
     const hp = 1 + Math.floor(Math.random() * ENEMY_HP_MAX) + hpBonus;
-    // 随机 1 ~ 3 面有护甲（击败强敌后 +1 面，但 3x3 敌人护甲最多只有 3 面）
+    // 随机 1 ~ 3 面有护甲（击败堡垒后 +1 面，但 3x3 敌人护甲最多只有 3 面）
     const sides = ['top', 'bottom', 'left', 'right'];
     for (let i = sides.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -1994,7 +2002,7 @@
     if (G.roamers.length >= roamerCap()) return false;
     const cell = pickRoamerCell();
     if (!cell) return false;
-    // 击败第一个强敌后：巡逻兵刷新时有一半概率变成移动更快的「猎犬怪」
+    // 击败第一个堡垒后：巡逻兵刷新时有一半概率变成移动更快的「猎犬怪」
     const kind = (G.bossDefeated && Math.random() < HOUND_SPAWN_CHANCE) ? 'hound' : 'roamer';
     const r = {
       x: cell.x, y: cell.y, px: cell.x, py: cell.y, kind: kind,
@@ -2074,21 +2082,21 @@
   }
 
   // ====================== 教学关卡 & 解锁进度 ======================
-  // 共 4 关：1 救援训练 → 2 塔的弱点 → 3 特殊人质与道具(500 分) → 4 小强敌；通关第 4 关后解锁「无尽模式」与「更换角色」。
+  // 共 4 关：1 救援训练 → 2 塔的弱点 → 3 特殊人质与道具(500 分) → 4 堡垒；通关第 4 关后解锁「无尽模式」与「更换角色」。
   const LEVEL_KEY = 'snake-squad-levels-v1';
   const LEVEL_COUNT = 4;
   const LEVELS = [
     { name: '新兵训练', desc: '从光杆司令开始：营救 10 名人质壮大部队（避开地雷与巡逻兵）', short: '营救 10 名人质' },
     { name: '攻坚训练', desc: '击毁地图上的 3 座塔（4 血 · 2 面装甲墙）——找没有装甲的弱点面', short: '击毁 3 座塔' },
     { name: '特殊人质与道具', desc: '解救特殊人质、使用道具，累计达到 500 分', short: '达到 500 分' },
-    { name: '小强敌', desc: '击败小 BOSS（15 血 · 释放技能会扣血）；小兵照常刷新，可捡道具与特殊人质', short: '击败小强敌' },
+    { name: '堡垒', desc: '击败堡垒（15 血 · 释放技能会扣血）；小兵照常刷新，可捡道具与特殊人质', short: '击败堡垒' },
   ];
   const LEVEL1_RESCUE_GOAL = 10;   // 第 1 关：营救 10 名人质过关（开场演出自动救 3 人）
   const LEVEL1_AUTO_RESCUE = 3;    // 开场演出自动营救人数
   const LEVEL2_TOWER_HP = 4;       // 第 2 关：塔 4 血
   const LEVEL2_START_SQUAD = 10;   // 第 2 关：继承 10 个部队
   const LEVEL3_SCORE_GOAL = 500;   // 第 3 关：500 分过关
-  const MINI_BOSS_HP = 15;         // 第 4 关：小 BOSS 15 血
+  const MINI_BOSS_HP = 15;         // 第 4 关：堡垒 15 血
   function levelsLoad() {
     try {
       const v = JSON.parse(localStorage.getItem(LEVEL_KEY) || 'null');
@@ -2106,7 +2114,7 @@
   function unlockTutorialForTest() { levelsSave({ cleared: [true, true, true, true] }); }
 
   // ====================== 对局记录器（用于复盘与体验优化） ======================
-  // 每局记录关键事件时间线（解救/受伤/道具/强攻/强敌/死亡）与统计摘要，保存在本地；
+  // 每局记录关键事件时间线（解救/受伤/道具/强攻/堡垒/死亡）与统计摘要，保存在本地；
   // 结算界面可一键导出 JSON（最近 8 局），方便复盘分析。
   const RUNLOG_KEY = 'snake-squad-runlog-v1';
   const RUNLOG_MAX_RUNS = 8;
@@ -2306,7 +2314,7 @@
     renderOverlay();
     updateHUD();
   }
-  // 战斗开始统一入口：记录日志 + 第 4 关在入场结束时召出小 BOSS + 开始关卡开场演出
+  // 战斗开始统一入口：记录日志 + 第 4 关在入场结束时召出堡垒 + 开始关卡开场演出
   function onBattleStart(skippedIntro) {
     runLogEvent('battle_start', { squad: G.snake.length, skippedIntro: !!skippedIntro, mode: G.mode, level: G.level });
     if (G.mode === 'level' && G.level === 4 && !G.levelMiniSpawned) beginMiniBoss();
@@ -2345,7 +2353,7 @@
   }
   // 教学关卡配置：关闭/开启刷怪系统并预置目标物
   function applyLevelConfig(idx) {
-    // 教学关卡通用：关闭 监狱 / 增援波次 / 火焰塔 / 无尽强敌
+    // 教学关卡通用：关闭 监狱 / 增援波次 / 火焰塔 / 无尽堡垒
     G.items = []; G.itemTimer = 999999;
     G.waveTimer = 999999;
     G.flameTimer = 999999; G.flameTowers = [];
@@ -2389,7 +2397,7 @@
       G.levelTowerTotal = 3;
       G.hostages = []; // 演出期间不刷人质（演出结束后再刷）
     } else if (idx === 3) {
-      // 第 3 关：特殊人质 + 道具，累计 500 分过关；塔 / 巡逻兵 / 地雷 / 道具正常刷新（无强敌、无监狱）
+      // 第 3 关：特殊人质 + 道具，累计 500 分过关；塔 / 巡逻兵 / 地雷 / 道具正常刷新（无堡垒、无监狱）
       G.bushes = []; G.lakes = [];
       G.mineTimer = 4500;
       G.roamerTimer = 2200;
@@ -2400,7 +2408,7 @@
       if (G.hostages[1]) G.hostages[1].type = 'engineer';
       G.hostageRegenT = 600;
     } else if (idx === 4) {
-      // 第 4 关：小 BOSS（15 血、释放技能自损血量）；小兵照常刷新；可捡道具与特殊人质；从 3 部队开始
+      // 第 4 关：堡垒（15 血、释放技能自损血量）；小兵照常刷新；可捡道具与特殊人质；从 3 部队开始
       G.mineTimer = 6000;
       G.roamerTimer = 3000;
       G.enemyTimer = 5000;
@@ -2413,7 +2421,7 @@
       G.hostageRegenT = 600;
     }
   }
-  // 弱化版小 BOSS：15 血、不获得护甲、火力更弱（扫射 4 发更窄更慢、炮弹 2 发更小）；释放技能仍会自损血量
+  // 弱化版堡垒：15 血、不获得护甲、火力更弱（扫射 4 发更窄更慢、炮弹 2 发更小）；释放技能仍会自损血量
   function beginMiniBoss() {
     if (G.boss || G.levelMiniSpawned) return;
     startBossEvent(1);
@@ -2576,16 +2584,15 @@
       G.cutscene = {
         type: 'l3', active: true, phase: 'talk0', lineIdx: 0, t: 0, phaseT: 0,
         lines: [
-          ['特殊人质与道具训练：救人、捡道具都有额外奖励，拿到 500 分过关！', 2000],
-          ['特殊人质（带光环）额外奖励：×2 翻倍 · 工程师 弹性墙 · 铁头 格挡 · 减速 拖慢你', 2400],
-          ['特殊道具（限时）额外奖励：炸药包 大范围炸 · 狙击枪 全军射击 · 火箭筒 自动打大怪', 2400],
+          ['特殊人质（带光环）额外奖励：✖2 兵力翻倍 · 🔧 弹性墙 · 🛡 格挡 · 🐢 拖慢你', 2200],
+          ['特殊道具（限时）额外奖励：💣 大范围炸 · 🎯 全军射击 · 🚀 自动打大怪　拿满 500 分过关！', 2300],
         ],
       };
     } else if (level === 4) {
       G.cutscene = {
         type: 'l4', active: true, phase: 'talk', lineIdx: 0, t: 0, phaseT: 0,
         lines: [
-          ['小 BOSS 出现！小兵照常刷新——捡道具、救特殊人质，击败它！', 2000],
+          ['堡垒出现！小兵照常刷新——捡道具、救特殊人质，击败它！', 2000],
         ],
       };
     }
@@ -2709,7 +2716,7 @@
         if (picked || c.phaseT > 5000) {
           if (!picked) G.items.length = 0; // 万一走不到：收回演示道具，继续演出
           c.phase = 'talk1'; c.phaseT = 0; c.lineIdx = 0;
-          c.lines = [['获得狙击枪！全军持枪，每人 1 发，靠近敌人自动开火！', 1900]];
+          c.lines = [['获得 🎯！全军持枪，每人 1 发，靠近敌人自动开火！', 1800]];
           G.queue = [];
           return;
         }
@@ -2764,7 +2771,7 @@
     }
     if (text !== lastDlgTextVal) {
       lastDlgTextVal = text;
-      if (dlgTextEl) dlgTextEl.textContent = text;
+      if (dlgTextEl) setRichLabel(dlgTextEl, text);
     }
   }
   function restartRun() {
@@ -2927,7 +2934,7 @@
     }
     return out;
   }
-  // ---- 强敌形态参数（tier 1 = 初始强敌；tier 2 = 2000 分出现的更强形态） ----
+  // ---- 堡垒形态参数（tier 1 = 初始堡垒；tier 2 = 2000 分出现的更强形态） ----
   function bossSkillGap(b) { if (b.mini) return 5200; return b.tier === 2 ? BOSS_T2_SKILL_GAP : BOSS_SKILL_GAP; }
   function bossArmorEvery(b) { if (b.mini) return 9999; return b.tier === 2 ? BOSS_T2_ARMOR_ATTACKS : BOSS_ARMOR_ATTACKS; }
   function bossGunShots(b) { if (b.mini) return 4; return b.tier === 2 ? BOSS_T2_GUN_SHOTS : BOSS_GUN_SHOTS; }
@@ -2965,7 +2972,7 @@
   // 释放技能：血量高于 3 时自损 1 血（3 血及以下不再扣血）；额外刷新 1 个人质（不显示文字）；每攻击 N 次获得 1 层护甲；血量到 0 时力竭自毁
   function bossLoseHpFromSkill(b) {
     if (G.boss !== b) return;
-    // 小 BOSS 同样按通用规则：血量 > 3 时每次释放技能自损 1 血（护甲成长见 bossArmorEvery：小 BOSS 不叠护甲）
+    // 堡垒 同样按通用规则：血量 > 3 时每次释放技能自损 1 血（护甲成长见 bossArmorEvery：堡垒 不叠护甲）
     const c = bossCenterPixel(b);
     if (b.hp > BOSS_FREE_SKILL_HP) {
       b.hp = Math.max(0, b.hp - BOSS_SKILL_HP_COST);
@@ -2981,16 +2988,16 @@
     if (b.attacks % bossArmorEvery(b) === 0) grantBossArmor(b);
     if (b.hp <= 0) defeatBoss(b, 'skill');
   }
-  // 击败强敌（强攻击破 mode='assault' / 力竭自毁 mode='skill' / 狙击或火箭或炸药包击杀）
+  // 击败堡垒（强攻击破 mode='assault' / 力竭自毁 mode='skill' / 狙击或火箭或炸药包击杀）
   function defeatBoss(b, mode, cost) {
     if (G.boss !== b) return;
     const bcx = (b.x + BOSS_SIZE / 2) * CELL, bcy = (b.y + BOSS_SIZE / 2) * CELL;
     const wasTier = b.tier || 1;
     G.boss = null;
     G.bossDefeated = true;
-    G.bossKills = (G.bossKills || 0) + 1; // 击败强敌数 +1 → 进入下一阶段（阶段 = bossKills + 1）
+    G.bossKills = (G.bossKills || 0) + 1; // 击败堡垒数 +1 → 进入下一阶段（阶段 = bossKills + 1）
     if (wasTier === 2) { G.t2Defeated = true; if (FLAME_ENABLED) G.flameTimer = FLAME_FIRST_DELAY; } // 击败更强形态（阶段 3 起）：定时刷新火焰塔（火焰塔已废弃则不再刷新）
-    // 进入阶段 2（击败强敌 1）：（火焰塔已废弃）改为照常刷新常规炮塔
+    // 进入阶段 2（击败堡垒 1）：（火焰塔已废弃）改为照常刷新常规炮塔
     if (G.bossKills === 1 && PHASE2_TURRETS_AS_FLAME && G.enemies.length) {
       for (const e of G.enemies) {
         addFlameTowerAt(e.x, e.y);
@@ -3000,10 +3007,10 @@
     }
     registerKill();
     addScore(BOSS_KILL_SCORE);
-    // 下一轮强敌刷新门槛：击败本轮后，再获得 800 + 100 × 轮次（= 已击败强敌数）分时刷新
+    // 下一轮堡垒刷新门槛：击败本轮后，再获得 800 + 100 × 轮次（= 已击败堡垒数）分时刷新
     G.nextBossScore = G.score + BOSS_SCORE + BOSS_ROUND_STEP * G.bossKills;
     runLogEvent('boss_kill', { tier: wasTier, mode, kills: G.bossKills, score: G.score, nextBossScore: G.nextBossScore, squad: G.snake.length });
-    // 每次击败强敌：获取分数效率提高 20%（×1.2，可叠加）
+    // 每次击败堡垒：获取分数效率提高 20%（×1.2，可叠加）
     G.scoreMult = Math.round((G.scoreMult || 1) * BOSS_SCORE_MULT * 100) / 100;
     G.shake = 22;
     G.shock = { x: bcx, y: bcy, t: 0 };
@@ -3011,10 +3018,10 @@
     burstAt(bcx, bcy, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 60, 1.6);
     burstAt(bcx, bcy, ['#7fd65a', '#a9e38a', '#3ef0c0'], 18, 1.2);
     burstAt(bcx, bcy, ['#dbe4f2', '#93a1ba'], 12, 1.1);
-    const head = mode === 'skill' ? `强敌力竭自毁! +${Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT))}`
-      : mode === 'execute' ? `斩杀强敌! +${Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT))}`
-      : mode === 'assault' ? `击败强敌! −${cost} 兵 +${Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT))}`
-      : `击败强敌! +${Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT))}`;
+    const head = mode === 'skill' ? `堡垒力竭自毁! +${Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT))}`
+      : mode === 'execute' ? `斩杀堡垒! +${Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT))}`
+      : mode === 'assault' ? `击败堡垒! −${cost} 兵 +${Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT))}`
+      : `击败堡垒! +${Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT))}`;
     addFloater(bcx, b.y * CELL - 8, head, '#ffd166'); // 只保留战果提示，不再用文字说明机制
     sfx('bossDie');
     updateHUD();
@@ -3054,7 +3061,7 @@
       if (!targets.some(t => t.tx === x && t.ty === y)) targets.push({ tx: x, ty: y });
     };
     if (b.mini) {
-      // 弱化版小 BOSS：只炸当前位置 + 前方 4 格（2 发）
+      // 弱化版堡垒：只炸当前位置 + 前方 4 格（2 发）
       add(head.x, head.y);
       add(head.x + G.dir.x * 4, head.y + G.dir.y * 4);
     } else {
@@ -3126,7 +3133,7 @@
       sfx('thud');
     }
   }
-  // 第一个强敌：累计达到 800 分刷新；之后每轮：击败上一轮强敌后再获得 800 + 100×轮次 分刷新下一个强敌
+  // 第一个堡垒：累计达到 800 分刷新；之后每轮：击败上一轮堡垒后再获得 800 + 100×轮次 分刷新下一个堡垒
   function startBossEvent(tier) {
     tier = tier === 2 ? 2 : 1;
     G.bossSpawned = true;
@@ -3196,7 +3203,7 @@
     G.shake = Math.max(G.shake, tier === 2 ? 14 : 8);
     sfx('bossAlarm');
   }
-  // 轮次刷新强敌：场上若还有初始强敌，直接进化为更强形态；否则在中心刷新一个更强形态
+  // 轮次刷新堡垒：场上若还有初始堡垒，直接进化为更强形态；否则在中心刷新一个更强形态
   function startSecondBoss() {
     G.bossStage = 2;
     const b = G.boss;
@@ -3216,7 +3223,7 @@
       burstAt(c.x, c.y, ['#ff5f9e', '#ffb703', '#fff3b0'], 38, 1.35);
       G.shock = { x: c.x, y: c.y, t: 0 };
       G.shake = Math.max(G.shake, 15);
-      addFloater(c.x, b.y * CELL - 26, '强敌进入更强形态!', '#ff9fd0');
+      addFloater(c.x, b.y * CELL - 26, '堡垒进入更强形态!', '#ff9fd0');
       sfx('bossPhase');
       updateHUD();
     } else {
@@ -3368,8 +3375,8 @@
     return ok[(Math.random() * ok.length) | 0];
   }
 
-  // ====================== 强攻逐个「人头」结算（≥2 血，或带装甲后耗兵 >1 的塔 / 强敌） ======================
-  // 攻破需要消耗 >1 名士兵的敌人（2 血及以上，或带装甲）时不直接一次性结算：每隔一小段（塔 ~175ms、强敌 ~105ms）
+  // ====================== 强攻逐个「人头」结算（≥2 血，或带装甲后耗兵 >1 的塔 / 堡垒） ======================
+  // 攻破需要消耗 >1 名士兵的敌人（2 血及以上，或带装甲）时不直接一次性结算：每隔一小段（塔 ~175ms、堡垒 ~105ms）
   // 消耗 1 名士兵化作冲锋兵撞向目标；带装甲先打 3 下把装甲击碎（破甲），之后每 1 人扣 1 点血；期间镜头略微拉近聚焦，血量归零才做击杀结算。
   function startAssault(kind, ref, side, cost) {
     const isBoss = kind === 'boss';
@@ -3498,7 +3505,7 @@
     if (G.boss && G.boss.state === 'active' && nx >= G.boss.x && nx < G.boss.x + BOSS_SIZE && ny >= G.boss.y && ny < G.boss.y + BOSS_SIZE) {
       const b = G.boss;
       if (G.hero === 'assassin' && b.hp <= 1) {
-        // 刺客：头部撞击 1 血强敌 → 直接斩杀（无视护甲、不损兵），计入连斩
+        // 刺客：头部撞击 1 血堡垒 → 直接斩杀（无视护甲、不损兵），计入连斩
         const bcx = (b.x + BOSS_SIZE / 2) * CELL, bcy = (b.y + BOSS_SIZE / 2) * CELL;
         const bonus = snakeUncleChain();
         burstAt(bcx, bcy, ['#9dffe6', '#3ef0c0', '#ffd166', '#ffffff'], 46, 1.6);
@@ -3512,7 +3519,7 @@
         const cost = b.hp + (armored ? ARMOR_EXTRA : 0);
         if (G.snake.length > cost) {
           if (cost > 1) {
-            // 需消耗 >1 名士兵的强敌（≥2 血，或带装甲）：逐个「人头」结算，冲锋兵先破甲再击杀（先让蛇头进入该格，再开始聚焦演出）
+            // 需消耗 >1 名士兵的堡垒（≥2 血，或带装甲）：逐个「人头」结算，冲锋兵先破甲再击杀（先让蛇头进入该格，再开始聚焦演出）
             for (const s of G.snake) { s.px = s.x; s.py = s.y; }
             G.snake.unshift({ x: nx, y: ny, px: head.x, py: head.y });
             G.snake.pop();
@@ -4007,7 +4014,7 @@
     }
     return null;
   }
-  // 游戏阶段（0 起）：0 = 阶段 1（开局 → 强敌 1 死亡）；1 = 阶段 2（强敌 1 死亡 → 强敌 2 死亡）；2 = 阶段 3（强敌 2 死亡之后）……以此类推
+  // 游戏阶段（0 起）：0 = 阶段 1（开局 → 堡垒 1 死亡）；1 = 阶段 2（堡垒 1 死亡 → 堡垒 2 死亡）；2 = 阶段 3（堡垒 2 死亡之后）……以此类推
   function gamePhase() {
     return Math.min(2, G.bossKills || 0);
   }
@@ -4092,7 +4099,7 @@
   }
   function updateFlameTowers(dt) {
     if (!FLAME_ENABLED) return; // 火焰塔暂时废弃：不再刷新、不再喷火
-    // 只有击败第 2 个强敌（更强形态）后，火焰塔才开始刷新
+    // 只有击败第 2 个堡垒（更强形态）后，火焰塔才开始刷新
     if (G.t2Defeated) {
       G.flameTimer -= dt;
       if (G.flameTimer <= 0) {
@@ -4256,10 +4263,10 @@
     }
   }
 
-  // ====================== 巡逻增援波（没有强敌时、部队较多时，低频率间歇额外刷一波巡逻兵） ======================
-  // 规则：只在没有强敌（含强敌预警）时触发；只在部队数 ≥ WAVE_MIN_SQUAD 时触发；
-  //       每个阶段（阶段1：开局→强敌1；阶段2：强敌1→强敌2；阶段3：强敌2之后）最多 WAVE_MAX_PER_PHASE 次；
-  //       不会刷出不符合当前阶段的巡逻兵：阶段 1 只刷普通红盔巡逻兵，阶段 2/3（已击败强敌1）才会混入猎犬怪。
+  // ====================== 巡逻增援波（没有堡垒时、部队较多时，低频率间歇额外刷一波巡逻兵） ======================
+  // 规则：只在没有堡垒（含堡垒预警）时触发；只在部队数 ≥ WAVE_MIN_SQUAD 时触发；
+  //       每个阶段（阶段1：开局→堡垒1；阶段2：堡垒1→堡垒2；阶段3：堡垒2之后）最多 WAVE_MAX_PER_PHASE 次；
+  //       不会刷出不符合当前阶段的巡逻兵：阶段 1 只刷普通红盔巡逻兵，阶段 2/3（已击败堡垒1）才会混入猎犬怪。
   function pickWaveSpot() {
     const head = G.snake[0];
     for (const minDist of [3, 1]) {
@@ -4282,7 +4289,7 @@
     const phase = gamePhase();
     if (G.waveCounts[phase] >= WAVE_MAX_PER_PHASE) return 0;
     const n = WAVE_SIZES[phase] || 3;
-    // 不会刷出不符合阶段的巡逻兵：只有阶段 2/3 且已击败强敌1 才会出现猎犬怪
+    // 不会刷出不符合阶段的巡逻兵：只有阶段 2/3 且已击败堡垒1 才会出现猎犬怪
     const allowHound = phase >= 1 && G.bossDefeated;
     let spawned = 0;
     for (let k = 0; k < n; k++) {
@@ -4314,7 +4321,7 @@
     G.waveTimer -= dt;
     if (G.waveTimer > 0) return;
     G.waveTimer = WAVE_MIN_DELAY + Math.random() * (WAVE_MAX_DELAY - WAVE_MIN_DELAY);
-    // 只在“没有强敌的时间”（场上没有强敌、也没有强敌预警）触发
+    // 只在“没有堡垒的时间”（场上没有堡垒、也没有堡垒预警）触发
     if (G.boss || G.bossWarn) return;
     // 只在部队数较多时触发
     if (G.snake.length < WAVE_MIN_SQUAD) return;
@@ -4829,7 +4836,7 @@
     sfx('powerup');
     updateHUD();
   }
-  // 火箭筒道具：储存 1 发火箭弹（只能存 1 发），靠近塔 / 强敌自动发射
+  // 火箭筒道具：储存 1 发火箭弹（只能存 1 发），靠近塔 / 堡垒自动发射
   function pickupRocketItem(x, y) {
     const fx = (x + 0.5) * CELL, fy = y * CELL + 6;
     const had = G.rocket;
@@ -4988,7 +4995,7 @@
   }
   function updateRocket(dt) {
     const head = G.snake[0];
-    // 身上有火箭弹且靠近 2x2 及以上敌人（塔 / 强敌）→ 自动发射
+    // 身上有火箭弹且靠近 2x2 及以上敌人（塔 / 堡垒）→ 自动发射
     if (G.rocket && head) {
       let best = null, bestGap = Infinity;
       for (const e of G.enemies) {
@@ -5218,7 +5225,7 @@
       // 教学关卡开场演出推进（对白 + 自动演示）
       if (cutsceneActive()) updateCutscene(dt);
 
-      // 强敌刷新前：先播放全屏警报（G.bossWarn），警报结束后再真正刷新/进化
+      // 堡垒刷新前：先播放全屏警报（G.bossWarn），警报结束后再真正刷新/进化
       if (G.bossWarn) {
         G.bossWarn.t += dt;
         if (G.bossWarn.t >= G.bossWarn.dur) {
@@ -5228,7 +5235,7 @@
           else startBossEvent(w.tier);
         }
       } else if (G.mode !== 'level' && !G.boss && !G.assault && G.score >= G.nextBossScore) {
-        // 第 1 轮：800 分刷新初始强敌；之后每轮：击败上一轮强敌后，再获得 800 + 100 × 轮次 分时刷新更强形态（仅无尽模式）
+        // 第 1 轮：800 分刷新初始堡垒；之后每轮：击败上一轮堡垒后，再获得 800 + 100 × 轮次 分时刷新更强形态（仅无尽模式）
         const first = (G.bossKills || 0) === 0;
         G.bossWarn = { t: 0, dur: BOSS_WARN_MS, tier: first ? 1 : 2, mode: first ? 'first' : 'second' };
         runLogEvent('boss_warn', { tier: G.bossWarn.tier, round: (G.bossKills || 0) + 1, score: G.score });
@@ -5288,7 +5295,7 @@
           }
         }
         if (G.state === 'playing') {
-          // 其它实体：强攻逐个结算期间以半速继续推进（子弹 / 炮塔 / 强敌 / 巡逻兵 / 道具计时等）
+          // 其它实体：强攻逐个结算期间以半速继续推进（子弹 / 炮塔 / 堡垒 / 巡逻兵 / 道具计时等）
           const wdt = G.assault ? dt * 0.5 : dt;
           const cutNow = cutsceneActive() || G.awaitInput; // 开场演出 / 等待玩家首次操作期间：其它刷新与敌人暂停
           // 铁头格挡次数不超过当前部队人数（减员后超出部分作废）
@@ -5356,7 +5363,7 @@
       : palette === 'fierce'
       ? ['#ffe6a6', '#ffad3d', '#e0651a', 'rgba(110, 36, 8, 0.68)']   // 凶悍橙红脸（塔怪）
       : palette === 'rage'
-      ? ['#ffe0ef', '#ff62a4', '#b6125c', 'rgba(110, 14, 60, 0.68)'] // 狂暴紫红脸（强敌·更强形态）
+      ? ['#ffe0ef', '#ff62a4', '#b6125c', 'rgba(110, 14, 60, 0.68)'] // 狂暴紫红脸（堡垒·更强形态）
       : red
       ? ['#ffd9b0', '#ff8e5e', '#d6452b', 'rgba(110, 30, 10, 0.6)']
       : ['#fff9c8', '#ffdb45', '#eda51c', 'rgba(120, 66, 10, 0.55)'];
@@ -6700,7 +6707,7 @@
     ctx.restore();
   }
 
-  // 强敌刷新前的全屏警告特效（整块画布 VIEW 坐标）
+  // 堡垒刷新前的全屏警告特效（整块画布 VIEW 坐标）
   function drawBossWarn(t) {
     const w = G.bossWarn;
     if (!w) return;
@@ -8036,7 +8043,7 @@
       ctx.restore();
     }
 
-    const miniBoss = !!b.mini; // 弱化版小 BOSS：整体略缩小以区分
+    const miniBoss = !!b.mini; // 弱化版堡垒：整体略缩小以区分
     if (miniBoss) { ctx.save(); ctx.translate(cx, cy); ctx.scale(0.82, 0.82); ctx.translate(-cx, -cy); }
     const t2 = b.tier === 2; // 更强形态（紫红狂暴配色 + 双角）
     const glowPulse = 0.5 + 0.5 * Math.sin(t / (t2 ? 120 : 170) + b.seed * 6.28);
@@ -8087,7 +8094,7 @@
     }
     ctx.restore();
 
-    // 强敌本体：QQ「暴怒」脸（更强形态为紫红狂暴配色 + 双角）
+    // 堡垒本体：QQ「暴怒」脸（更强形态为紫红狂暴配色 + 双角）
     if (t2) {
       // 双角（4x4 体型按比例缩小）
       ctx.save();
@@ -8311,7 +8318,7 @@
     }
   }
   // 刺客斩杀刀光：两道交叉的新月斩痕快速划出、扩张并淡出，中心带十字闪光
-  // 敌方大型单位（3x3 塔 / 4x4 强敌）死亡特效：冲击波环 + 爆闪 + 碎块 + 烟团
+  // 敌方大型单位（3x3 塔 / 4x4 堡垒）死亡特效：冲击波环 + 爆闪 + 碎块 + 烟团
   function spawnUnitDeathFx(kind, cx, cy) {
     if (!G.deathFx) G.deathFx = [];
     const big = kind === 'boss';
@@ -8915,7 +8922,7 @@
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     }
 
-    // 强敌刷新前的全屏警告
+    // 堡垒刷新前的全屏警告
     drawBossWarn(t);
 
     // 死亡动画：暗红暗幕渐入 + 底部「部队覆没」提示，播完才弹结算界面
@@ -9101,7 +9108,7 @@
     if (G.level === 3) return { label: '🎯 分数', val: Math.min(G.score, LEVEL3_SCORE_GOAL) + '/' + LEVEL3_SCORE_GOAL };
     if (G.level === 4) {
       const hp = G.boss ? Math.max(0, G.boss.hp) : (G.levelMiniSpawned && G.bossDefeated ? 0 : MINI_BOSS_HP);
-      return { label: '🎯 小BOSS', val: hp + '/' + MINI_BOSS_HP };
+      return { label: '🎯 堡垒', val: hp + '/' + MINI_BOSS_HP };
     }
     return null;
   }
@@ -9129,9 +9136,9 @@
     const gi = goalInfo();
     const hudLabel = gi ? gi.label : '分数';
     const hudVal = gi ? gi.val : String(G.score);
-    if (mScoreLabel) mScoreLabel.textContent = hudLabel;
+    setRichLabel(mScoreLabel, hudLabel);
     if (mScoreEl) mScoreEl.textContent = hudVal;
-    if (scoreLabel) scoreLabel.textContent = hudLabel;
+    setRichLabel(scoreLabel, hudLabel);
     if (scoreEl) scoreEl.textContent = hudVal;
     if (bestStatEl && bestStatEl.style) bestStatEl.style.display = gi ? 'none' : '';
     if (mTroopsEl) mTroopsEl.textContent = n;
@@ -9183,6 +9190,18 @@
   function escHtml(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+  // 提到敌人时用红色字体：给纯文本（已转义）里的敌人/危险词包一层红色 span
+  const ENEMY_WORD_RE = /(堡垒|炮塔|巡逻兵|猎犬|小兵|敌军|敌人|塔|地雷|强敌)/g;
+  function highlightEnemies(escaped) {
+    return String(escaped).replace(ENEMY_WORD_RE, '<span class="enemy-word">$1</span>');
+  }
+  const HAS_DOM_NODE = (typeof Node !== 'undefined');
+  function setRichLabel(el, plain) {
+    if (!el) return;
+    const rich = highlightEnemies(escHtml(plain));
+    if (HAS_DOM_NODE) { if (el.innerHTML !== rich) el.innerHTML = rich; }
+    else { el.textContent = plain; el.innerHTML = rich; }
+  }
   const HELP_LEGEND_HTML = `            <span><i class="dot hostage"></i>人质：+1 兵 +10 分</span>
             <span><i class="dot slow"></i>减速人质：轻减速 6 秒 + 永久减速 1 档</span>
             <span><i class="dot double"></i>×2 人质：当前兵力直接翻倍（不再额外 +1 兵）</span>
@@ -9194,11 +9213,11 @@
             <span><i class="dot prison"></i>监狱（小概率 · 我方 3×3 · 占人质名额不占塔名额）：碰到解救 3 名人质 +3 兵 +30 分</span>
             <span><i class="dot bomb"></i>炸药包（道具·限时 12 秒）：失去一半部队（可格挡），大范围敌人 −5 血，并炸毁范围内地雷/人质/监狱</span>
             <span><i class="dot hostage"></i>道具类（炸药包 / 狙击枪 / 火箭筒）统一为限时道具：约 12 秒消失、带倒计时环、最后 3.5 秒闪烁、场景上最多同时 1 个随机刷新<br>我方有利物（人质 / 监狱 / 道具）场上最多同时 4 个</span>
-            <span><i class="dot enemy"></i>塔（3×3 敌人这一类）：血量 1~3（❤ 图标 + 数字）· 护甲 1~3 面（装甲显示抵挡值，子弹每次 −1，≤50% 出现裂纹，归零破碎；强攻消耗用士兵头像 + 数字表示）；塔与塔、塔与强敌之间至少间隔 2 格；炮塔初始射速降低，随轮次（已击败强敌数）逐轮加快</span>
-            <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败强敌 1 后还会刷出更快的猎犬怪（+30）；场上无强敌且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
-            <span><i class="dot boss"></i>强敌：800 分刷新（先全屏警报）· 4×4 · 20 血；击败后再获得 800+100×轮次 分刷新下一轮更强形态；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
+            <span><i class="dot enemy"></i>塔（3×3 敌人这一类）：血量 1~3（❤ 图标 + 数字）· 护甲 1~3 面（装甲显示抵挡值，子弹每次 −1，≤50% 出现裂纹，归零破碎；强攻消耗用士兵头像 + 数字表示）；塔与塔、塔与堡垒之间至少间隔 2 格；炮塔初始射速降低，随轮次（已击败堡垒数）逐轮加快</span>
+            <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
+            <span><i class="dot boss"></i>堡垒：800 分刷新（先全屏警报）· 4×4 · 20 血；击败后再获得 800+100×轮次 分刷新下一轮更强形态；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；强敌是 4×4。阶段 1＝开局→强敌 1 死亡；阶段 2＝强敌 1 死亡→强敌 2 死亡；阶段 3＝强敌 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面额外 +3 兵；巡逻兵 −1 兵 +20 分；3×3 塔护甲最多 3 面；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、强敌每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱 / 道具）场上最多同时 4 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 1 个随机刷新、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/强敌 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>强敌 20 血：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；击败强敌后，<b>再获得 800 + 100 × 轮次 分</b>时刷新下一轮更强形态（30 血、9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败强敌：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1、护甲 +1 面（3×3 护甲最多 3 面），巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认指挥官，其余用积分解锁；每局结算的得分累加为积分）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（16 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具最多同时存在 2 个；猎犬靠近时会闪红预警下一步落点；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有强敌（含强敌预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→强敌 1 死亡；阶段 2：强敌 1 死亡→强敌 2 死亡；阶段 3：强敌 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2/3 才会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面额外 +3 兵；巡逻兵 −1 兵 +20 分；3×3 塔护甲最多 3 面；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱 / 道具）场上最多同时 4 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 1 个随机刷新、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>堡垒 20 血：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；击败堡垒后，<b>再获得 800 + 100 × 轮次 分</b>时刷新下一轮更强形态（30 血、9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1、护甲 +1 面（3×3 护甲最多 3 面），巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认指挥官，其余用积分解锁；每局结算的得分累加为积分）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（16 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具最多同时存在 2 个；猎犬靠近时会闪红预警下一步落点；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2/3 才会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   function mainMenuHtml() {
@@ -9264,7 +9283,7 @@
         <div class="hitem-icon">${i === 0 ? '🚩' : i === 1 ? '🏰' : i === 2 ? '🎁' : '👑'}</div>
         <div class="hitem-main">
           <div class="hitem-name">第 ${i + 1} 关 · ${lv.name}<span class="hitem-cost${done ? ' free' : ''}">${stateTag}</span></div>
-          <div class="hitem-skill">${escHtml(lv.desc)}</div>
+          <div class="hitem-skill">${highlightEnemies(escHtml(lv.desc))}</div>
         </div>
         ${btn}
       </div>`;
@@ -9281,36 +9300,19 @@
         <button type="button" class="btn btn-sm" id="ovLevelBack2">返回</button>
       </div>`;
   }
-  // 过关结算面板
+  // 过关结算面板：只显示「胜利」+ 下一关 / 返回（第 4 关的下一关＝无尽模式）
   function levelClearHtml() {
     const info = G.levelClearInfo || { idx: G.level || 1 };
     const idx = info.idx;
-    const lv = LEVELS[idx - 1] || { name: '关卡' };
-    const rs = G.lastRunSummary;
-    const dur = rs ? rs.durationMs : 0;
-    const mm = Math.floor(dur / 60000), ss = Math.floor((dur % 60000) / 1000);
-    const unlockMsg = idx === LEVEL_COUNT
-      ? '<div class="rank-change"><div class="rc-top">🔓 解锁新内容</div><div class="rc-main"><b>无尽模式</b> 与 <b>换角色</b> 功能已解锁！</div></div>'
-      : '';
-    const nextIdx = idx < LEVEL_COUNT ? idx + 1 : 0;
+    const isLast = idx >= LEVEL_COUNT;
     return `
-      <div class="panel over-panel">
-        <div class="eyebrow">LEVEL CLEAR · 第 ${idx} 关</div>
-        <h2>🎉 关卡通过！</h2>
-        <div class="hint">${lv.name} · ${escHtml(lv.desc)}</div>
-        ${unlockMsg}
-        <div class="run-recap">
-          <div class="rc-title">📝 本局小结</div>
-          <div class="rc-line">⏱ <b>${mm}:${String(ss).padStart(2, '0')}</b> · 🧍 解救 <b>${rs ? rs.rescued : G.rescued}</b> · ☠ 击杀 <b>${rs ? rs.kills : G.kills}</b> · 最高兵力 <b>${rs ? rs.maxSquad : G.snake.length}</b></div>
-        </div>
-        ${nextIdx ? `<button type="button" class="btn" id="ovNextLevel">下一关 ▶</button>` : `<button type="button" class="btn" id="ovBtn">♾ 进入无尽模式</button>`}
-        <div class="menu-row">
-          <button type="button" class="btn-ghost" id="ovLevelsBack">🎓 关卡列表</button>
-          <button type="button" class="btn-ghost" id="ovBackMenu">🏠 主界面</button>
-          <button type="button" class="btn-ghost" id="ovReplayLevel">↻ 重玩本关</button>
-        </div>
+      <div class="panel over-panel level-result">
+        <h2 class="result-title win">胜利</h2>
+        ${isLast ? '<button type="button" class="btn" id="ovBtn">♾ 无尽模式</button>' : '<button type="button" class="btn" id="ovNextLevel">下一关</button>'}
+        <button type="button" class="btn-ghost" id="ovLevelsBack">返回</button>
       </div>`;
   }
+
 
   // 选择出战英雄：4 名英雄，默认指挥官；其余英雄需要积分（每局得分累加）解锁
   function heroesHtml() {
@@ -9430,6 +9432,15 @@
   // 结算界面：得分 / 最高分 / 歼敌 + 新纪录时的排名变化
   function overHtml() {
     const inLevel = G.mode === 'level' && G.level > 0;
+    if (inLevel) {
+      // 关卡失败结算：只显示失败文字 + 重来 / 返回
+      return `
+        <div class="panel over-panel level-result">
+          <h2 class="result-title lose">关卡失败</h2>
+          <button type="button" class="btn" id="ovReplayLevel">重来</button>
+          <button type="button" class="btn-ghost" id="ovLevelsBack">返回</button>
+        </div>`;
+    }
     const causeText = {
       mine: '💥 踩到地雷了！',
       wall: '🧱 撞到墙了！',
@@ -9437,7 +9448,7 @@
       enemy: '☠️ 兵力不足，小队被敌军歼灭！',
       bullet: '🎯 兵力被打光，小队全军覆没！',
       roamer: '💥 小队被巡逻兵撞散了！',
-      shell: '💣 小队被强敌的炮弹炸散了！',
+      shell: '💣 小队被堡垒的炮弹炸散了！',
       flame: '🔥 小队被火焰塔的火焰吞没了！',
     }[G.cause] || '任务失败';
     const rr = G.runResult;
@@ -9461,11 +9472,11 @@
     if (rs2) {
       const secs = Math.max(0, Math.round((rs2.durationMs || 0) / 1000));
       const mm = Math.floor(secs / 60), ss = secs % 60;
-      const dmgNames = { bullet: '子弹', shell: '强敌炮弹', roamer: '猎犬/巡逻兵', flame: '火焰', fire: '火海', bomb: '炸药包', other: '其它' };
+      const dmgNames = { bullet: '子弹', shell: '堡垒炮弹', roamer: '猎犬/巡逻兵', flame: '火焰', fire: '火海', bomb: '炸药包', other: '其它' };
       const dmgParts = Object.keys(rs2.damage || {}).filter(k => rs2.damage[k] > 0).sort((a, b) => rs2.damage[b] - rs2.damage[a]).map(k => (dmgNames[k] || k) + ' ×' + rs2.damage[k]);
       const lootParts = [['bomb', '💣', '炸药包'], ['gun', '🎯', '狙击枪'], ['rocket', '🚀', '火箭筒']].filter(x => rs2.loot && rs2.loot[x[0]] > 0).map(x => x[1] + '×' + rs2.loot[x[0]]);
       recapHtml = '<div class="run-recap"><div class="rc-title">📝 本局小结</div>' +
-        '<div class="rc-line">⏱ <b>' + mm + ':' + String(ss).padStart(2, '0') + '</b> · 🧍 解救 <b>' + (rs2.rescued || 0) + '</b> · ☠ 击杀 <b>' + (rs2.kills || 0) + '</b> · 最高兵力 <b>' + (rs2.maxSquad || 0) + '</b>' + (rs2.bossKills ? ' · 击败强敌 <b>' + rs2.bossKills + '</b>' : '') + '</div>' +
+        '<div class="rc-line">⏱ <b>' + mm + ':' + String(ss).padStart(2, '0') + '</b> · 🧍 解救 <b>' + (rs2.rescued || 0) + '</b> · ☠ 击杀 <b>' + (rs2.kills || 0) + '</b> · 最高兵力 <b>' + (rs2.maxSquad || 0) + '</b>' + (rs2.bossKills ? ' · 击败堡垒 <b>' + rs2.bossKills + '</b>' : '') + '</div>' +
         '<div class="rc-line">掉兵来源：' + (dmgParts.length ? dmgParts.join(' · ') : '无伤') + '</div>' +
         (lootParts.length ? '<div class="rc-line">捡到道具：' + lootParts.join(' · ') + '</div>' : '') +
         '</div>';
@@ -9623,6 +9634,7 @@
         }
       }
     } else if (G.state === 'over') {
+      onEl('ovReplayLevel', () => { ensureAudio(); restartRun(); }); // 关卡失败：重来
       onEl('ovExportLog', () => { const n = exportRunLogs(); setMenuToast('已导出 ' + n + ' 局对局记录（JSON 已下载）'); });
       onEl('ovBackMenu', backToMenu);
       onEl('ovLevelsBack', backToLevels);
@@ -9633,10 +9645,8 @@
       for (const d of LB_DIVISIONS) onEl('ovTab_' + d.id, () => { ui.lbTab = d.id; renderOverlay(); });
     } else if (G.state === 'levelclear') {
       onEl('ovNextLevel', () => { ensureAudio(); const info = G.levelClearInfo || { idx: G.level || 1 }; startLevel(info.idx + 1); });
-      onEl('ovReplayLevel', () => { ensureAudio(); const info = G.levelClearInfo || { idx: G.level || 1 }; startLevel(info.idx); });
-      onEl('ovLevelsBack', backToLevels);
-      onEl('ovBackMenu', backToMenu);
-      onEl('ovBtn', () => { ensureAudio(); startGame(); });
+      onEl('ovLevelsBack', backToLevels); // 返回 → 关卡列表
+      onEl('ovBtn', () => { ensureAudio(); startGame(); }); // 第 4 关：下一关＝无尽模式
     }
   }
 
