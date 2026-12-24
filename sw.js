@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v23'; // v23: level 4 slower tower spawns (14~18s) & max 1 tower; upgraded tower/boss art (metal frame, turret ring, longer cannon, reactor core, spikes/horns, hp bar & plates)
+const CACHE = 'snake-squad-pwa-v24'; // v24: level fail panel now explains the cause; base rule: wall hit drains 1 troop per hit instead of instant death; self hit removes collided soldier and passes through
 const ASSETS = [
   './snake-mines.html',
   './index.html',

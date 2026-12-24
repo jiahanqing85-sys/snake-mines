@@ -424,6 +424,11 @@
   .level-result { gap: 12px; }
   .level-result .btn { min-width: 190px; }
   .level-result .btn-ghost { min-width: 190px; }
+  .fail-reason {
+    margin: -6px 0 8px; padding: 6px 14px; max-width: 320px;
+    font-size: 14.5px; font-weight: 700; line-height: 1.5; color: #ffd9d0;
+    background: rgba(255, 90, 90, .12); border: 1px solid rgba(255, 110, 100, .35); border-radius: 12px;
+  }
   .hero-list.level-list { max-height: min(430px, 58vh); }
   .btn.locked, .btn-big.locked, .btn-sm.locked { opacity: .62; }
   .edit-btn.locked { opacity: .6; cursor: not-allowed; }
@@ -3500,7 +3505,22 @@
         addFloater((head.x + 0.5) * CELL, (head.y + 0.5) * CELL - 10, '弹性墙 · 转向!', '#7dffe0');
         sfx('bounce');
       } else {
-        die('wall', head.x, head.y);
+        // 撞墙：不立即死亡 —— 每次撞墙损失 1 名部队（队尾减员），持续撞墙会一直 −1 直到部队为 0 才覆没；及时转向离开即可止损
+        if (G.snake.length <= 1) {
+          die('wall', head.x, head.y);
+          return;
+        }
+        G.snake.pop();
+        for (const s of G.snake) { s.px = s.x; s.py = s.y; }
+        G.shake = Math.max(G.shake, 6);
+        burstCell(head.x, head.y, ['#ffd166', '#ff8f6a', '#ffffff'], 10, 0.8);
+        addFloater((head.x + 0.5) * CELL + G.dir.x * 12, (head.y + 0.5) * CELL + G.dir.y * 12, '−1 兵 撞墙!', '#ff9a8f');
+        if (G.runLog) {
+          G.runLog.stats.damage.wall = (G.runLog.stats.damage.wall || 0) + 1;
+          runLogEvent('damage', { src: 'wall', lost: 1, blocked: 0, squad: G.snake.length });
+        }
+        sfx('hurt');
+        updateHUD();
         return;
       }
     }
@@ -3543,13 +3563,22 @@
     const hi = G.hostages.findIndex(h => h.x === nx && h.y === ny);
     const willGrow = hi >= 0;
 
-    // 撞到自己人（不生长时尾巴会移开，不算）
+    // 撞到自己人：不会死亡 —— 移出被撞的那名自己人（−1 兵）并穿过去（不生长时尾巴本来就会移开的那格不算撞到）
     const checkLen = willGrow ? G.snake.length : G.snake.length - 1;
+    let selfHit = -1;
     for (let i = 0; i < checkLen; i++) {
-      if (G.snake[i].x === nx && G.snake[i].y === ny) {
-        die('self', nx, ny);
-        return;
+      if (G.snake[i].x === nx && G.snake[i].y === ny) { selfHit = i; break; }
+    }
+    if (selfHit >= 0) {
+      G.snake.splice(selfHit, 1); // 移出被撞的自己人
+      G.shake = Math.max(G.shake, 6);
+      burstCell(nx, ny, ['#ffd166', '#ff8f6a', '#ffffff'], 12, 0.9);
+      addFloater((nx + 0.5) * CELL, ny * CELL + 6, '−1 兵 撞到自己人!', '#ff9a8f');
+      if (G.runLog) {
+        G.runLog.stats.damage.self = (G.runLog.stats.damage.self || 0) + 1;
+        runLogEvent('damage', { src: 'self', lost: 1, blocked: 0, squad: G.snake.length });
       }
+      sfx('hurt');
     }
 
     // 记录上一帧位置用于插值渲染
@@ -9704,6 +9733,21 @@
       </div>`;
   }
 
+  // 失败原因（关卡失败结算与环境结算都用它告诉玩家为什么失败）
+  function failReasonText() {
+    switch (G.cause) {
+      case 'mine': return '踩到了地雷，部队被炸散了';
+      case 'wall': return '一直撞墙，部队耗尽了';
+      case 'self': return '撞到自己人，部队耗尽了';
+      case 'bullet': return '被炮塔的子弹打光了';
+      case 'roamer': return '被巡逻兵 / 猎犬撞散了';
+      case 'shell': return '被堡垒的炮弹炸散了';
+      case 'flame': return '被火焰烧光了';
+      case 'fire': return '被火海吞没了';
+      case 'enemy': return '强攻敌军时兵力不足，部队打光了';
+      default: return '部队全灭了';
+    }
+  }
   // 结算界面：得分 / 最高分 / 歼敌 + 新纪录时的排名变化
   function overHtml() {
     const inLevel = G.mode === 'level' && G.level > 0;
@@ -9712,14 +9756,15 @@
       return `
         <div class="panel over-panel level-result">
           <h2 class="result-title lose">关卡失败</h2>
+          <div class="fail-reason">${escHtml(failReasonText())}</div>
           <button type="button" class="btn" id="ovReplayLevel">重来</button>
           <button type="button" class="btn-ghost" id="ovLevelsBack">返回</button>
         </div>`;
     }
     const causeText = {
       mine: '💥 踩到地雷了！',
-      wall: '🧱 撞到墙了！',
-      self: '🌀 撞到自己人了！',
+      wall: '🧱 一直撞墙，部队耗尽了！',
+      self: '🌀 撞到自己人，部队耗尽了！',
       enemy: '☠️ 兵力不足，小队被敌军歼灭！',
       bullet: '🎯 兵力被打光，小队全军覆没！',
       roamer: '💥 小队被巡逻兵撞散了！',
@@ -9747,7 +9792,7 @@
     if (rs2) {
       const secs = Math.max(0, Math.round((rs2.durationMs || 0) / 1000));
       const mm = Math.floor(secs / 60), ss = secs % 60;
-      const dmgNames = { bullet: '子弹', shell: '堡垒炮弹', roamer: '猎犬/巡逻兵', flame: '火焰', fire: '火海', bomb: '炸药包', other: '其它' };
+      const dmgNames = { bullet: '子弹', shell: '堡垒炮弹', roamer: '猎犬/巡逻兵', flame: '火焰', fire: '火海', wall: '撞墙', self: '撞到自己人', bomb: '炸药包', other: '其它' };
       const dmgParts = Object.keys(rs2.damage || {}).filter(k => rs2.damage[k] > 0).sort((a, b) => rs2.damage[b] - rs2.damage[a]).map(k => (dmgNames[k] || k) + ' ×' + rs2.damage[k]);
       const lootParts = [['bomb', '💣', '炸药包'], ['gun', '🎯', '狙击枪'], ['rocket', '🚀', '火箭筒']].filter(x => rs2.loot && rs2.loot[x[0]] > 0).map(x => x[1] + '×' + rs2.loot[x[0]]);
       recapHtml = '<div class="run-recap"><div class="rc-title">📝 本局小结</div>' +
