@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v29'; // v27: boss spawn threshold 700 (was 800); redesigned boss alert (single clean warning -> boss spawns directly active with arrival FX, no second striped arming box)
+const CACHE = 'snake-squad-pwa-v30'; // v30: remove star rating & share poster; endless desert map; more frequent items independent of hostages; slender fast player bullets with muzzle/hit FX & enemy hit feedback
 const ASSETS = [
   './snake-mines.html',
   './index.html',
