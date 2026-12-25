@@ -386,6 +386,34 @@
 
   /* 主界面英雄卡片 + 选择英雄 */
   .prow.sub .ppts b { color: #9dffe6; font-size: 12px; }
+  .prow.sub .pgold b { color: #ffd166; font-size: 12px; }
+  /* ===== 成长系统面板 ===== */
+  .growth-panel { gap: 8px; }
+  .growth-list { width: 100%; max-width: 380px; max-height: min(430px, 54vh); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+  .growth-group { display: flex; flex-direction: column; gap: 4px; }
+  .gnode { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 12px; background: rgba(255, 255, 255, .045); border: 1px solid rgba(140, 180, 255, .14); text-align: left; }
+  .gnode.big { background: linear-gradient(135deg, rgba(255, 209, 102, .16), rgba(255, 138, 60, .08)); border-color: rgba(255, 209, 102, .5); padding: 8px 10px; }
+  .gnode.maxed { border-color: rgba(125, 255, 224, .45); }
+  .gnode .gicon { flex: none; width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 16px; background: rgba(125, 255, 224, .12); }
+  .gnode.big .gicon { width: 36px; height: 36px; font-size: 20px; background: rgba(255, 209, 102, .22); }
+  .gnode .gmain { flex: 1 1 auto; min-width: 0; }
+  .gnode .gname { font-size: 12.5px; font-weight: 800; color: #eef5ff; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .gnode.big .gname { font-size: 14px; color: #ffe9b0; }
+  .gnode .gsub { font-size: 10px; color: #8fa0c8; line-height: 1.4; }
+  .gnode .gsub b { color: #cfe0ff; }
+  .gnode .glv { font-size: 9.5px; font-weight: 700; color: #7dffe0; background: rgba(125, 255, 224, .1); border-radius: 999px; padding: 1px 6px; }
+  .gnode .gbuy { flex: none; appearance: none; cursor: pointer; font: inherit; font-size: 11px; font-weight: 800; padding: 5px 9px; border-radius: 10px; border: 0; color: #04201a; background: linear-gradient(135deg, #7dffe0, #2fe3b4); min-width: 72px; }
+  .gnode .gbuy:disabled { opacity: .45; cursor: not-allowed; background: rgba(255, 255, 255, .14); color: #dbe4f2; }
+  @media (max-width: 460px) {
+    .growth-list { max-height: min(300px, 46vw); gap: 6px; }
+    .gnode { padding: 4px 7px; gap: 6px; }
+    .gnode.big { padding: 6px 8px; }
+    .gnode .gicon { width: 24px; height: 24px; font-size: 13px; }
+    .gnode.big .gicon { width: 28px; height: 28px; font-size: 15px; }
+    .gnode .gname { font-size: 11px; }
+    .gnode .gsub { font-size: 9px; }
+    .gnode .gbuy { font-size: 10px; padding: 4px 6px; min-width: 58px; }
+  }
   .hero-card {
     display: flex; align-items: center; gap: 10px; width: 100%; max-width: 332px;
     padding: 7px 12px; border-radius: 16px; text-align: left;
@@ -781,12 +809,12 @@
   const LOW_PROB_TYPES = ['double', 'engineer', 'ironhead']; // “低概率人质”品种（暗规则奖励从中随机；枪/火箭筒已改为限时「道具」）
   // ---- 道具类（狙击枪 / 火箭筒 / 炸药包 统一为一类「道具」，都限时存在、带倒计时环与闪烁） ----
   const ITEM_KINDS = ['bomb', 'gun', 'rocket'];
-  const ITEM_FIRST_SPAWN = 2500;   // 第一个道具出现时间（更快出现）
-  const ITEM_SPAWN_MIN = 3500, ITEM_SPAWN_VAR = 2500; // 之后的刷新间隔 3.5~6 秒（全游戏提高道具刷新频率）
+  const ITEM_FIRST_SPAWN = 5200;   // 第一个道具出现时间
+  const ITEM_SPAWN_MIN = 7500, ITEM_SPAWN_VAR = 4000; // 之后的刷新间隔 7.5~11.5 秒（调低道具刷新频率）
   const ITEM_LIFE_MS = 12000;      // 道具限时存在 12 秒（与炸药包一致）
-  const ITEM_MAX_ON_FIELD = 3;     // 场上同时最多 3 个道具（独立刷新，不占人质名额）
-  const DEMO_ITEM_FIRST = 1800;    // 爆破鬼才：第一个道具出现时间
-  const DEMO_ITEM_MIN = 2600, DEMO_ITEM_VAR = 1400; // 爆破鬼才：之后刷新间隔 2.6~4 秒（更常刷出炸药包）
+  const ITEM_MAX_ON_FIELD = 2;     // 场上同时最多 2 个道具（独立刷新，不占人质名额）
+  const DEMO_ITEM_FIRST = 3200;    // 爆破鬼才：第一个道具出现时间
+  const DEMO_ITEM_MIN = 5000, DEMO_ITEM_VAR = 2500; // 爆破鬼才：之后刷新间隔 5~7.5 秒（更常刷出炸药包）
   const BOMB_RADIUS = 6 * 1.3 * CELL; // 冲击波大范围半径（6 格 ×1.3 = 7.8 格，范围提升 30%）
   const BOMB_ENEMY_DMG = 5;       // 冲击波对范围内所有敌人造成 5 点伤害
   // ---- 英雄系统 ----
@@ -1224,6 +1252,89 @@
     return { ok: true, msg: cur ? `已新建玩家「${name}」` : '名字已保存', created: true };
   }
   lbLoad();
+
+  // ====================== 成长系统（金币 + 节点养成） ======================
+  // 每局按得分获得金币：1000 分 = 100 金币（即 得分 ÷ 10），存本地。
+  // 节点轨道：每个【大节点·初始部队数】后面跟着 4 个【小节点】，共 4 组 20 个节点，每个节点可重复升级 5 次。
+  // 初始值整体下调（约为原值的 5/6）；全部养成满每项 +50%（约原值的 1.25 倍）。
+  // 全部点满（100 次升级）恰好花费 1,000,000 金币：第一次 100 金币，最后一次约 6 万金币。
+  const GROWTH_KEY = 'snake-squad-growth-v1';
+  const GROWTH_SLOT_LEVELS = 5;       // 每个节点可升级次数（相同词条可重复养成）
+  const GROWTH_TRACK = [
+    'squad', 'item', 'elastic', 'slow', 'rocket',
+    'squad', 'ammo', 'item', 'elastic', 'slow',
+    'squad', 'rocket', 'ammo', 'item', 'elastic',
+    'squad', 'slow', 'rocket', 'ammo', 'item',
+  ];
+  const GROWTH_META = {
+    squad:   { name: '初始部队数',     icon: '🪖', big: true,  desc: '开局上阵的士兵数量',                 base: 2,      max: 3,     fmt: v => v.toFixed(1) + ' 人' },
+    item:    { name: '道具发现速度',   icon: '🎁', big: false, desc: '道具刷新间隔更短',                   base: 0.8333, max: 1.25,  fmt: v => '×' + v.toFixed(2) },
+    elastic: { name: '工程兵持续时间', icon: '🔧', big: false, desc: '工程师人质的弹性墙持续时间',         base: 7.5,    max: 11.25, fmt: v => v.toFixed(1) + ' 秒' },
+    slow:    { name: '减速时间缩短',   icon: '🐢', big: false, desc: '被减速人质拖慢的持续时间（越升越短）', base: 7.2,   max: 3.6,   fmt: v => v.toFixed(1) + ' 秒' },
+    rocket:  { name: '火箭筒射程',     icon: '🚀', big: false, desc: '靠近敌人自动发射的距离',             base: 4,      max: 6,     fmt: v => v.toFixed(1) + ' 格' },
+    ammo:    { name: '吃枪子弹增加',   icon: '🎯', big: false, desc: '拾取狙击枪后获得子弹的倍率',         base: 0.8333, max: 1.25,  fmt: v => '×' + v.toFixed(2) },
+  };
+  const GROWTH_TOTAL_COST = 1000000;
+  const GROWTH_COSTS = (() => {
+    const N = GROWTH_TRACK.length * GROWTH_SLOT_LEVELS;
+    const arr = [];
+    let sum = 0;
+    for (let k = 0; k < N; k++) {
+      const raw = 100 * Math.pow(1.0672, k);
+      const c = Math.max(100, Math.round(raw / 10) * 10);
+      arr.push(c); sum += c;
+    }
+    arr[N - 1] += GROWTH_TOTAL_COST - sum; // 微调最后一项，保证全部点满正好 1,000,000 金币
+    return arr;
+  })();
+  let GROWTH_STATE = null;
+  function growthState() {
+    if (!GROWTH_STATE) {
+      try {
+        const v = JSON.parse(localStorage.getItem(GROWTH_KEY) || 'null');
+        const lv = (v && Array.isArray(v.levels)) ? v.levels : [];
+        GROWTH_STATE = {
+          gold: Math.max(0, Math.floor((v && v.gold) || 0)),
+          levels: GROWTH_TRACK.map((_, i) => Math.max(0, Math.min(GROWTH_SLOT_LEVELS, lv[i] | 0))),
+        };
+      } catch (e) {
+        GROWTH_STATE = { gold: 0, levels: GROWTH_TRACK.map(() => 0) };
+      }
+    }
+    return GROWTH_STATE;
+  }
+  function growthSave() { try { localStorage.setItem(GROWTH_KEY, JSON.stringify(growthState())); } catch (e) { /* ignore */ } }
+  function growthKindTotal(kind) { let n = 0; for (const k of GROWTH_TRACK) if (k === kind) n += GROWTH_SLOT_LEVELS; return n; }
+  function growthKindLevel(kind) { const g = growthState(); let n = 0; for (let i = 0; i < GROWTH_TRACK.length; i++) if (GROWTH_TRACK[i] === kind) n += g.levels[i]; return n; }
+  function growthValue(kind) {
+    const m = GROWTH_META[kind];
+    const tot = growthKindTotal(kind) || 1;
+    return m.base + (m.max - m.base) * (growthKindLevel(kind) / tot);
+  }
+  function growthStartSquad() { return Math.max(1, Math.round(growthValue('squad'))); }
+  function growthElasticMs() { return Math.round(growthValue('elastic') * 1000); }
+  function growthSlowMs() { return Math.round(growthValue('slow') * 1000); }
+  function growthRocketRange() { return growthValue('rocket'); }
+  function growthAmmoMul() { return growthValue('ammo'); }
+  function growthItemGapScale() { return 1 / Math.max(0.1, growthValue('item')); } // 速度倍率 → 间隔倍率
+  // 每局按得分结算金币：1000 分 = 100 金币
+  function growthGoldForScore(score) { return Math.max(0, Math.floor((score || 0) / 10)); }
+  function growthAddGold(n) { const g = growthState(); g.gold = Math.max(0, g.gold + Math.floor(n || 0)); growthSave(); return g.gold; }
+  function growthCostOf(slotIdx, curLevel) {
+    const k = slotIdx * GROWTH_SLOT_LEVELS + curLevel;
+    return GROWTH_COSTS[k] || 0;
+  }
+  function growthBuy(slotIdx) {
+    const g = growthState();
+    const cur = g.levels[slotIdx] | 0;
+    if (cur >= GROWTH_SLOT_LEVELS) return { ok: false, msg: '已升至满级' };
+    const cost = growthCostOf(slotIdx, cur);
+    if (g.gold < cost) return { ok: false, msg: '金币不足' };
+    g.gold -= cost;
+    g.levels[slotIdx] = cur + 1;
+    growthSave();
+    return { ok: true, cost, gold: g.gold };
+  }
 
   // ====================== 音效 ======================
   let actx = null;
@@ -2250,6 +2361,10 @@
       cause: G.cause, loot: rl.stats.loot, assaults: rl.stats.assaults, damage: rl.stats.damage,
       events: rl.events.slice(-320),
     };
+    // 按本局得分发放金币（1000 分 = 100 金币）
+    const earnedGold = growthGoldForScore(G.score);
+    summary.gold = earnedGold;
+    summary.goldTotal = growthAddGold(earnedGold);
     G.lastRunSummary = summary;
     const list = runLogLoad();
     list.push(summary);
@@ -2284,11 +2399,10 @@
   // ====================== 流程控制 ======================
   function resetBoard() {
     const my = Math.floor(ROWS / 2), sx = START_X;
-    G.snake = [
-      { x: sx + 2, y: my, px: sx + 2, py: my },
-      { x: sx + 1, y: my, px: sx + 1, py: my },
-      { x: sx, y: my, px: sx, py: my },
-    ];
+    // 初始部队数受成长系统影响（未养成 2 人 → 满级 3 人）
+    const startN = growthStartSquad();
+    G.snake = [];
+    for (let i = 0; i < startN; i++) G.snake.push({ x: sx + 2 - i, y: my, px: sx + 2 - i, py: my });
     G.dir = { x: 1, y: 0 };
     G.queue = [];
     G.hostages = [];
@@ -2383,7 +2497,7 @@
     G.t2Defeated = false;
     G.bossKills = 0;
     G.items = [];
-    G.itemTimer = G.hero === 'demolition' ? DEMO_ITEM_FIRST : ITEM_FIRST_SPAWN;
+    G.itemTimer = (G.hero === 'demolition' ? DEMO_ITEM_FIRST : ITEM_FIRST_SPAWN) * growthItemGapScale();
     G.bombFx = null;
     G.rocket = false;
     G.rocketShot = null;
@@ -2502,7 +2616,7 @@
       G.mineTimer = 4500;
       G.roamerTimer = 2200;
       G.enemyTimer = 3500;
-      G.itemTimer = 700;
+      G.itemTimer = 1000 * growthItemGapScale();
       fillHostages();
       if (G.hostages[0]) G.hostages[0].type = 'double';
       if (G.hostages[1]) G.hostages[1].type = 'engineer';
@@ -2512,7 +2626,7 @@
       G.mineTimer = 6000;
       G.roamerTimer = 3000;
       G.enemyTimer = 7000; // 首座塔 7 秒后才来，之后 14~18 秒 1 座
-      G.itemTimer = 1800;
+      G.itemTimer = 2600 * growthItemGapScale();
       G.levelMiniSpawned = false;
       placeTutorialSquad(3, 14); // 从 BOSS 区域下方一排（row 14）向右出发
       fillHostages();
@@ -3730,10 +3844,10 @@
 
       if (htype === 'slow') {
         // 减速人质：短暂的轻度减速 + 永久减速 1 档
-        G.slowMs = SLOW_MS;
+        G.slowMs = growthSlowMs();
         if (G.permSlow < PERM_SLOW_MAX) G.permSlow += 1;
         burstCell(nx, ny, ['#6fb7ff', '#b9e0ff', '#ffffff'], 12, 0.9);
-        addFloater(fx, fy, '减速6秒 · 永久+1档', '#8fc7ff');
+        addFloater(fx, fy, '减速' + Math.round(growthSlowMs() / 1000) + '秒 · 永久+1档', '#8fc7ff');
         sfx('slow');
       } else if (htype === 'double') {
         // 兵力×2 人质：不再额外 +1 兵（抵消这次的生长），直接把当前部队翻倍（n → 2n）
@@ -3748,14 +3862,14 @@
         sfx('double');
       } else if (htype === 'engineer') {
         // 工程师：墙壁暂时变弹性，期间地雷变成可拆除的
-        G.elasticMs = ELASTIC_MS;
+        G.elasticMs = growthElasticMs();
         burstCell(nx, ny, ['#64f0c8', '#b9f58f', '#ffffff'], 12, 0.9);
-        addFloater(fx, fy, '工程师 · 弹性墙 9 秒（地雷可拆）', '#7dffe0');
+        addFloater(fx, fy, '工程师 · 弹性墙 ' + Math.round(growthElasticMs() / 1000) + ' 秒（地雷可拆）', '#7dffe0');
         sfx('engineer');
       } else if (htype === 'gunner') {
-        // 狙击手（枪）：不加入部队 → 部队数不增加；全军变成持枪形态：每名士兵枪里 1 发，从自己头上发射，可发射数 = 部队人数且永远不超过部队人数
+        // 狙击手（枪）：不加入部队 → 部队数不增加；全军变成持枪形态：子弹数 = 部队人数 × 成长倍率
         G.snake.pop(); // 抵消这次的生长，部队人数保持不变
-        G.ammo = G.snake.length;
+        G.ammo = Math.round(G.snake.length * growthAmmoMul());
         G.shootTimer = 0;
         G.gunRecoil = null;
         G.gunStacks += 1; // 神枪手：拾取次数 +1（射击间隔 −0.3 秒）
@@ -4874,8 +4988,9 @@
       G.gunRecoil.k -= dt / 140;
       if (G.gunRecoil.k <= 0) G.gunRecoil = null;
     }
-    // 可发射数永远不超过当前部队人数（减员后超出的部分作废）
-    if (G.ammo > G.snake.length) G.ammo = G.snake.length;
+    // 可发射数上限 = 当前部队人数的 1.5 倍（减员后超出部分作废；吃枪子弹成长可让子弹多于部队人数）
+    const ammoCap = Math.ceil(G.snake.length * 1.5);
+    if (G.ammo > ammoCap) G.ammo = ammoCap;
     if (G.ammo < 0) G.ammo = 0;
     // 狙击枪：全军持枪（最靠前的 ammo 名士兵每人 1 发）；从队尾向队首，每名士兵从自己头顶（枪口）开火；打一发少一名持枪士兵
     if (G.ammo > 0) {
@@ -5005,18 +5120,18 @@
         }
       }
       if (G.mode === 'level' && (G.level === 3 || G.level === 4)) {
-        G.itemTimer = 2200 + Math.random() * 1500; // 教学关 3/4：道具刷新更快（2.2~3.7 秒）
+        G.itemTimer = (4200 + Math.random() * 2200) * growthItemGapScale(); // 教学关 3/4：4.2~6.4 秒（再乘成长速度倍率）
       } else {
-        G.itemTimer = G.hero === 'demolition'
+        G.itemTimer = (G.hero === 'demolition'
           ? DEMO_ITEM_MIN + Math.random() * DEMO_ITEM_VAR
-          : ITEM_SPAWN_MIN + Math.random() * ITEM_SPAWN_VAR;
+          : ITEM_SPAWN_MIN + Math.random() * ITEM_SPAWN_VAR) * growthItemGapScale();
       }
     }
   }
   // 狙击枪道具：全军进入持枪形态（不占兵力、不加兵）：每人 1 发、从各自头顶发射；神枪手拾取可叠加射速
   function pickupGunItem(x, y) {
     const fx = (x + 0.5) * CELL, fy = y * CELL + 6;
-    G.ammo = G.snake.length;
+    G.ammo = Math.round(G.snake.length * growthAmmoMul()); // 吃枪子弹增加：受成长系统倍率影响
     G.shootTimer = 0;
     G.gunRecoil = null;
     G.gunStacks += 1; // 神枪手：每次拾取射击间隔 −0.3 秒
@@ -5192,12 +5307,12 @@
       for (const e of G.enemies) {
         if (e.state !== 'active') continue;
         const g = rocketGapToBlock(head.x, head.y, e.x, e.y, ENEMY_SIZE);
-        if (g <= ROCKET_RANGE && g < bestGap) { bestGap = g; best = { kind: 'enemy', ref: e }; }
+        if (g <= growthRocketRange() && g < bestGap) { bestGap = g; best = { kind: 'enemy', ref: e }; }
       }
       const b = G.boss;
       if (b && b.state === 'active') {
         const g = rocketGapToBlock(head.x, head.y, b.x, b.y, BOSS_SIZE);
-        if (g <= ROCKET_RANGE && g < bestGap) { bestGap = g; best = { kind: 'boss', ref: b }; }
+        if (g <= growthRocketRange() && g < bestGap) { bestGap = g; best = { kind: 'boss', ref: b }; }
       }
       if (best) {
         G.rocket = false;
@@ -6569,7 +6684,7 @@
     if (!G.rocket || G.state !== 'playing' || !G.snake.length) return;
     const hp = currentHeadPixel();
     const pulse = 0.5 + 0.5 * Math.sin(t / 220);
-    const R = (ROCKET_RANGE + 0.5) * CELL;
+    const R = (growthRocketRange() + 0.5) * CELL;
     ctx.save();
     ctx.strokeStyle = `rgba(255, 150, 70, ${0.35 + 0.3 * pulse})`;
     ctx.lineWidth = 2;
@@ -6587,7 +6702,7 @@
     const head = G.snake[0];
     const mark = (bx, by, size) => {
       const gap = rocketGapToBlock(head.x, head.y, bx, by, size);
-      if (gap > ROCKET_RANGE) return;
+      if (gap > growthRocketRange()) return;
       const x0 = bx * CELL, y0 = by * CELL, w = size * CELL;
       ctx.save();
       ctx.strokeStyle = `rgba(255, 170, 80, ${0.65 + 0.35 * pulse})`;
@@ -8811,148 +8926,75 @@
     }
   }
 
-  // 玩家狙击弹：细长、迅捷的实弹曳光——细白芯 + 彩色外晕 + 长拖尾 + 流线尖头（普通英雄金青色 / 神枪手冰蓝色）
+  // 玩家狙击弹：简单的细线曳光（普通英雄金青色 / 神枪手冰蓝色）
   function drawPShots() {
     for (const s of G.pShots) {
       const sp = Math.hypot(s.vx, s.vy) || 1;
       const ux = s.vx / sp, uy = s.vy / sp;
-      const ice = !!s.ice;
-      const tailLen = ice ? 56 : 46;          // 细长拖尾长度
-      const core = ice ? '#f0faff' : '#fffbe8';
-      const glow = ice ? 'rgba(110, 200, 255, 0.95)' : 'rgba(255, 214, 110, 0.95)';
-      const mid = ice ? 'rgba(140, 212, 255, 0.75)' : 'rgba(255, 228, 150, 0.75)';
-      const tx = s.x - ux * tailLen, ty = s.y - uy * tailLen;
+      const len = 34;
       ctx.save();
       ctx.lineCap = 'round';
-      // 1) 外层细光晕拖尾
-      ctx.shadowColor = glow;
-      ctx.shadowBlur = 10;
-      const tr = ctx.createLinearGradient(tx, ty, s.x, s.y);
-      tr.addColorStop(0, ice ? 'rgba(110, 200, 255, 0)' : 'rgba(255, 214, 110, 0)');
-      tr.addColorStop(0.55, mid);
-      tr.addColorStop(1, glow);
-      ctx.strokeStyle = tr;
-      ctx.lineWidth = 2.4;
+      ctx.shadowColor = s.ice ? 'rgba(110, 200, 255, 0.9)' : 'rgba(255, 214, 110, 0.9)';
+      ctx.shadowBlur = 7;
+      ctx.strokeStyle = s.ice ? 'rgba(130, 208, 255, 0.85)' : 'rgba(255, 222, 130, 0.85)';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(tx, ty);
+      ctx.moveTo(s.x - ux * len, s.y - uy * len);
       ctx.lineTo(s.x, s.y);
       ctx.stroke();
-      // 2) 内层白芯（更细，越靠近弹头越亮）
-      ctx.shadowBlur = 4;
-      const tr2 = ctx.createLinearGradient(s.x - ux * tailLen * 0.62, s.y - uy * tailLen * 0.62, s.x, s.y);
-      tr2.addColorStop(0, 'rgba(255, 255, 255, 0)');
-      tr2.addColorStop(0.5, 'rgba(255, 255, 255, 0.7)');
-      tr2.addColorStop(1, core);
-      ctx.strokeStyle = tr2;
-      ctx.lineWidth = 1.05;
-      ctx.beginPath();
-      ctx.moveTo(s.x - ux * tailLen * 0.62, s.y - uy * tailLen * 0.62);
-      ctx.lineTo(s.x, s.y);
-      ctx.stroke();
-      // 3) 流线型细长弹头
-      ctx.shadowColor = glow;
-      ctx.shadowBlur = 8;
-      ctx.fillStyle = core;
-      const hl = ice ? 9 : 7.5, hw = ice ? 1.7 : 1.5;
-      ctx.beginPath();
-      ctx.moveTo(s.x + ux * hl, s.y + uy * hl);
-      ctx.quadraticCurveTo(s.x + ux * hl * 0.25 - uy * hw, s.y + uy * hl * 0.25 + ux * hw, s.x - ux * hl * 0.9, s.y - uy * hl * 0.9);
-      ctx.quadraticCurveTo(s.x + ux * hl * 0.25 + uy * hw, s.y + uy * hl * 0.25 - ux * hw, s.x + ux * hl, s.y + uy * hl);
-      ctx.closePath();
-      ctx.fill();
-      // 4) 极淡的两条空气扰动细线（沿弹道向后衰减）
       ctx.shadowBlur = 0;
-      ctx.strokeStyle = ice ? 'rgba(190, 230, 255, 0.28)' : 'rgba(255, 240, 200, 0.26)';
-      ctx.lineWidth = 0.8;
-      const ox = -uy * 2.6, oy = ux * 2.6;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(s.x - ux * tailLen * 0.78 + ox, s.y - uy * tailLen * 0.78 + oy);
-      ctx.lineTo(s.x - ux * 4 + ox, s.y - uy * 4 + oy);
-      ctx.moveTo(s.x - ux * tailLen * 0.78 - ox, s.y - uy * tailLen * 0.78 - oy);
-      ctx.lineTo(s.x - ux * 4 - ox, s.y - uy * 4 - oy);
+      ctx.moveTo(s.x - ux * len * 0.55, s.y - uy * len * 0.55);
+      ctx.lineTo(s.x, s.y);
       ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(s.x, s.y, 1.8, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
   }
 
-  // 玩家射击特效：枪口火光（发射瞬间） + 命中火花（子弹命中敌人/钢板）
+  // 玩家射击特效：简单的枪口火光（发射瞬间） + 简单的命中火花
   function drawShotFx() {
     if (!G.shotFx || !G.shotFx.length) return;
     for (const fx of G.shotFx) {
-      const k = Math.max(0, Math.min(1, fx.t / fx.dur)); // 0 → 1
+      const k = Math.max(0, Math.min(1, fx.t / fx.dur));
       const a = 1 - k;
       const ux = Math.cos(fx.ang), uy = Math.sin(fx.ang);
-      const px = -uy, py = ux;
       ctx.save();
+      ctx.translate(fx.x, fx.y);
+      ctx.globalAlpha = a;
       if (fx.type === 'muzzle') {
-        const len = (fx.ice ? 30 : 24) * (0.6 + 0.4 * a);
-        const wid = 6.5 * a + 1.5;
-        const glowCol = fx.ice ? 'rgba(120, 200, 255,' : 'rgba(255, 200, 90,';
-        const coreCol = fx.ice ? 'rgba(235, 248, 255,' : 'rgba(255, 250, 225,';
-        ctx.translate(fx.x, fx.y);
-        ctx.globalCompositeOperation = 'lighter';
-        // 外层锥形火光
-        ctx.fillStyle = glowCol + (0.55 * a).toFixed(3) + ')';
+        // 简单枪口火光：一道短火舌 + 小圆闪光
+        const len = 18 * a + 4;
+        ctx.fillStyle = fx.ice ? '#e6f7ff' : '#fff6cf';
+        ctx.shadowColor = fx.ice ? 'rgba(110, 200, 255, 0.95)' : 'rgba(255, 200, 90, 0.95)';
+        ctx.shadowBlur = 10;
         ctx.beginPath();
         ctx.moveTo(ux * len, uy * len);
-        ctx.lineTo(px * wid - ux * 3, py * wid - uy * 3);
-        ctx.lineTo(-ux * 6, -uy * 6);
-        ctx.lineTo(-px * wid - ux * 3, -py * wid - uy * 3);
+        ctx.lineTo(-uy * 3.5, ux * 3.5);
+        ctx.lineTo(-ux * 3, -uy * 3);
+        ctx.lineTo(uy * 3.5, -ux * 3.5);
         ctx.closePath(); ctx.fill();
-        // 白芯
-        ctx.fillStyle = coreCol + (0.95 * a).toFixed(3) + ')';
-        ctx.beginPath();
-        ctx.moveTo(ux * len * 0.62, uy * len * 0.62);
-        ctx.lineTo(px * wid * 0.38, py * wid * 0.38);
-        ctx.lineTo(-ux * 2, -uy * 2);
-        ctx.lineTo(-px * wid * 0.38, -py * wid * 0.38);
-        ctx.closePath(); ctx.fill();
-        // 横向星芒
-        ctx.strokeStyle = coreCol + (0.85 * a).toFixed(3) + ')';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(px * (10 * a + 3), py * (10 * a + 3));
-        ctx.lineTo(-px * (10 * a + 3), -py * (10 * a + 3));
-        ctx.stroke();
-        // 扩散烟环
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.strokeStyle = glowCol + (0.35 * a).toFixed(3) + ')';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(0, 0, 4 + k * 14, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, 3.2 * a + 1, 0, Math.PI * 2); ctx.fill();
       } else {
-        // 命中火花：中心闪光 + 冲击环 + 放射状细刺 + 十字亮芒
-        const cols = fx.ice ? ['#ffffff', '#bde6ff', '#6fc6ff'] : ['#ffffff', '#fff1b8', '#ffb04a'];
-        ctx.translate(fx.x, fx.y);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = a;
-        ctx.fillStyle = cols[0];
-        ctx.beginPath(); ctx.arc(0, 0, (fx.strong ? 9 : 6.5) * a + 1.5, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = cols[2];
-        ctx.lineWidth = 2.2 * a + 0.6;
-        ctx.beginPath(); ctx.arc(0, 0, 5 + k * (fx.strong ? 26 : 18), 0, Math.PI * 2); ctx.stroke();
+        // 简单命中火花：一个小冲击环 + 几道火花 + 中心亮点
+        const col = fx.ice ? '#9fdcff' : '#ffd47a';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2 * a + 0.6;
+        ctx.beginPath(); ctx.arc(0, 0, 4 + k * 14, 0, Math.PI * 2); ctx.stroke();
         ctx.lineCap = 'round';
-        const cnt = fx.strong ? 9 : 6;
-        for (let i = 0; i < cnt; i++) {
-          const spread = (i / (cnt - 1) - 0.5) * 2;
-          const back = i % 3 === 0;
-          const ang = fx.ang + (back ? spread * 0.5 : Math.PI + spread * 1.9);
-          const r0 = 3 + k * 8;
-          const r1 = r0 + (fx.strong ? 22 : 14) * (0.55 + 0.45 * a) * (1 - Math.abs(spread) * 0.35);
-          ctx.strokeStyle = cols[i % 2 ? 1 : 2];
-          ctx.lineWidth = (i % 2 ? 1.8 : 1.3) * a + 0.4;
+        for (let i = 0; i < 4; i++) {
+          const ang = fx.ang + Math.PI + (i - 1.5) * 0.6;
+          const r0 = 3 + k * 6, r1 = r0 + 9 * a + 3;
           ctx.beginPath();
           ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
           ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
           ctx.stroke();
         }
-        ctx.strokeStyle = cols[0];
-        ctx.globalAlpha = a * 0.9;
-        ctx.lineWidth = 1.6;
-        const L = (fx.strong ? 16 : 11) * a + 3;
-        ctx.beginPath();
-        ctx.moveTo(ux * L, uy * L); ctx.lineTo(-ux * L, -uy * L);
-        ctx.moveTo(px * L * 0.55, py * L * 0.55); ctx.lineTo(-px * L * 0.55, -py * L * 0.55);
-        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(0, 0, 3.5 * a + 1, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
@@ -10069,7 +10111,7 @@
     }
 
     // 状态栏：只显示「图标 + 层数 / 时间」，不显示文字（完整说明放在 title 里）
-    if (G.ammo > G.snake.length) G.ammo = G.snake.length; // 可发射数不超过部队人数
+    if (G.ammo > Math.ceil(G.snake.length * 1.5)) G.ammo = Math.ceil(G.snake.length * 1.5); // 可发射数不超过部队人数的 1.5 倍
     const parts = [];
     const heroDef = heroById(G.hero);
     if (G.hero === 'commander') parts.push(`<span class="buff hero" title="指挥官：每营救 4 个人质，额外发现 1 个人质">${heroDef.icon} ${G.rescueProgress % 4}/4</span>`);
@@ -10138,7 +10180,7 @@
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：700 分刷新（先全屏警报）· 4×4 · 20 血；击败后再获得 700+100×轮次 分刷新下一轮更强形态；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔护甲最多 3 面；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 3 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 3 个、刷新频率更高（约 3.5~6 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>堡垒 20 血：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 700 + 100 × 轮次 分</b>时刷新下一轮更强形态（30 血、9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1、护甲 +1 面（3×3 护甲最多 3 面），巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认指挥官，其余用积分解锁；每局结算的得分累加为积分）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（16 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 3 个（约 3.5~6 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔护甲最多 3 面；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>堡垒 20 血：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 700 + 100 × 轮次 分</b>时刷新下一轮更强形态（30 血、9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1、护甲 +1 面（3×3 护甲最多 3 面），巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认指挥官，其余用积分解锁；每局结算的得分累加为积分）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（16 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   function mainMenuHtml() {
@@ -10148,6 +10190,7 @@
     const pts = cur ? (cur.points || 0) : 0;
     const rank = lbRankIn(LB.div, LB.me);
     const hero = heroById(heroSwitchUnlocked() ? lbCurrentHero() : 'commander');
+    const gold = growthState().gold;
     const tDone = tutorialDone();
     const clearedCount = levelsLoad().cleared.filter(Boolean).length;
     return `
@@ -10165,6 +10208,7 @@
               <span class="pdiv">${myDiv.icon} ${myDiv.name}</span>
               <span class="pbest">最高分 <b>${best}</b></span>
               <span class="ppts">积分 <b>${pts}</b></span>
+              <span class="pgold">金币 <b>${gold}</b></span>
               <span class="prank">${rank > 0 ? '第 ' + rank + ' 名' : '未上榜'}</span>
             </div>
           </div>
@@ -10183,6 +10227,7 @@
         <button type="button" class="btn btn-big" id="ovLevels">🎓 关卡模式${clearedCount > 0 ? ` · ${clearedCount}/${LEVEL_COUNT}` : ''}</button>
         <button type="button" class="btn btn-sm${tDone ? '' : ' locked'}" id="ovBtn">${tDone ? '♾ 无尽模式' : '🔒 无尽模式 · 通关教学关卡解锁'}</button>
         <div class="menu-row">
+          <button type="button" class="btn-ghost" id="ovGrowth">🧬 成长</button>
           <button type="button" class="btn-ghost" id="ovLb">🏆 排行榜</button>
           <button type="button" class="btn-ghost" id="ovHelp">📖 玩法说明</button>
         </div>
@@ -10236,6 +10281,7 @@
       '<div class="rc-line">⏱ <b>' + fmtClock(rs.durationMs) + '</b> · 🧍 解救 <b>' + (rs.rescued || 0) + '</b> · ☠ 击杀 <b>' + (rs.kills || 0) + '</b> · 最高兵力 <b>' + (rs.maxSquad || 0) + '</b>' + (rs.bossKills ? ' · 击败堡垒 <b>' + rs.bossKills + '</b>' : '') + '</div>' +
       '<div class="rc-line">掉兵来源：' + (dmgParts.length ? dmgParts.join(' · ') : '无伤') + '</div>' +
       (lootParts.length ? '<div class="rc-line">捡到道具：' + lootParts.join(' · ') + '</div>' : '') +
+      (rs.gold != null ? '<div class="rc-line">💰 获得金币 <b>+' + (rs.gold || 0) + '</b>' + (rs.goldTotal != null ? ' · 当前金币 <b>' + rs.goldTotal + '</b>' : '') + '</div>' : '') +
       '</div>';
   }
   // 过关结算面板：胜利 + 本局数据 + 下一关 / 返回（第 4 关的下一关＝无尽模式）
@@ -10264,6 +10310,49 @@
       </div>`;
   }
 
+
+  // 成长系统界面：大节点【初始部队数】+ 后面 4 个小节点为一组，可重复升级
+  function growthHtml() {
+    const g = growthState();
+    const gold = g.gold;
+    const nodeCard = (idx) => {
+      const kind = GROWTH_TRACK[idx];
+      const m = GROWTH_META[kind];
+      const lv = g.levels[idx] | 0;
+      const maxed = lv >= GROWTH_SLOT_LEVELS;
+      const cost = growthCostOf(idx, lv);
+      const curV = m.fmt(growthValue(kind));
+      const can = !maxed && gold >= cost;
+      return `<div class="gnode${m.big ? ' big' : ''}${maxed ? ' maxed' : ''}">
+        <div class="gicon">${m.icon}</div>
+        <div class="gmain">
+          <div class="gname">${m.name}<span class="glv">Lv ${lv}/${GROWTH_SLOT_LEVELS}</span></div>
+          <div class="gsub">${escHtml(m.desc)} · 当前 <b>${curV}</b></div>
+        </div>
+        <button type="button" class="gbuy" id="ovGBuy_${idx}"${can ? '' : ' disabled'}>${maxed ? '已满级' : '💰 ' + cost}</button>
+      </div>`;
+    };
+    let groups = '';
+    for (let i = 0; i < GROWTH_TRACK.length; i++) {
+      if (GROWTH_META[GROWTH_TRACK[i]].big) {
+        let h = nodeCard(i);
+        for (let k = 1; k <= 4 && i + k < GROWTH_TRACK.length; k++) h += nodeCard(i + k);
+        groups += `<div class="growth-group">${h}</div>`;
+      }
+    }
+    return `
+      <div class="panel hero-panel growth-panel">
+        <div class="lb-head">
+          <button type="button" class="mini-back" id="ovGrowthBack" title="返回">←</button>
+          <h2>🧬 成长系统</h2>
+          <span class="lb-count">💰 ${gold}</span>
+        </div>
+        ${ui.toast ? `<div class="toast">${escHtml(ui.toast)}</div>` : ''}
+        <div class="hint" style="display:block">每局按得分获得金币（1000 分 = 100 金币）· 大节点【初始部队数】后跟 4 个小节点，同一节点可重复升级</div>
+        <div class="growth-list">${groups}</div>
+        <button type="button" class="btn btn-sm" id="ovGrowthBack2">返回</button>
+      </div>`;
+  }
 
   // 选择出战英雄：4 名英雄，默认指挥官；其余英雄需要积分（每局得分累加）解锁
   function heroesHtml() {
@@ -10476,6 +10565,7 @@
       else if (ui.view === 'help') overlay.innerHTML = helpHtml();
       else if (ui.view === 'editname') overlay.innerHTML = editNameHtml();
       else if (ui.view === 'heroes') overlay.innerHTML = heroesHtml();
+      else if (ui.view === 'growth') overlay.innerHTML = growthHtml();
       else if (ui.view === 'levels') overlay.innerHTML = levelsHtml();
       else overlay.innerHTML = mainMenuHtml();
     } else if (G.state === 'paused') {
@@ -10540,6 +10630,16 @@
       onEl('ovHeroes', () => { ui.view = 'heroes'; renderOverlay(); });
       onEl('ovHeroBack', back);
       onEl('ovHeroDone', back);
+      onEl('ovGrowth', () => { ui.view = 'growth'; ui.toast = null; renderOverlay(); });
+      onEl('ovGrowthBack', back);
+      onEl('ovGrowthBack2', back);
+      for (let gi = 0; gi < GROWTH_TRACK.length; gi++) {
+        onEl('ovGBuy_' + gi, () => {
+          const res = growthBuy(gi);
+          setMenuToast(res.ok ? '升级成功！花费 ' + res.cost + ' 金币' : (res.msg || '无法升级'));
+          renderOverlay();
+        });
+      }
       for (const h of HEROES) {
         onEl('ovPick_' + h.id, () => {
           if (!heroUnlocked(h.id)) return; // 未解锁：按钮为 disabled，点击无效
@@ -10875,7 +10975,7 @@
 
   // ====================== 启动 ======================
   // 调试 / 自动化测试用的小接口（不影响游戏）
-  window.__gameApi = { spawnHostage, spawnRoamer, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, shootInterval: shootIntervalMs, runLogs: runLogLoad, exportRunLogs, levels: { load: levelsLoad, cleared: levelCleared, unlockedBy: levelUnlockedBy, tutorialDone, endlessUnlocked, heroSwitchUnlocked, setProgress: setLevelsProgressForTest, unlockTutorial: unlockTutorialForTest, startLevel, startEndless: startGame, restartRun, requestEndlessStart, winLevel, advanceLevelAfterClear, cutsceneActive, finishCutscene, skipCutscene: () => finishCutscene(true) }, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
+  window.__gameApi = { spawnHostage, spawnRoamer, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, shootInterval: shootIntervalMs, runLogs: runLogLoad, exportRunLogs, growth: { state: growthState, value: growthValue, costs: GROWTH_COSTS, track: GROWTH_TRACK, meta: GROWTH_META, buy: growthBuy, addGold: growthAddGold, goldForScore: growthGoldForScore, startSquad: growthStartSquad, elasticMs: growthElasticMs, slowMs: growthSlowMs, rocketRange: growthRocketRange, ammoMul: growthAmmoMul, itemGapScale: growthItemGapScale }, levels: { load: levelsLoad, cleared: levelCleared, unlockedBy: levelUnlockedBy, tutorialDone, endlessUnlocked, heroSwitchUnlocked, setProgress: setLevelsProgressForTest, unlockTutorial: unlockTutorialForTest, startLevel, startEndless: startGame, restartRun, requestEndlessStart, winLevel, advanceLevelAfterClear, cutsceneActive, finishCutscene, skipCutscene: () => finishCutscene(true) }, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
   resetBoard();
   renderOverlay();
   updateHUD();
