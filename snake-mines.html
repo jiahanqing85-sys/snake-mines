@@ -854,8 +854,8 @@
   const SPEED_GAIN_PER_RESCUE = 1.5; // 每救出一人提速的毫秒数（越小速度增长越慢）
 
   // ---- BOSS-A ----
-  const BOSS_SCORE = 800;         // 第一个堡垒：累计达到 800 分刷新
-  const BOSS_ROUND_STEP = 100;    // 之后每一轮：击败上一轮堡垒后，再获得 800 + 100 × 轮次 分刷新下一个堡垒
+  const BOSS_SCORE = 700;         // 第一个堡垒：累计达到 700 分刷新
+  const BOSS_ROUND_STEP = 100;    // 之后每一轮：击败上一轮堡垒后，再获得 700 + 100 × 轮次 分刷新下一个堡垒
   const BOSS_SIZE = 4;            // 占 4x4 格
   const BOSS_X = Math.round((COLS - BOSS_SIZE) / 2), BOSS_Y = Math.round((ROWS - BOSS_SIZE) / 2); // 16x22 棋盘正中（6..9 列、9..12 行）
   const BOSS_HP = 20;             // 初始 20 血（只有一条命）
@@ -888,6 +888,7 @@
   const HOSTAGE_REGEN_MS = 2200;       // 部队少/上限提高时，每隔约 2.2 秒补刷 1 个人质直到达到上限
   const MAX_BENEFICIAL = 4;       // 场上最多同时 4 个我方有利的东西：人质（含特殊人质）+ 监狱 + 道具（炸药包/狙击枪/火箭筒）
   const BOSS_WARN_MS = 1800;      // 堡垒刷新前的全屏警报时长
+  const BOSS_SPAWN_SKILL_DELAY = 1400; // 堡垒登场后的首次技能延迟（登场瞬间不再立刻起手）
   const BOSS_EXPOSE_MS = 4000;    // 每次扫射/炮击后，朝向玩家的半边护甲失效时间
   const BOSS_KILL_SCORE = 300;    // 击败 BOSS 得分
   const POST_BOSS_ROAMER_CAP = 5; // 击败 BOSS 后：巡逻兵上限 3 → 5
@@ -1401,7 +1402,7 @@
     levelMiniSpawned: false, // 第 3 关：堡垒 是否已召出
     levelClearInfo: null,    // 过关信息：{ idx, firstClear, unlockedEndless }
     bossStage: 0,     // 堡垒阶段：0 未出现 / 1 初始堡垒 / 2 更强形态及之后各轮
-    nextBossScore: BOSS_SCORE, // 下一个堡垒的刷新分数门槛（第一轮 800；之后为：击败上一轮后 +800+100×轮次）
+    nextBossScore: BOSS_SCORE, // 下一个堡垒的刷新分数门槛（第一轮 700；之后为：击败上一轮后 +700+100×轮次）
     assault: null,    // 逐个「人头」结算的强攻演出：{ kind:'enemy'|'boss', ref, side, cost, armorTicks, hpTicks, done, timer, interval, cx, cy }
     cam: null,        // 聚焦镜头：{ x, y, zoom }
     introT: 0,        // 开场入场动画计时（飞机 + 空降）
@@ -2458,7 +2459,8 @@
     b.mini = true;
     b.maxHp = MINI_BOSS_HP;
     b.hp = MINI_BOSS_HP;
-    b.armT = 1500;
+    b.state = 'active';
+    b.armT = 0;
     b.skill = 'gun';
     b.skillTimer = 1400;
     b.armorGrants = 0;
@@ -3035,7 +3037,7 @@
     }
     registerKill();
     addScore(BOSS_KILL_SCORE);
-    // 下一轮堡垒刷新门槛：击败本轮后，再获得 800 + 100 × 轮次（= 已击败堡垒数）分时刷新
+    // 下一轮堡垒刷新门槛：击败本轮后，再获得 700 + 100 × 轮次（= 已击败堡垒数）分时刷新
     G.nextBossScore = G.score + BOSS_SCORE + BOSS_ROUND_STEP * G.bossKills;
     runLogEvent('boss_kill', { tier: wasTier, mode, kills: G.bossKills, score: G.score, nextBossScore: G.nextBossScore, squad: G.snake.length });
     // 每次击败堡垒：获取分数效率提高 20%（×1.2，可叠加）
@@ -3161,7 +3163,7 @@
       sfx('thud');
     }
   }
-  // 第一个堡垒：累计达到 800 分刷新；之后每轮：击败上一轮堡垒后再获得 800 + 100×轮次 分刷新下一个堡垒
+  // 第一个堡垒：累计达到 700 分刷新；之后每轮：击败上一轮堡垒后再获得 700 + 100×轮次 分刷新下一个堡垒
   function startBossEvent(tier) {
     tier = tier === 2 ? 2 : 1;
     G.bossSpawned = true;
@@ -3215,20 +3217,25 @@
       }
     }
     const hp = tier === 2 ? BOSS_T2_HP : BOSS_HP;
+    // 警报结束后直接以可战斗状态登场（不再叠加第二轮红色斜纹预警框），登场带冲击波/爆闪
     G.boss = {
-      x: bx, y: by, state: 'arming', armT: BOSS_ARM_MS, tier,
+      x: bx, y: by, state: 'active', armT: 0, tier,
       hp, maxHp: hp,
       armor: { top: false, bottom: false, left: false, right: false },
       armorHp: { top: 0, bottom: 0, left: 0, right: 0 },
       armorGrants: 0, attacks: 0,
       exposed: [], armorDownMs: 0,
-      skill: 'gun', skillTimer: 0, windup: 0, windupTotal: 0,
+      skill: 'gun', skillTimer: BOSS_SPAWN_SKILL_DELAY, windup: 0, windupTotal: 0,
       burstLeft: 0, burstFired: 0, burstTimer: 0, burstAngle: 0,
       shells: [], flash: 0, seed: Math.random(),
     };
     fillHostages();
     runLogEvent('boss_spawn', { tier, round: (G.bossKills || 0) + 1, x: bx, y: by, hp, score: G.score });
     G.shake = Math.max(G.shake, tier === 2 ? 14 : 8);
+    const scx = (bx + BOSS_SIZE / 2) * CELL, scy = (by + BOSS_SIZE / 2) * CELL;
+    G.shock = { x: scx, y: scy, t: 0 };
+    burstAt(scx, scy, tier === 2 ? ['#ff5f9e', '#ffb703', '#fff3b0', '#ffffff'] : ['#ff5a36', '#ffb703', '#fff3b0', '#ffffff'], 42, 1.45);
+    G.flashFx = { t: 0, dur: 220, r: 255, g: 120, b: 80, a: 0.26 };
     sfx('bossAlarm');
   }
   // 轮次刷新堡垒：场上若还有初始堡垒，直接进化为更强形态；否则在中心刷新一个更强形态
@@ -5287,7 +5294,7 @@
           else startBossEvent(w.tier);
         }
       } else if (G.mode !== 'level' && !G.boss && !G.assault && G.score >= G.nextBossScore) {
-        // 第 1 轮：800 分刷新初始堡垒；之后每轮：击败上一轮堡垒后，再获得 800 + 100 × 轮次 分时刷新更强形态（仅无尽模式）
+        // 第 1 轮：700 分刷新初始堡垒；之后每轮：击败上一轮堡垒后，再获得 700 + 100 × 轮次 分时刷新更强形态（仅无尽模式）
         const first = (G.bossKills || 0) === 0;
         G.bossWarn = { t: 0, dur: BOSS_WARN_MS, tier: first ? 1 : 2, mode: first ? 'first' : 'second' };
         runLogEvent('boss_warn', { tier: G.bossWarn.tier, round: (G.bossKills || 0) + 1, score: G.score });
@@ -6781,90 +6788,126 @@
     ctx.restore();
   }
 
-  // 堡垒刷新前的全屏警告特效（整块画布 VIEW 坐标）
+  // 堡垒刷新前的全屏警报：压暗战场 + 红色脉冲边缘 + 中心 4×4 落点预告（角括号 + 斜纹 + 圆形倒计时）+ 大字「⚠ 堡垒来袭!」
   function drawBossWarn(t) {
     const w = G.bossWarn;
     if (!w) return;
     const k = Math.max(0, Math.min(1, w.t / w.dur));
-    const blink = 0.5 + 0.5 * Math.sin(t / 90);
+    const blink = 0.5 + 0.5 * Math.sin(t / 110);
     const VW = VIEW_W, VH = VIEW_H;
+    const zx = WALL + BOSS_X * CELL, zy = WALL + BOSS_Y * CELL, zw = BOSS_SIZE * CELL;
+    const zcx = zx + zw / 2, zcy = zy + zw / 2;
     ctx.save();
-    // 红色警报底色脉冲
-    ctx.fillStyle = `rgba(255, 40, 40, ${0.07 + 0.09 * blink})`;
+    // 1) 战场压暗 + 红色脉冲罩
+    ctx.fillStyle = `rgba(8, 3, 6, ${(0.36 + 0.07 * blink).toFixed(3)})`;
     ctx.fillRect(0, 0, VW, VH);
-    // 四周红色警报光晕
-    const edge = 48;
-    const gTop = ctx.createLinearGradient(0, 0, 0, edge);
-    gTop.addColorStop(0, `rgba(255, 30, 30, ${0.6 + 0.35 * blink})`);
-    gTop.addColorStop(1, 'rgba(255, 30, 30, 0)');
-    ctx.fillStyle = gTop; ctx.fillRect(0, 0, VW, edge);
-    const gBot = ctx.createLinearGradient(0, VH, 0, VH - edge);
-    gBot.addColorStop(0, `rgba(255, 30, 30, ${0.6 + 0.35 * blink})`);
-    gBot.addColorStop(1, 'rgba(255, 30, 30, 0)');
-    ctx.fillStyle = gBot; ctx.fillRect(0, VH - edge, VW, edge);
-    const gL = ctx.createLinearGradient(0, 0, edge, 0);
-    gL.addColorStop(0, `rgba(255, 30, 30, ${0.5 + 0.3 * blink})`);
-    gL.addColorStop(1, 'rgba(255, 30, 30, 0)');
-    ctx.fillStyle = gL; ctx.fillRect(0, 0, edge, VH);
-    const gR = ctx.createLinearGradient(VW, 0, VW - edge, 0);
-    gR.addColorStop(0, `rgba(255, 30, 30, ${0.5 + 0.3 * blink})`);
-    gR.addColorStop(1, 'rgba(255, 30, 30, 0)');
-    ctx.fillStyle = gR; ctx.fillRect(VW - edge, 0, edge, VH);
-    // 上下两条滚动的警示斜纹带
-    const band = 24;
-    for (const y0 of [0, VH - band]) {
-      ctx.save();
-      ctx.beginPath(); ctx.rect(0, y0, VW, band); ctx.clip();
-      ctx.fillStyle = 'rgba(16, 2, 2, 0.6)'; ctx.fillRect(0, y0, VW, band);
-      ctx.strokeStyle = `rgba(255, 200, 60, ${0.55 + 0.35 * blink})`;
-      ctx.lineWidth = 10;
-      const off = (t / 22) % 34;
-      ctx.beginPath();
-      for (let x = -40; x < VW + 40; x += 34) {
-        ctx.moveTo(x + off, y0 + band + 2);
-        ctx.lineTo(x + off + band + 4, y0 - 2);
-      }
-      ctx.stroke();
-      ctx.restore();
-    }
-    const cx = VW / 2, cy = VH / 2;
-    // 大号警报文字：⚠ 堡垒来袭!（更强形态追加副标题）
+    ctx.fillStyle = `rgba(255, 40, 40, ${(0.05 + 0.05 * blink).toFixed(3)})`;
+    ctx.fillRect(0, 0, VW, VH);
+    // 2) 四周柔和红色警示光晕
+    const edge = 60;
+    let g = ctx.createLinearGradient(0, 0, 0, edge);
+    g.addColorStop(0, `rgba(255, 50, 40, ${0.5 + 0.3 * blink})`);
+    g.addColorStop(1, 'rgba(255, 40, 30, 0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, VW, edge);
+    g = ctx.createLinearGradient(0, VH, 0, VH - edge);
+    g.addColorStop(0, `rgba(255, 50, 40, ${0.5 + 0.3 * blink})`);
+    g.addColorStop(1, 'rgba(255, 40, 30, 0)');
+    ctx.fillStyle = g; ctx.fillRect(0, VH - edge, VW, edge);
+    g = ctx.createLinearGradient(0, 0, edge, 0);
+    g.addColorStop(0, `rgba(255, 50, 40, ${0.42 + 0.28 * blink})`);
+    g.addColorStop(1, 'rgba(255, 40, 30, 0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, edge, VH);
+    g = ctx.createLinearGradient(VW, 0, VW - edge, 0);
+    g.addColorStop(0, `rgba(255, 50, 40, ${0.42 + 0.28 * blink})`);
+    g.addColorStop(1, 'rgba(255, 40, 30, 0)');
+    ctx.fillStyle = g; ctx.fillRect(VW - edge, 0, edge, VH);
+
+    // 3) 中心 4×4 落点预告：底色 + 缓慢流动斜纹 + 四角粗括号
     ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '900 46px system-ui, "Microsoft YaHei", sans-serif';
-    const titleY = cy - 150 + Math.sin(t / 90) * 4;
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = 'rgba(40, 0, 0, 0.92)';
-    ctx.strokeText('⚠ 堡垒来袭!', cx, titleY);
-    ctx.fillStyle = `rgb(255, ${Math.round(90 + 120 * blink)}, 80)`;
-    ctx.shadowColor = 'rgba(255, 50, 30, 0.95)';
-    ctx.shadowBlur = 18 + blink * 12;
-    ctx.fillText('⚠ 堡垒来袭!', cx, titleY);
+    ctx.shadowColor = 'rgba(255, 70, 50, 0.9)';
+    ctx.shadowBlur = 20 + 10 * blink;
+    ctx.fillStyle = `rgba(255, 60, 50, ${0.12 + 0.08 * blink})`;
+    roundRectPath(zx, zy, zw, zw, 16); ctx.fill();
+    ctx.restore();
+    ctx.save();
+    roundRectPath(zx, zy, zw, zw, 16); ctx.clip();
+    ctx.strokeStyle = `rgba(255, 96, 84, ${0.16 + 0.08 * blink})`;
+    ctx.lineWidth = 12;
+    const off = (t / 42) % 30;
+    ctx.beginPath();
+    for (let x = -zw - 30; x < zw * 2; x += 30) {
+      ctx.moveTo(zx + x + off, zy + zw);
+      ctx.lineTo(zx + x + off + zw, zy);
+    }
+    ctx.stroke();
+    ctx.restore();
+    // 四角粗括号（轻微呼吸收拢）
+    const pad = 10 - 3 * (0.5 + 0.5 * Math.sin(t / 150));
+    const len = 28;
+    ctx.save();
+    ctx.strokeStyle = '#ff8a70';
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = 'rgba(255, 70, 50, 0.9)';
+    ctx.shadowBlur = 12;
+    const L = zx - pad, T = zy - pad, R = zx + zw + pad, B = zy + zw + pad;
+    ctx.beginPath();
+    ctx.moveTo(L, T + len); ctx.lineTo(L, T); ctx.lineTo(L + len, T);
+    ctx.moveTo(R - len, T); ctx.lineTo(R, T); ctx.lineTo(R, T + len);
+    ctx.moveTo(R, B - len); ctx.lineTo(R, B); ctx.lineTo(R - len, B);
+    ctx.moveTo(L + len, B); ctx.lineTo(L, B); ctx.lineTo(L, B - len);
+    ctx.stroke();
+    ctx.restore();
+
+    // 4) 中心圆形倒计时（圆环进度 + 秒数）
+    const rem = Math.max(0, w.dur - w.t);
+    const secTxt = String(Math.max(1, Math.ceil(rem / 1000)));
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 4, 8, 0.8)';
+    ctx.beginPath(); ctx.arc(zcx, zcy, 31, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(zcx, zcy, 31, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#ff5a48'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.shadowColor = 'rgba(255, 80, 60, 0.9)'; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(zcx, zcy, 31, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, 1 - k)); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 28px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(secTxt, zcx, zcy + 1.5);
+    ctx.restore();
+
+    // 5) 大号警报文字（缓慢缩放呼吸，位置固定不跳动）
+    const cx = VW / 2;
+    const titleY = zy - 58;
+    const sc = 1 + 0.035 * Math.sin(t / 130);
+    ctx.save();
+    ctx.translate(cx, titleY);
+    ctx.scale(sc, sc);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 48px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.lineWidth = 11;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(34, 4, 4, 0.95)';
+    ctx.strokeText('⚠ 堡垒来袭!', 0, 0);
+    const tg = ctx.createLinearGradient(0, -26, 0, 26);
+    tg.addColorStop(0, '#fff6c8');
+    tg.addColorStop(0.45, '#ffb347');
+    tg.addColorStop(1, '#ff3f30');
+    ctx.fillStyle = tg;
+    ctx.shadowColor = 'rgba(255, 60, 30, 0.95)';
+    ctx.shadowBlur = 20 + 10 * blink;
+    ctx.fillText('⚠ 堡垒来袭!', 0, 0);
+    ctx.shadowBlur = 0;
     if (w.tier === 2 || w.mode === 'second') {
-      ctx.font = '800 20px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.font = '800 19px system-ui, "Microsoft YaHei", sans-serif';
       ctx.lineWidth = 5;
-      ctx.strokeStyle = 'rgba(40, 0, 0, 0.9)';
-      ctx.strokeText('更强形态', cx, titleY + 42);
+      ctx.strokeStyle = 'rgba(34, 4, 4, 0.92)';
+      ctx.strokeText('更强形态', 0, 38);
       ctx.fillStyle = '#ffd0e4';
-      ctx.shadowBlur = 8;
-      ctx.fillText('更强形态', cx, titleY + 42);
+      ctx.fillText('更强形态', 0, 38);
     }
     ctx.restore();
-    // 倒计时条
-    const barW = 240, barH = 8;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    roundRectPath(cx - barW / 2, cy + 60, barW, barH, 4); ctx.fill();
-    ctx.fillStyle = '#ff5a5a';
-    roundRectPath(cx - barW / 2, cy + 60, Math.max(6, barW * (1 - k)), barH, 4); ctx.fill();
-    // 中心 4x4 落点预告框
-    const zx = WALL + BOSS_X * CELL, zy = WALL + BOSS_Y * CELL, zw = BOSS_SIZE * CELL;
-    ctx.strokeStyle = `rgba(255, 80, 70, ${0.5 + 0.45 * blink})`;
-    ctx.lineWidth = 4;
-    ctx.setLineDash([14, 9]);
-    ctx.lineDashOffset = -(t / 30) % 23;
-    roundRectPath(zx, zy, zw, zw, 14);
-    ctx.stroke();
     ctx.restore();
   }
 
@@ -9559,9 +9602,9 @@
             <span><i class="dot hostage"></i>道具类（炸药包 / 狙击枪 / 火箭筒）统一为限时道具：约 12 秒消失、带倒计时环、最后 3.5 秒闪烁、场景上最多同时 1 个随机刷新<br>我方有利物（人质 / 监狱 / 道具）场上最多同时 4 个</span>
             <span><i class="dot enemy"></i>塔（3×3 敌人这一类）：血量 1~3（❤ 图标 + 数字）· 护甲 1~3 面（装甲显示抵挡值，子弹每次 −1，≤50% 出现裂纹，归零破碎；能否打掉用外框发光表示（青色=兵力足够，红色=兵力不足；撞装甲面只按该面剩余抵挡值多耗兵））；塔与塔、塔与堡垒之间至少间隔 2 格；炮塔初始射速降低，随轮次（已击败堡垒数）逐轮加快</span>
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
-            <span><i class="dot boss"></i>堡垒：800 分刷新（先全屏警报）· 4×4 · 20 血；击败后再获得 800+100×轮次 分刷新下一轮更强形态；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
+            <span><i class="dot boss"></i>堡垒：700 分刷新（先全屏警报）· 4×4 · 20 血；击败后再获得 700+100×轮次 分刷新下一轮更强形态；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔护甲最多 3 面；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱 / 道具）场上最多同时 4 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 1 个随机刷新、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>堡垒 20 血：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 800 + 100 × 轮次 分</b>时刷新下一轮更强形态（30 血、9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1、护甲 +1 面（3×3 护甲最多 3 面），巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认指挥官，其余用积分解锁；每局结算的得分累加为积分）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（16 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具最多同时存在 2 个；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔护甲最多 3 面；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱 / 道具）场上最多同时 4 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 1 个随机刷新、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>堡垒 20 血：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 700 + 100 × 轮次 分</b>时刷新下一轮更强形态（30 血、9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1、护甲 +1 面（3×3 护甲最多 3 面），巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认指挥官，其余用积分解锁；每局结算的得分累加为积分）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（16 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具最多同时存在 2 个；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   function mainMenuHtml() {
