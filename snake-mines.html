@@ -239,6 +239,36 @@
   }
   .run-recap b { color: #dbe7ff; font-weight: 700; }
   .run-recap .rc-title { color: #7dffe0; font-weight: 800; letter-spacing: .06em; }
+  /* 关卡星级 & 通关小结 */
+  .star-row { display: flex; gap: 8px; justify-content: center; align-items: center; margin: 0; }
+  .star-row .star { width: 34px; height: 34px; display: inline-block; }
+  .star-row .star svg { width: 100%; height: 100%; display: block; }
+  .star-row .star.on svg path { fill: #ffd166; stroke: #ffb020; filter: drop-shadow(0 0 8px rgba(255, 200, 80, .55)); }
+  .star-row .star.off svg path { fill: rgba(255, 255, 255, .07); stroke: rgba(255, 255, 255, .28); }
+  .star-pop { animation: starPop .45s cubic-bezier(.2, 1.6, .4, 1) both; }
+  @keyframes starPop { from { transform: scale(.2) rotate(-30deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+  .star-goal { font-size: 11px; color: #8fa0c8; line-height: 1.6; text-align: center; }
+  .star-goal .ok { color: #7dffe0; }
+  .star-goal .no { color: #7b87a6; }
+  .clear-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; max-width: 332px; }
+  .clear-stats .cs { background: rgba(255, 255, 255, .05); border: 1px solid rgba(140, 180, 255, .14); border-radius: 10px; padding: 5px 4px 6px; text-align: center; }
+  .clear-stats .cs .k { font-size: 10px; color: #8b9bc4; letter-spacing: .06em; }
+  .clear-stats .cs .v { font-size: 16px; font-weight: 800; color: #e8f1ff; font-variant-numeric: tabular-nums; line-height: 1.3; }
+  .first-clear-tag { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .08em; color: #2a1a08; background: linear-gradient(135deg, #ffe08a, #ffb703); border-radius: 999px; padding: 2px 12px; }
+  /* 战绩海报面板 */
+  .poster-panel { gap: 8px; }
+  .poster-panel h2 { font-size: 18px; margin: 0; }
+  .poster-img { display: block; width: auto; max-width: min(320px, 76vw); max-height: 56vh; border-radius: 14px; box-shadow: 0 14px 40px -12px rgba(0, 0, 0, .85), 0 0 0 1px rgba(140, 180, 255, .2); }
+  .poster-panel .hint { display: block; }
+  @media (max-width: 460px) {
+    .star-row .star { width: 28px; height: 28px; }
+    .star-goal { font-size: 10px; line-height: 1.45; }
+    .clear-stats { gap: 4px; }
+    .clear-stats .cs { padding: 3px 2px 4px; }
+    .clear-stats .cs .k { font-size: 9px; }
+    .clear-stats .cs .v { font-size: 13.5px; }
+    .poster-panel .hint { display: block; }
+  }
   .newbest { font-size: 13px; font-weight: 700; color: #ffd166; letter-spacing: .05em; }
   .hint { font-size: 12px; color: #7f8eb4; line-height: 1.6; }
 
@@ -841,6 +871,8 @@
   const INTRO_DUR_MS = 3500;        // 整段入场动画时长（之后进入可操作状态）
   // ---- 死亡动画 ----
   const DEATH_ANIM_MS = 2000;       // 部队覆灭到弹出结算界面的时长（倒下 + 暗幕渐入）
+  // ---- 过关喝彩演出 ----
+  const VICTORY_ANIM_MS = 2600;     // 关卡胜利后播放喝彩特效的时长（播完才弹出结算面板）
   // ---- 火海（火焰塔烧到草丛） ----
   const BURN_BUSH_MS = 6500;        // 草丛被点燃后火海持续时间
   const BURN_TICK_MS = 450;         // 站在火海里每隔 0.45 秒减 1 名士兵（铁头可挡）
@@ -1372,6 +1404,23 @@
       // 火焰塔喷射：低沉的持续呼啸 + 火焰噼啪声
       noise(0.5, 0.14, 900);
       tone(160, 0.6, 'sawtooth', 0.05, 110);
+    } else if (kind === 'victory') {
+      // 关卡过关喝彩：上行小号角 + 和弦收尾 + 礼花噗噗声
+      tone(523.25, 0.12, 'triangle', 0.09, 523.25);
+      tone(659.25, 0.12, 'triangle', 0.09, 659.25, 0.11);
+      tone(783.99, 0.12, 'triangle', 0.09, 783.99, 0.22);
+      tone(1046.5, 0.2, 'triangle', 0.1, 1046.5, 0.33);
+      tone(523.25, 0.55, 'triangle', 0.055, 523.25, 0.56);
+      tone(659.25, 0.55, 'triangle', 0.055, 659.25, 0.56);
+      tone(783.99, 0.55, 'triangle', 0.055, 783.99, 0.56);
+      tone(1046.5, 0.65, 'triangle', 0.07, 1046.5, 0.56);
+      noise(0.22, 0.08, 5200);
+      noise(0.22, 0.07, 5600);
+      noise(0.28, 0.08, 4800);
+    } else if (kind === 'cheer') {
+      // 礼花噗的一声（喝彩演出过程中的点缀音）
+      noise(0.16, 0.05, 6000);
+      tone(880 + Math.random() * 500, 0.09, 'triangle', 0.035, 1320 + Math.random() * 400);
     }
   }
 
@@ -1424,6 +1473,12 @@
     shake: 0,
     dyingT: 0,
     dyingMax: 2000,
+    victoryT: 0,          // 过关喝彩演出剩余毫秒
+    victoryMax: 2600,
+    victorySpawnT: 0,     // 过关喝彩：下一次礼花绽放的间隔计时
+    victoryCheerT: 0,     // 过关喝彩：下一次喝彩文字的间隔计时
+    victoryBurstN: 0,     // 过关喝彩：已绽放的礼花次数
+    controlAt: 0,         // 玩家真正拿到操作权的时刻（开场演出结束），用于计算关卡有效用时
     eatFlash: 0,
     slowMs: 0,        // 减速人质的定时减速剩余时间
     permSlow: 0,      // 永久减速档数（每救一个减速人质 +1 档）
@@ -1590,6 +1645,22 @@
     burstAt(cx, cy, ['#ffffff', '#9dffe6', '#3ef0c0', '#d6fff4'], big ? 34 : 16, big ? 1.8 : 1.35);
   }
 
+  // 第 1 关专属：被救回来的「人质兵」受损减员时，人质计数（救人质 X/10）同步减少，最低到 0
+  function level1HostageLoss(lost, quiet) {
+    if (G.mode !== 'level' || G.level !== 1 || !(lost > 0)) return 0;
+    const before = G.rescued;
+    G.rescued = Math.max(0, before - lost);
+    const dec = before - G.rescued;
+    if (dec > 0) {
+      if (!quiet) {
+        const hd = G.snake[0] || { x: 0, y: 0 };
+        addFloater((hd.x + 0.5) * CELL, hd.y * CELL + 2, `人质受损 −${dec}`, '#ff9a8f');
+      }
+      if (G.runLog) runLogEvent('hostage_hurt', { lost: dec, rescued: G.rescued, squad: G.snake.length });
+    }
+    return dec;
+  }
+
   // 对小队造成 n 点伤害：优先消耗「铁头」格挡次数（每次抵挡 1 点即失效），其余从队尾减员
   function damageSquad(n, src) {
     let blocked = 0, lost = 0;
@@ -1609,6 +1680,7 @@
       G.runLog.stats.damage[key] = (G.runLog.stats.damage[key] || 0) + lost;
       runLogEvent('damage', { src: key, lost, blocked, squad: G.snake.length });
     }
+    level1HostageLoss(lost); // 第 1 关：人质兵受损 → 人质计数同步减少
     return { blocked, lost };
   }
 
@@ -2126,14 +2198,42 @@
   const LEVEL2_START_SQUAD = 10;   // 第 2 关：继承 10 个部队
   const LEVEL3_SCORE_GOAL = 500;   // 第 3 关：500 分过关
   const MINI_BOSS_HP = 15;         // 第 4 关：堡垒 15 血
+  // ---- 关卡星级规则：★ 通关（保底）；★★ 用时达标；★★★ 结束时兵力保持达标 ----
+  const LEVEL_STAR_RULES = [
+    { parMs: 45000, keepSquad: 11, keepText: '全程无人质受损' },
+    { parMs: 75000, keepSquad: 6, keepText: '结束时兵力 ≥ 6' },
+    { parMs: 60000, keepSquad: 10, keepText: '结束时兵力 ≥ 10' },
+    { parMs: 120000, keepSquad: 8, keepText: '结束时兵力 ≥ 8' },
+  ];
   function levelsLoad() {
     try {
       const v = JSON.parse(localStorage.getItem(LEVEL_KEY) || 'null');
       const c = (v && Array.isArray(v.cleared)) ? v.cleared : [];
-      return { cleared: [!!c[0], !!c[1], !!c[2], !!c[3]] };
-    } catch (e) { return { cleared: [false, false, false, false] }; }
+      const s = (v && Array.isArray(v.stars)) ? v.stars : [];
+      return {
+        cleared: [!!c[0], !!c[1], !!c[2], !!c[3]],
+        stars: [Math.max(0, Math.min(3, s[0] | 0)), Math.max(0, Math.min(3, s[1] | 0)), Math.max(0, Math.min(3, s[2] | 0)), Math.max(0, Math.min(3, s[3] | 0))],
+      };
+    } catch (e) { return { cleared: [false, false, false, false], stars: [0, 0, 0, 0] }; }
   }
-  function levelsSave(pg) { try { localStorage.setItem(LEVEL_KEY, JSON.stringify(pg)); } catch (e) { /* ignore */ } }
+  function levelsSave(pg) {
+    try {
+      const c = (pg && Array.isArray(pg.cleared)) ? pg.cleared : [];
+      const s = (pg && Array.isArray(pg.stars)) ? pg.stars : [];
+      localStorage.setItem(LEVEL_KEY, JSON.stringify({
+        cleared: [!!c[0], !!c[1], !!c[2], !!c[3]],
+        stars: [Math.max(0, Math.min(3, s[0] | 0)), Math.max(0, Math.min(3, s[1] | 0)), Math.max(0, Math.min(3, s[2] | 0)), Math.max(0, Math.min(3, s[3] | 0))],
+      }));
+    } catch (e) { /* ignore */ }
+  }
+  // 星级 SVG（结算面板用）：on=金色实心，off=暗色空心
+  function starSvg(on, delayMs) {
+    return `<span class="star ${on ? 'on star-pop' : 'off'}"${delayMs ? ` style="animation-delay:${delayMs}ms"` : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.4 7 1-5.1 4.9 1.2 7-6.2-3.3-6.2 3.3 1.2-7L1.9 9.2l7-1z" stroke-width="1.4" stroke-linejoin="round"/></svg></span>`;
+  }
+  function starRowHtml(stars) {
+    const n = Math.max(0, Math.min(3, stars | 0));
+    return `<div class="star-row" aria-label="${n} 星">${[0, 1, 2].map(i => starSvg(i < n, i * 120)).join('')}</div>`;
+  }
   function levelCleared(i) { return !!levelsLoad().cleared[i]; }
   function levelUnlockedBy(i) { return i === 0 || levelCleared(i - 1); }
   function tutorialDone() { const c = levelsLoad().cleared; return !!(c[0] && c[1] && c[2] && c[3]); }
@@ -2184,6 +2284,7 @@
       time: new Date(rl.startedAt).toISOString(),
       hero: rl.hero, env: rl.env,
       durationMs: Date.now() - rl.startedAt,
+      playMs: (G.mode === 'level' && G.level && G.controlAt) ? Math.max(0, Date.now() - G.controlAt) : 0,
       score: G.score, best: G.best, kills: G.kills, rescued: G.rescued,
       bossKills: G.bossKills || 0, maxSquad: rl.stats.maxSquad,
       cause: G.cause, loot: rl.stats.loot, assaults: rl.stats.assaults, damage: rl.stats.damage,
@@ -2284,6 +2385,12 @@
     G.shake = 0;
     G.dyingT = 0;
     G.dyingMax = 2000;
+    G.victoryT = 0;
+    G.victoryMax = VICTORY_ANIM_MS;
+    G.victorySpawnT = 0;
+    G.victoryCheerT = 0;
+    G.victoryBurstN = 0;
+    G.controlAt = 0;
     G.eatFlash = 0;
     G.slowMs = 0;
     G.permSlow = 0;
@@ -2331,6 +2438,7 @@
   function startGame() {
     ui.view = 'main';
     ui.toast = null;
+    ui.posterImg = null;
     G.best = lbMyBest();
     resetBoard();
     G.mode = 'endless'; G.level = 0;
@@ -2366,6 +2474,7 @@
     if (!levelUnlockedBy(idx - 1)) { setMenuToast('🔒 先通关上一关才能解锁本关'); return false; }
     ui.view = 'main';
     ui.toast = null;
+    ui.posterImg = null;
     G.best = lbMyBest();
     resetBoard();
     G.mode = 'level';
@@ -2482,7 +2591,7 @@
   }
   function winLevel(idx) {
     if (G.state !== 'playing') return;
-    G.state = 'levelclear';
+    G.state = 'levelwin'; // 先进入过关喝彩演出状态，演完再切到 levelclear 弹出结算面板
     G.assault = null;
     G.cam = null;
     G.bossWarn = null;
@@ -2492,16 +2601,55 @@
     const i = Math.max(1, Math.min(LEVEL_COUNT, idx | 0));
     const prog = levelsLoad();
     const firstClear = !prog.cleared[i - 1];
+    // ---- 星级评定：★ 通关；★★ 用时达标；★★★ 结束时兵力保持达标 ----
+    const rule = LEVEL_STAR_RULES[i - 1] || LEVEL_STAR_RULES[0];
+    const playMs = Math.max(0, Date.now() - (G.controlAt || (G.runLog && G.runLog.startedAt) || Date.now()));
+    const squadEnd = G.snake.length;
+    const starGoals = [
+      { ok: true, text: '通关' },
+      { ok: playMs <= rule.parMs, text: '用时 ≤ ' + Math.round(rule.parMs / 1000) + ' 秒' },
+      { ok: squadEnd >= rule.keepSquad, text: rule.keepText },
+    ];
+    const stars = starGoals.reduce((n, g) => n + (g.ok ? 1 : 0), 0);
+    const prevStars = prog.stars[i - 1] | 0;
     prog.cleared[i - 1] = true;
+    prog.stars[i - 1] = Math.max(prevStars, stars);
     levelsSave(prog);
-    G.levelClearInfo = { idx: i, firstClear, unlockedEndless: i === LEVEL_COUNT };
-    runLogEvent('level_clear', { level: i, score: G.score, rescued: G.rescued, kills: G.kills, squad: G.snake.length });
+    G.levelClearInfo = { idx: i, firstClear, unlockedEndless: i === LEVEL_COUNT, stars, newBestStars: stars > prevStars, playMs, starGoals, squadEnd };
+    runLogEvent('level_clear', { level: i, score: G.score, rescued: G.rescued, kills: G.kills, squad: squadEnd, playMs, stars });
     runLogFinalize();
+    if (G.lastRunSummary) { G.lastRunSummary.playMs = playMs; G.lastRunSummary.stars = stars; }
+    // ---- 胜利喝彩演出：礼花 + 喝彩文字 + 号角音效，约 2.6 秒后再出结算面板 ----
+    G.victoryT = VICTORY_ANIM_MS;
+    G.victoryMax = VICTORY_ANIM_MS;
+    G.victorySpawnT = 0;
+    G.victoryCheerT = 140;
+    G.victoryBurstN = 0;
     G.shake = Math.max(G.shake, 8);
-    burstAt(SIZE_W / 2, SIZE_H / 2, ['#ffd166', '#7dffe0', '#ffffff', '#ff8a3c'], 40, 1.5);
-    sfx('double');
-    renderOverlay();
+    burstAt(SIZE_W / 2, SIZE_H * 0.4, ['#ffd166', '#7dffe0', '#ffffff', '#ff8a3c'], 40, 1.5);
+    sfx('victory');
+    renderOverlay(); // 演出期间隐藏结算遮罩
     updateHUD();
+  }
+  // ---- 过关喝彩：礼花 + 喝彩文字（在演出计时内循环触发） ----
+  const VICTORY_COLORS = ['#ffd166', '#7dffe0', '#7dff9a', '#ff8a3c', '#ff5f9e', '#b9f58f', '#8fc7ff', '#ffffff'];
+  const VICTORY_CHEERS = ['干得漂亮!', '太棒了!', '精彩!', '全员喝彩!', '喝彩!!', '🎉 过关啦!'];
+  function spawnVictoryBurst() {
+    // 在战场上方随机位置绽放一朵礼花（多色粒子向四周飞散，受重力自然下落）
+    const cx = SIZE_W * (0.14 + Math.random() * 0.72);
+    const cy = SIZE_H * (0.12 + Math.random() * 0.42);
+    const cols = VICTORY_COLORS;
+    burstAt(cx, cy, cols, 22, 1.35);
+    burstAt(cx, cy, ['#ffffff', '#fff3b0', cols[(G.victoryBurstN || 0) % (cols.length - 1)]], 8, 0.8);
+    G.victoryBurstN = (G.victoryBurstN || 0) + 1;
+    sfx('cheer');
+  }
+  function spawnVictoryCheer() {
+    const txt = VICTORY_CHEERS[(Math.random() * VICTORY_CHEERS.length) | 0];
+    const x = SIZE_W * (0.22 + Math.random() * 0.56);
+    const y = SIZE_H * (0.28 + Math.random() * 0.42);
+    const col = ['#ffd166', '#7dffe0', '#ffb3d9', '#b9f58f'][(Math.random() * 4) | 0];
+    addFloater(x, y, txt, col);
   }
 
   // ====================== 教学关卡开场演出（对白 + 自动演示） ======================
@@ -2635,6 +2783,7 @@
     G.dialogue = null;
     G.queue = [];
     G.awaitInput = true; G.acc = 0; // 控制权交给玩家后先不行动，等玩家触碰摇杆 / 按方向键
+    G.controlAt = Date.now();       // 关卡有效用时从此刻（玩家拿到操作权）开始计
     if (c.type === 'l1') {
       G.mineTimer = 1800;
       G.roamerTimer = 2000;
@@ -2828,6 +2977,7 @@
     G.state = 'ready';
     ui.view = 'levels';
     ui.toast = null;
+    ui.posterImg = null;
     G.best = lbMyBest();
     renderOverlay();
     updateHUD();
@@ -2838,6 +2988,7 @@
     G.state = 'ready';
     ui.view = 'main';
     ui.toast = null;
+    ui.posterImg = null;
     G.best = lbMyBest();
     renderOverlay();
     updateHUD();
@@ -3604,6 +3755,7 @@
         G.runLog.stats.damage.self = (G.runLog.stats.damage.self || 0) + 1;
         runLogEvent('damage', { src: 'self', lost: 1, blocked: 0, squad: G.snake.length });
       }
+      level1HostageLoss(1, true); // 第 1 关：撞到自己人减员 → 人质计数同步减少
       sfx('hurt');
     }
 
@@ -3757,6 +3909,7 @@
         const pts = roamerScore(ro);
         G.roamers.splice(G.roamers.indexOf(ro), 1);
         G.snake.pop();
+        level1HostageLoss(1, true); // 第 1 关：撞掉巡逻兵损失 1 名士兵 → 人质计数同步减少
         registerKill();
         addScore(pts);
         G.shake = Math.max(G.shake, 6);
@@ -5399,6 +5552,25 @@
         G.dyingT = 0;
         G.state = 'over';
         runLogFinalize();
+        renderOverlay();
+        updateHUD();
+      }
+    } else if (G.state === 'levelwin') {
+      // 过关喝彩演出：礼花与喝彩文字循环出现，计时结束后才进入结算面板
+      G.victoryT -= dt;
+      G.victorySpawnT -= dt;
+      if (G.victorySpawnT <= 0) {
+        G.victorySpawnT = 230;
+        spawnVictoryBurst();
+      }
+      G.victoryCheerT -= dt;
+      if (G.victoryCheerT <= 0) {
+        G.victoryCheerT = 420;
+        spawnVictoryCheer();
+      }
+      if (G.victoryT <= 0) {
+        G.victoryT = 0;
+        G.state = 'levelclear';
         renderOverlay();
         updateHUD();
       }
@@ -9314,6 +9486,8 @@
 
     // 死亡动画：暗红暗幕渐入 + 底部「部队覆没」提示，播完才弹结算界面
     if (G.state === 'dying' || G.state === 'over') drawDeathOverlay(t);
+    // 过关喝彩演出：金色光晕 + 放射光线 + 飘落彩纸 + 弹性放大「胜利!」，播完才弹结算界面
+    if (G.state === 'levelwin') drawVictoryOverlay(t);
     // 开场入场动画（飞机飞过 + 主角乘降落伞空降 + 「任务开始!」提示）
     if (G.state === 'intro') drawIntro(t);
     // 等待首次操作提示 + 指挥官对话框（DOM，固定在屏幕底部）
@@ -9480,6 +9654,98 @@
     ctx.restore();
   }
 
+  // 过关喝彩演出：金色光晕 + 旋转放射光线 + 飘落彩纸 + 弹性放大的「胜利!」+ 副标题，末尾淡出衔接结算面板
+  function drawVictoryOverlay(t) {
+    if (G.state !== 'levelwin') return;
+    const max = G.victoryMax || VICTORY_ANIM_MS;
+    const elapsed = Math.max(0, max - G.victoryT);
+    const remain = Math.max(0, G.victoryT);
+    const fadeOut = Math.min(1, remain / 300);                  // 末尾淡出，衔接结算面板
+    const kin = Math.max(0, Math.min(1, elapsed / 280));        // 入场进度 0 → 1
+    const cx = VIEW_W / 2, cy = VIEW_H * 0.42;
+    ctx.save();
+    // 1) 金色径向光晕
+    const g = ctx.createRadialGradient(cx, cy, 24, cx, cy, Math.max(VIEW_W, VIEW_H) * 0.72);
+    g.addColorStop(0, 'rgba(255, 214, 102, ' + (0.34 * kin * fadeOut).toFixed(3) + ')');
+    g.addColorStop(0.55, 'rgba(255, 170, 60, ' + (0.10 * kin * fadeOut).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(6, 10, 20, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    // 2) 旋转放射光线
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(elapsed / 1700);
+    ctx.globalAlpha = 0.16 * kin * fadeOut;
+    ctx.fillStyle = '#ffe08a';
+    const rays = 14, R = Math.max(VIEW_W, VIEW_H) * 1.1;
+    for (let i = 0; i < rays; i++) {
+      const a0 = i * Math.PI * 2 / rays;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, R, a0, a0 + 0.13);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    // 3) 顶部飘落的彩纸
+    const cols = VICTORY_COLORS;
+    ctx.save();
+    for (let i = 0; i < 36; i++) {
+      const s1 = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+      const s2 = Math.abs(Math.sin(i * 78.233 + 1.7) * 12345.678) % 1;
+      const speed = 170 + s2 * 170;
+      const y = ((elapsed * speed / 1000) + s2 * (VIEW_H + 40)) % (VIEW_H + 40) - 20;
+      const x = s1 * VIEW_W + Math.sin(elapsed / 420 + i) * 20;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(elapsed / 320 + i);
+      ctx.globalAlpha = 0.9 * kin * fadeOut;
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.fillRect(-5, -2.5, 10 + (i % 3) * 2, 5);
+      ctx.restore();
+    }
+    ctx.restore();
+    // 4) 主标题「胜利!」弹性放大 + 金色渐变
+    const pop = 0.55 + 0.45 * (1 - Math.pow(1 - kin, 3)) + 0.03 * Math.sin(elapsed / 90);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, kin) * fadeOut;
+    ctx.translate(cx, cy);
+    ctx.scale(pop, pop);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 64px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.lineWidth = 12; ctx.strokeStyle = 'rgba(44, 24, 4, 0.92)';
+    ctx.strokeText('胜利!', 0, 0);
+    const tg = ctx.createLinearGradient(-130, -44, 130, 44);
+    tg.addColorStop(0, '#fff6c8'); tg.addColorStop(0.45, '#ffd166'); tg.addColorStop(1, '#ff9d2e');
+    ctx.fillStyle = tg;
+    ctx.shadowColor = 'rgba(255, 190, 60, 0.9)'; ctx.shadowBlur = 26;
+    ctx.fillText('胜利!', 0, 0);
+    ctx.shadowBlur = 0;
+    ctx.restore();
+    // 5) 副标题（稍晚淡入）
+    const subA = Math.max(0, Math.min(1, (elapsed - 260) / 300)) * fadeOut;
+    if (subA > 0) {
+      ctx.save();
+      ctx.globalAlpha = subA;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = 'bold 21px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(10, 20, 30, 0.88)';
+      ctx.strokeText('VICTORY · 全员喝彩!', cx, cy + 64);
+      ctx.fillStyle = '#d6fff4';
+      ctx.fillText('VICTORY · 全员喝彩!', cx, cy + 64);
+      const info = G.levelClearInfo;
+      if (info) {
+        ctx.font = 'bold 15px system-ui, "Microsoft YaHei", sans-serif';
+        ctx.lineWidth = 5;
+        ctx.strokeText('第 ' + info.idx + ' 关 · 通关', cx, cy + 96);
+        ctx.fillStyle = 'rgba(255, 236, 190, 0.95)';
+        ctx.fillText('第 ' + info.idx + ' 关 · 通关', cx, cy + 96);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   // ====================== HUD / 遮罩层 ======================
   // 关卡模式不记录分数，除非目标与分数有关（第 3 关：累计 500 分）
   function levelScoreHidden() { return G.mode === 'level' && G.level > 0 && G.level !== 3; }
@@ -9514,11 +9780,11 @@
     }
     muteBtn.textContent = muted ? '🔇' : '🔊';
     pauseBtn.textContent = (G.state === 'playing' || G.state === 'intro') ? '⏸'
-      : (G.state === 'over' || G.state === 'dying' || G.state === 'levelclear') ? '↻' : '▶';
+      : (G.state === 'over' || G.state === 'dying' || G.state === 'levelwin' || G.state === 'levelclear') ? '↻' : '▶';
     // 手机端：暂停/设置按钮 + 战场上的透明分数 / 兵力
     if (muteBtnM) muteBtnM.textContent = muted ? '🔇' : '🔊';
     if (pauseBtnM) pauseBtnM.textContent = (G.state === 'playing' || G.state === 'intro') ? '⏸'
-      : (G.state === 'over' || G.state === 'dying' || G.state === 'levelclear') ? '↻' : '▶';
+      : (G.state === 'over' || G.state === 'dying' || G.state === 'levelwin' || G.state === 'levelclear') ? '↻' : '▶';
     // 分数栏：关卡模式显示胜利条件（进度），无尽模式显示分数
     const gi = goalInfo();
     const hudLabel = gi ? gi.label : '分数';
@@ -9560,7 +9826,7 @@
   }
 
   // ====================== 界面：主菜单 / 排行榜 / 改名 / 玩法说明 / 暂停 / 结算 ======================
-  const ui = { view: 'main', lbTab: null, editDiv: 'east', toast: null };
+  const ui = { view: 'main', lbTab: null, editDiv: 'east', toast: null, posterImg: null };
   let menuToastTimer = null;
   // 主界面顶部提示（改名成功 / 切换英雄等），2.6 秒后自动消失
   function setMenuToast(msg) {
@@ -9662,7 +9928,8 @@
     const cards = LEVELS.map((lv, i) => {
       const done = !!prog.cleared[i];
       const unlocked = levelUnlockedBy(i);
-      const stateTag = done ? '✅ 已通关' : unlocked ? '可挑战' : '🔒 未解锁';
+      const got = (prog.stars && prog.stars[i]) | 0;
+      const stateTag = done ? (got > 0 ? '⭐'.repeat(got) + (got < 3 ? '☆'.repeat(3 - got) : '') : '✅ 已通关') : unlocked ? '可挑战' : '🔒 未解锁';
       const btn = unlocked
         ? `<button type="button" class="btn btn-sm" id="ovLevel_${i + 1}">${done ? '↻ 再玩' : '开始 ▶'}</button>`
         : `<button type="button" class="btn-ghost locked" id="ovLevel_${i + 1}" disabled>🔒 未解锁</button>`;
@@ -9687,16 +9954,62 @@
         <button type="button" class="btn btn-sm" id="ovLevelBack2">返回</button>
       </div>`;
   }
-  // 过关结算面板：只显示「胜利」+ 下一关 / 返回（第 4 关的下一关＝无尽模式）
+  // 毫秒 → mm:ss
+  function fmtClock(ms) {
+    const secs = Math.max(0, Math.round((ms || 0) / 1000));
+    return Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
+  }
+  const DMG_SRC_NAMES = { bullet: '子弹', shell: '堡垒炮弹', roamer: '猎犬/巡逻兵', flame: '火焰', fire: '火海', wall: '撞墙', self: '撞到自己人', bomb: '炸药包', other: '其它' };
+  // 本局小结（来自对局记录器）：存活时长 / 解救 / 击杀 / 各来源掉兵 / 捡到的道具（无尽失败与关卡结算共用）
+  function recapHtmlOf(rs) {
+    if (!rs) return '';
+    const dmgParts = Object.keys(rs.damage || {}).filter(k => rs.damage[k] > 0).sort((a, b) => rs.damage[b] - rs.damage[a]).map(k => (DMG_SRC_NAMES[k] || k) + ' ×' + rs.damage[k]);
+    const lootParts = [['bomb', '💣', '炸药包'], ['gun', '🎯', '狙击枪'], ['rocket', '🚀', '火箭筒']].filter(x => rs.loot && rs.loot[x[0]] > 0).map(x => x[1] + '×' + rs.loot[x[0]]);
+    return '<div class="run-recap"><div class="rc-title">📝 本局小结</div>' +
+      '<div class="rc-line">⏱ <b>' + fmtClock(rs.durationMs) + '</b> · 🧍 解救 <b>' + (rs.rescued || 0) + '</b> · ☠ 击杀 <b>' + (rs.kills || 0) + '</b> · 最高兵力 <b>' + (rs.maxSquad || 0) + '</b>' + (rs.bossKills ? ' · 击败堡垒 <b>' + rs.bossKills + '</b>' : '') + '</div>' +
+      '<div class="rc-line">掉兵来源：' + (dmgParts.length ? dmgParts.join(' · ') : '无伤') + '</div>' +
+      (lootParts.length ? '<div class="rc-line">捡到道具：' + lootParts.join(' · ') + '</div>' : '') +
+      '</div>';
+  }
+  // 过关结算面板：胜利 + 星级 + 本局小结 + 下一关 / 返回 / 生成战绩海报
   function levelClearHtml() {
     const info = G.levelClearInfo || { idx: G.level || 1 };
     const idx = info.idx;
     const isLast = idx >= LEVEL_COUNT;
+    const lv = LEVELS[idx - 1] || { name: '' };
+    const rule = LEVEL_STAR_RULES[idx - 1] || LEVEL_STAR_RULES[0];
+    const rs = G.lastRunSummary || {};
+    const playMs = (typeof info.playMs === 'number') ? info.playMs : (rs.playMs || rs.durationMs || 0);
+    const squadEnd = (typeof info.squadEnd === 'number') ? info.squadEnd : G.snake.length;
+    const timeOk = playMs <= rule.parMs;
+    const squadOk = squadEnd >= rule.keepSquad;
+    const stars = 1 + (timeOk ? 1 : 0) + (squadOk ? 1 : 0);
+    const goalsHtml =
+      '<div class="ok">✓ 通关</div>' +
+      `<div class="${timeOk ? 'ok' : 'no'}">${timeOk ? '✓' : '○'} 用时 ≤ ${Math.round(rule.parMs / 1000)} 秒（本次 ${fmtClock(playMs)}）</div>` +
+      `<div class="${squadOk ? 'ok' : 'no'}">${squadOk ? '✓' : '○'} ${escHtml(rule.keepText)}（本次 ${squadEnd} 兵）</div>`;
+    const statsHtml = `<div class="clear-stats">
+      <div class="cs"><div class="k">用时</div><div class="v">${fmtClock(playMs)}</div></div>
+      <div class="cs"><div class="k">解救</div><div class="v">${rs.rescued != null ? rs.rescued : G.rescued}</div></div>
+      <div class="cs"><div class="k">最高兵力</div><div class="v">${rs.maxSquad != null ? rs.maxSquad : G.snake.length}</div></div>
+      <div class="cs"><div class="k">${idx === 3 ? '得分' : '击杀'}</div><div class="v">${idx === 3 ? G.score : (rs.kills != null ? rs.kills : G.kills)}</div></div>
+    </div>`;
+    const badge = info.firstClear ? '<div class="first-clear-tag">✨ 首次通关</div>'
+      : (info.newBestStars ? '<div class="first-clear-tag">⭐ 星级新纪录</div>' : '');
     return `
       <div class="panel over-panel level-result">
+        <div class="eyebrow">LEVEL CLEAR · 第 ${idx} 关 · ${escHtml(lv.name || '')}</div>
         <h2 class="result-title win">胜利</h2>
+        ${starRowHtml(stars)}
+        <div class="star-goal">${goalsHtml}</div>
+        ${badge}
+        ${statsHtml}
+        ${recapHtmlOf(rs)}
         ${isLast ? '<button type="button" class="btn" id="ovBtn">♾ 无尽模式</button>' : '<button type="button" class="btn" id="ovNextLevel">下一关</button>'}
-        <button type="button" class="btn-ghost" id="ovLevelsBack">返回</button>
+        <div class="menu-row">
+          <button type="button" class="btn-ghost" id="ovLevelsBack">返回</button>
+          <button type="button" class="btn-ghost" id="ovShareCard">📤 战绩海报</button>
+        </div>
       </div>`;
   }
 
@@ -9835,13 +10148,21 @@
   function overHtml() {
     const inLevel = G.mode === 'level' && G.level > 0;
     if (inLevel) {
-      // 关卡失败结算：只显示失败文字 + 重来 / 返回
+      // 关卡失败结算：失败提示 + 本局小结 + 重来 / 返回 / 战绩海报
+      const rsF = G.lastRunSummary;
       return `
         <div class="panel over-panel level-result">
+          <div class="eyebrow">LEVEL FAILED · 第 ${G.level} 关</div>
           <h2 class="result-title lose">关卡失败</h2>
           <div class="fail-reason">${escHtml(failReasonText())}</div>
+          ${recapHtmlOf(rsF)}
           <button type="button" class="btn" id="ovReplayLevel">重来</button>
-          <button type="button" class="btn-ghost" id="ovLevelsBack">返回</button>
+          <div class="menu-row">
+            <button type="button" class="btn-ghost" id="ovLevelsBack">返回</button>
+            <button type="button" class="btn-ghost" id="ovShareCard">📤 战绩海报</button>
+            <button type="button" class="btn-ghost" id="ovExportLog">📥 导出对局记录</button>
+          </div>
+          <div class="hint">按 空格 / Enter 快速重来</div>
         </div>`;
     }
     const causeText = {
@@ -9870,20 +10191,7 @@
       }
     }
     // 本局小结（来自对局记录器）：存活时长 / 解救 / 击杀 / 各来源掉兵 / 捡到的道具
-    let recapHtml = '';
-    const rs2 = G.lastRunSummary;
-    if (rs2) {
-      const secs = Math.max(0, Math.round((rs2.durationMs || 0) / 1000));
-      const mm = Math.floor(secs / 60), ss = secs % 60;
-      const dmgNames = { bullet: '子弹', shell: '堡垒炮弹', roamer: '猎犬/巡逻兵', flame: '火焰', fire: '火海', wall: '撞墙', self: '撞到自己人', bomb: '炸药包', other: '其它' };
-      const dmgParts = Object.keys(rs2.damage || {}).filter(k => rs2.damage[k] > 0).sort((a, b) => rs2.damage[b] - rs2.damage[a]).map(k => (dmgNames[k] || k) + ' ×' + rs2.damage[k]);
-      const lootParts = [['bomb', '💣', '炸药包'], ['gun', '🎯', '狙击枪'], ['rocket', '🚀', '火箭筒']].filter(x => rs2.loot && rs2.loot[x[0]] > 0).map(x => x[1] + '×' + rs2.loot[x[0]]);
-      recapHtml = '<div class="run-recap"><div class="rc-title">📝 本局小结</div>' +
-        '<div class="rc-line">⏱ <b>' + mm + ':' + String(ss).padStart(2, '0') + '</b> · 🧍 解救 <b>' + (rs2.rescued || 0) + '</b> · ☠ 击杀 <b>' + (rs2.kills || 0) + '</b> · 最高兵力 <b>' + (rs2.maxSquad || 0) + '</b>' + (rs2.bossKills ? ' · 击败堡垒 <b>' + rs2.bossKills + '</b>' : '') + '</div>' +
-        '<div class="rc-line">掉兵来源：' + (dmgParts.length ? dmgParts.join(' · ') : '无伤') + '</div>' +
-        (lootParts.length ? '<div class="rc-line">捡到道具：' + lootParts.join(' · ') + '</div>' : '') +
-        '</div>';
-    }
+    const recapHtml = recapHtmlOf(G.lastRunSummary);
     return `
       <div class="panel over-panel">
         <div class="eyebrow">${inLevel ? 'LEVEL FAILED · 第 ' + G.level + ' 关' : 'MISSION FAILED'}</div>
@@ -9900,18 +10208,214 @@
           <button type="button" class="btn-ghost" id="ovBackMenu">🏠 主界面</button>
           ${inLevel ? '<button type="button" class="btn-ghost" id="ovLevelsBack">🎓 关卡列表</button>' : ''}
           <button type="button" class="btn-ghost" id="ovLb">🏆 排行榜</button>
+          <button type="button" class="btn-ghost" id="ovShareCard">📤 战绩海报</button>
           <button type="button" class="btn-ghost" id="ovExportLog">📥 导出对局记录</button>
         </div>
         <div class="hint">解救人质 ${G.rescued} 人 · 按 空格 / Enter 快速重开</div>
       </div>`;
   }
 
+  // ====================== 战绩海报（canvas 生成可分享图片） ======================
+  function drawPosterStar(c, cx, cy, R, r) {
+    c.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rad = i % 2 === 0 ? R : r;
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath();
+  }
+  function roundRectCanvas(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+  function posterFillText(c, text, x, y, font, color, align) {
+    c.font = font; c.fillStyle = color; c.textAlign = align || 'left'; c.textBaseline = 'alphabetic';
+    c.fillText(text, x, y);
+  }
+  function buildSharePoster() {
+    const W = 720;
+    const isWin = G.state === 'levelclear';
+    const isLevel = G.mode === 'level' && G.level > 0;
+    const info = G.levelClearInfo || {};
+    const rs = G.lastRunSummary || {};
+    const hero = HEROES.find(h => h.id === (rs.hero || G.hero)) || HEROES[0];
+    const div = lbFindDivision(LB.div) || { icon: '', name: '' };
+    const FONT = '"PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif';
+    const dmg = rs.damage || {};
+    const dmgList = Object.keys(dmg).filter(k => dmg[k] > 0).sort((a, b) => dmg[b] - dmg[a]).slice(0, 4);
+    // 高度随内容自适应（关卡胜利多一行星级，掉兵来源按行数增减）
+    const H = 288 + (isWin ? 76 : 0) + 136 + 84 + 40 + 18 + (dmgList.length ? dmgList.length * 38 + 6 : 56) + 28 + 56 + 110;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const c = cv.getContext('2d');
+    // 背景
+    const bg = c.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#0b1a2e'); bg.addColorStop(0.5, '#071320'); bg.addColorStop(1, '#040b14');
+    c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    let rg = c.createRadialGradient(W * 0.5, 250, 20, W * 0.5, 250, 420);
+    rg.addColorStop(0, isWin ? 'rgba(125, 255, 224, 0.22)' : 'rgba(255, 110, 110, 0.16)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = rg; c.fillRect(0, 0, W, 700);
+    rg = c.createRadialGradient(W * 0.12, H * 0.86, 10, W * 0.12, H * 0.86, 300);
+    rg.addColorStop(0, 'rgba(255, 209, 102, 0.10)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = rg; c.fillRect(0, H * 0.6, W, H * 0.4);
+    // 外框
+    roundRectCanvas(c, 20, 20, W - 40, H - 40, 28);
+    c.strokeStyle = isWin ? 'rgba(125, 255, 224, 0.45)' : 'rgba(255, 140, 140, 0.35)';
+    c.lineWidth = 2; c.stroke();
+    // 顶部品牌栏
+    posterFillText(c, '🐍 贪吃蛇 · 地雷小队', 52, 76, '800 24px ' + FONT, '#7dffe0', 'left');
+    const now = new Date();
+    const dateStr = now.getFullYear() + '.' + String(now.getMonth() + 1).padStart(2, '0') + '.' + String(now.getDate()).padStart(2, '0');
+    posterFillText(c, dateStr, W - 52, 76, '600 20px ' + FONT, 'rgba(160, 180, 220, 0.75)', 'right');
+    // 玩家条
+    roundRectCanvas(c, 52, 104, W - 104, 72, 18);
+    c.fillStyle = 'rgba(255,255,255,0.055)'; c.fill();
+    c.strokeStyle = 'rgba(140, 190, 255, 0.18)'; c.lineWidth = 1.5; c.stroke();
+    c.beginPath(); c.arc(94, 140, 22, 0, Math.PI * 2); c.fillStyle = 'rgba(125, 255, 224, 0.16)'; c.fill();
+    c.font = '24px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(hero.icon || '🪖', 94, 142);
+    posterFillText(c, String(LB.me || '指挥官').slice(0, 12), 130, 134, '800 24px ' + FONT, '#f2f7ff', 'left');
+    posterFillText(c, (div.icon ? div.icon + ' ' : '') + (div.name || '') + ' · ' + hero.name, 130, 160, '600 16px ' + FONT, 'rgba(165, 185, 225, 0.85)', 'left');
+    // 结果标题
+    let headline, tone;
+    if (isWin) { headline = '第 ' + (info.idx || G.level) + ' 关 · 通关！'; tone = '#7dffe0'; }
+    else if (isLevel) { headline = '第 ' + G.level + ' 关 · 挑战失败'; tone = '#ff8f8f'; }
+    else { headline = '无尽模式 · 战报'; tone = '#ffd166'; }
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.font = '900 46px ' + FONT;
+    c.fillStyle = tone;
+    c.shadowColor = tone; c.shadowBlur = 24;
+    c.fillText(headline, W / 2, 250, W - 120);
+    c.shadowBlur = 0;
+    let y = 288;
+    // 星级（关卡胜利）
+    if (isWin) {
+      const stars = info.stars | 0;
+      for (let i = 0; i < 3; i++) {
+        const sx = W / 2 + (i - 1) * 74, sy = y + 26;
+        drawPosterStar(c, sx, sy, 28, 12);
+        if (i < stars) { c.fillStyle = '#ffd166'; c.fill(); c.strokeStyle = '#ffb020'; c.lineWidth = 2; c.stroke(); }
+        else { c.fillStyle = 'rgba(255,255,255,0.06)'; c.fill(); c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 2; c.stroke(); }
+      }
+      y += 76;
+    }
+    // 大数字：关卡=用时；无尽=得分
+    const bigNum = isLevel ? fmtClock(typeof info.playMs === 'number' ? info.playMs : (rs.playMs || rs.durationMs || 0)) : String(rs.score != null ? rs.score : G.score);
+    const bigLabel = isLevel ? (isWin ? '通关用时' : '有效用时') : '本局得分';
+    posterFillText(c, bigLabel, W / 2, y + 18, '700 18px ' + FONT, 'rgba(150, 170, 210, 0.85)', 'center');
+    c.font = '900 92px ' + FONT;
+    const ng = c.createLinearGradient(W / 2 - 160, 0, W / 2 + 160, 0);
+    if (isWin) { ng.addColorStop(0, '#d8ffb0'); ng.addColorStop(0.5, '#7dffe0'); ng.addColorStop(1, '#ffd166'); }
+    else if (isLevel) { ng.addColorStop(0, '#ffd0d0'); ng.addColorStop(1, '#ff7a7a'); }
+    else { ng.addColorStop(0, '#fff1c2'); ng.addColorStop(0.5, '#ffd166'); ng.addColorStop(1, '#ff9d2e'); }
+    c.fillStyle = ng; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText(bigNum, W / 2, y + 108);
+    y += 136;
+    // 四格数据
+    const cells = [];
+    if (isLevel) {
+      cells.push(['星级', ((isWin ? (info.stars | 0) : 0)) + '/3'], ['解救', String(rs.rescued != null ? rs.rescued : G.rescued)], ['最高兵力', String(rs.maxSquad != null ? rs.maxSquad : G.snake.length)], [info.idx === 3 ? '得分' : '击杀', info.idx === 3 ? String(G.score) : String(rs.kills != null ? rs.kills : G.kills)]);
+    } else {
+      cells.push(['最高兵力', String(rs.maxSquad || G.snake.length)], ['解救', String(rs.rescued || 0)], ['击杀', String(rs.kills || 0)], ['击败堡垒', String(rs.bossKills || 0)]);
+    }
+    const gap = 14, cw = (W - 104 - gap * 3) / 4, ch = 84;
+    cells.forEach((it, i) => {
+      const x = 52 + i * (cw + gap);
+      roundRectCanvas(c, x, y, cw, ch, 16);
+      c.fillStyle = 'rgba(255,255,255,0.055)'; c.fill();
+      c.strokeStyle = 'rgba(140, 190, 255, 0.16)'; c.lineWidth = 1.5; c.stroke();
+      posterFillText(c, it[0], x + cw / 2, y + 32, '600 15px ' + FONT, 'rgba(150, 170, 210, 0.9)', 'center');
+      posterFillText(c, it[1], x + cw / 2, y + 68, '800 28px ' + FONT, '#f0f6ff', 'center');
+    });
+    y += ch + 40;
+    // 掉兵来源（横向条形）
+    posterFillText(c, '掉兵来源', 52, y, '800 20px ' + FONT, '#9dffe6', 'left');
+    y += 18;
+    if (!dmgList.length) {
+      posterFillText(c, isWin ? '无伤通关，全员平安！' : '没有减员记录', 52, y + 28, '700 20px ' + FONT, 'rgba(190, 205, 235, 0.9)', 'left');
+      y += 56;
+    } else {
+      const maxV = dmg[dmgList[0]] || 1;
+      dmgList.forEach(k => {
+        const v = dmg[k];
+        posterFillText(c, DMG_SRC_NAMES[k] || k, 52, y + 26, '600 18px ' + FONT, 'rgba(205, 220, 245, 0.95)', 'left');
+        posterFillText(c, String(v), W - 56, y + 26, '800 20px ' + FONT, '#ffb37a', 'right');
+        roundRectCanvas(c, 186, y + 10, W - 256, 18, 9);
+        c.fillStyle = 'rgba(255,255,255,0.08)'; c.fill();
+        const bw = Math.max(10, (W - 256) * (v / maxV));
+        roundRectCanvas(c, 186, y + 10, bw, 18, 9);
+        const bg2 = c.createLinearGradient(186, 0, 186 + bw, 0);
+        bg2.addColorStop(0, '#ff8f5a'); bg2.addColorStop(1, '#ffd166');
+        c.fillStyle = bg2; c.fill();
+        y += 38;
+      });
+      y += 6;
+    }
+    // 一句话点评
+    let comment;
+    if (isWin) {
+      comment = (info.stars | 0) >= 3 ? '完美指挥，全员喝彩！' : (info.stars | 0) === 2 ? '干得漂亮，再快一点就是三星！' : '成功过关，试试零损三星？';
+    } else if (isLevel) {
+      comment = '失败原因：' + failReasonText();
+    } else {
+      const causeLine = { mine: '踩到地雷了', wall: '一直撞墙耗尽了部队', self: '撞到自己人减员了', enemy: '兵力不足被歼灭了', bullet: '被子弹打光了', roamer: '被巡逻兵撞散了', shell: '被堡垒炮弹炸散了', flame: '被火焰吞没了' }[rs.cause || G.cause] || '小队全灭了';
+      comment = '小队覆灭：' + causeLine + ' · 下次再来！';
+    }
+    y += 28;
+    roundRectCanvas(c, 52, y, W - 104, 56, 14);
+    c.fillStyle = isWin ? 'rgba(125, 255, 224, 0.10)' : 'rgba(255, 209, 102, 0.10)'; c.fill();
+    c.font = '700 20px ' + FONT; c.fillStyle = isWin ? '#d6fff4' : '#ffe6b0'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.fillText(comment, W / 2, y + 36, W - 140);
+    // 底部
+    posterFillText(c, '来挑战我的成绩 →', W / 2, H - 84, '600 16px ' + FONT, 'rgba(150, 170, 210, 0.85)', 'center');
+    posterFillText(c, 'jiahanqing85-sys.github.io/snake-mines', W / 2, H - 56, '800 19px ' + FONT, '#7dffe0', 'center');
+    return cv.toDataURL('image/png');
+  }
+  function posterHtml() {
+    return `
+      <div class="panel poster-panel">
+        <h2>📤 战绩海报</h2>
+        <img class="poster-img" src="${ui.posterImg}" alt="战绩海报">
+        <div class="hint">手机上长按图片即可保存 / 转发；电脑上点下方按钮保存</div>
+        <div class="menu-row">
+          <button type="button" class="btn btn-sm" id="ovPosterSave">💾 保存图片</button>
+          <button type="button" class="btn-ghost" id="ovPosterBack">← 返回结算</button>
+        </div>
+      </div>`;
+  }
+  function openSharePoster() {
+    try {
+      ui.posterImg = buildSharePoster();
+      renderOverlay();
+    } catch (e) {
+      setMenuToast('生成海报失败：' + (e && e.message ? e.message : e));
+    }
+  }
+  function savePosterImage() {
+    if (!ui.posterImg) return;
+    try {
+      const a = document.createElement('a');
+      a.href = ui.posterImg;
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      a.download = 'snake-squad-战绩-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.png';
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch (e) { setMenuToast('保存失败，请长按图片保存'); }
+  }
+
   function renderOverlay() {
-    if (G.state === 'playing' || G.state === 'dying' || G.state === 'intro') {
+    if (G.state === 'playing' || G.state === 'dying' || G.state === 'intro' || G.state === 'levelwin') {
       overlay.classList.add('hidden');
       return;
     }
     overlay.classList.remove('hidden');
+    if (ui.posterImg) { overlay.innerHTML = posterHtml(); bindOverlayUi(); return; }
 
     if (G.state === 'ready') {
       if (ui.view === 'leaderboard') overlay.innerHTML = leaderboardHtml();
@@ -9945,6 +10449,9 @@
       return el;
     };
     const back = () => { ui.view = G.state === 'over' ? 'over' : 'main'; renderOverlay(); };
+    // 战绩海报面板（任何结算状态下都可能出现）
+    onEl('ovPosterBack', () => { ui.posterImg = null; renderOverlay(); });
+    onEl('ovPosterSave', savePosterImage);
     // 开始 / 继续 / 再次出击 / 进入无尽
     onEl('ovBtn', (ev) => {
       if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
@@ -10039,6 +10546,7 @@
     } else if (G.state === 'over') {
       onEl('ovReplayLevel', () => { ensureAudio(); restartRun(); }); // 关卡失败：重来
       onEl('ovExportLog', () => { const n = exportRunLogs(); setMenuToast('已导出 ' + n + ' 局对局记录（JSON 已下载）'); });
+      onEl('ovShareCard', openSharePoster); // 生成战绩海报
       onEl('ovBackMenu', backToMenu);
       onEl('ovLevelsBack', backToLevels);
       onEl('ovLb', () => { ui.view = 'leaderboard'; ui.lbTab = LB.div; renderOverlay(); });
@@ -10050,6 +10558,7 @@
       onEl('ovNextLevel', () => { ensureAudio(); const info = G.levelClearInfo || { idx: G.level || 1 }; startLevel(info.idx + 1); });
       onEl('ovLevelsBack', backToLevels); // 返回 → 关卡列表
       onEl('ovBtn', () => { ensureAudio(); startGame(); }); // 第 4 关：下一关＝无尽模式
+      onEl('ovShareCard', openSharePoster); // 生成战绩海报
     }
   }
 
@@ -10094,6 +10603,7 @@
       ensureAudio();
       if (G.state === 'ready') requestEndlessStart();
       else if (G.state === 'over') restartRun();
+      else if (G.state === 'levelwin') { G.victoryT = 0; } // 跳过喝彩演出，直接进结算
       else if (G.state === 'levelclear') advanceLevelAfterClear();
       else if (G.state === 'intro') skipIntro();
       else if (G.state === 'playing') { if (!cutsceneActive()) pause(); } // 演出不可打断：空格不跳过
@@ -10108,6 +10618,7 @@
       else if (G.state === 'paused') resume();
       else if (G.state === 'ready') requestEndlessStart();
       else if (G.state === 'over') restartRun();
+      else if (G.state === 'levelwin') { G.victoryT = 0; } // 跳过喝彩演出，直接进结算
       else if (G.state === 'levelclear') advanceLevelAfterClear();
       return;
     }
@@ -10118,7 +10629,7 @@
       return;
     }
     if (k === 'r') {
-      if (!e.repeat && G.state !== 'dying' && !cutsceneActive()) restartRun(); // 演出不可打断
+      if (!e.repeat && G.state !== 'dying' && G.state !== 'levelwin' && !cutsceneActive()) restartRun(); // 演出不可打断
     }
   });
 
@@ -10127,6 +10638,7 @@
   let touchStart = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (G.state === 'intro') skipIntro(); // 入场动画期间点一下画面＝提前开始
+    if (G.state === 'levelwin') { G.victoryT = 0; return; } // 喝彩演出期间点一下画面＝跳过演出直接结算
     if (cutsceneActive()) return; // 演出不可打断：点画面不跳过
     if (TOUCH_UI || e.pointerType === 'touch') { touchStart = null; return; }
     touchStart = { x: e.clientX, y: e.clientY, id: e.pointerId };
@@ -10278,6 +10790,7 @@
     else if (G.state === 'paused') resume();
     else if (G.state === 'ready') requestEndlessStart();
     else if (G.state === 'over') restartRun();
+    else if (G.state === 'levelwin') { G.victoryT = 0; } // 跳过喝彩演出，直接进结算
     else if (G.state === 'levelclear') advanceLevelAfterClear();
   };
   const onMuteClick = (btn) => {
@@ -10313,7 +10826,7 @@
 
   // ====================== 启动 ======================
   // 调试 / 自动化测试用的小接口（不影响游戏）
-  window.__gameApi = { spawnHostage, spawnRoamer, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, shootInterval: shootIntervalMs, runLogs: runLogLoad, exportRunLogs, levels: { load: levelsLoad, cleared: levelCleared, unlockedBy: levelUnlockedBy, tutorialDone, endlessUnlocked, heroSwitchUnlocked, setProgress: setLevelsProgressForTest, unlockTutorial: unlockTutorialForTest, startLevel, startEndless: startGame, restartRun, requestEndlessStart, winLevel, advanceLevelAfterClear, cutsceneActive, finishCutscene, skipCutscene: () => finishCutscene(true) }, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
+  window.__gameApi = { spawnHostage, spawnRoamer, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, shootInterval: shootIntervalMs, runLogs: runLogLoad, exportRunLogs, buildSharePoster, openSharePoster, levels: { load: levelsLoad, cleared: levelCleared, unlockedBy: levelUnlockedBy, tutorialDone, endlessUnlocked, heroSwitchUnlocked, setProgress: setLevelsProgressForTest, unlockTutorial: unlockTutorialForTest, startLevel, startEndless: startGame, restartRun, requestEndlessStart, winLevel, advanceLevelAfterClear, cutsceneActive, finishCutscene, skipCutscene: () => finishCutscene(true) }, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
   resetBoard();
   renderOverlay();
   updateHUD();
