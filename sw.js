@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v25'; // v25: cracked armor costs only remaining durability; boss warn shows ⚠ 堡垒来袭!; hound next-cell warning removed; phase2 hound 25%; simpler tower art, bigger HP badge & boss HP bar, no cost badges; richer armor plates; prison shows prisoners shouting 救命
+const CACHE = 'snake-squad-pwa-v26'; // v26: boss low-HP (<=25%) exhausted effect: rising smoke, sparks, flicker dimming & red pulse
 const ASSETS = [
   './snake-mines.html',
   './index.html',
