@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v37'; // v37: enemy towers minimum HP now 2 (2~3 normally, 3~4 after defeating a fortress)
+const CACHE = 'snake-squad-pwa-v38'; // v38: improved sandstorm visuals + lower visibility (22%); new volcano map (lava eruptions + growing outer lava sea up to 3 rings at 2nd boss)
 const ASSETS = [
   './snake-mines.html',
   './index.html',
