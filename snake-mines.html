@@ -762,7 +762,8 @@
   const MAX_ENEMIES = 2;      // 场上最多同时存在的敌军阵地
   const ENEMY_SIZE = 3;       // 敌军阵地占 3x3 = 9 格
   const TOWER_MIN_GAP = 2;    // 塔与塔、塔与堡垒之间至少间隔 2 格（空格）
-  const ENEMY_HP_MAX = 3;     // 敌人血量随机 1 ~ 3
+  const ENEMY_HP_MAX = 3;     // 敌人血量随机 2 ~ 3（最低 2 血）
+  const ENEMY_HP_MIN = 2;     // 敌方塔最低血量
   const ARMOR_EXTRA = 3;      // 从带护甲的一面撞击，额外消耗最多 3 名士兵（按该面剩余装甲抵挡值）
   const ARMOR_DURA = 3;       // 普通塔：每面装甲的「抵挡值」（被子弹命中每次 −1，不掉血；≤50% 时出现裂痕；归零破碎）
   const BOSS_ARMOR_DURA = 4;  // 堡垒：每面装甲的「抵挡值」
@@ -2064,9 +2065,9 @@
     if (G.enemies.length >= enemyCap()) return false;
     const spot = pickEnemySpot();
     if (!spot) return false;
-    // 血量随机 1 ~ 3（击败 BOSS 后全体 +1 → 2 ~ 4）
+    // 血量最低 2 血：随机 2 ~ 3（击败 BOSS 后全体 +1 → 3 ~ 4）
     const hpBonus = G.bossDefeated ? 1 : 0;
-    const hp = 1 + Math.floor(Math.random() * ENEMY_HP_MAX) + hpBonus;
+    const hp = ENEMY_HP_MIN + Math.floor(Math.random() * (ENEMY_HP_MAX - ENEMY_HP_MIN + 1)) + hpBonus;
     // 随机 1 ~ 3 面有护甲（击败堡垒后 +1 面，但 3x3 敌人护甲最多只有 3 面）
     const sides = ['top', 'bottom', 'left', 'right'];
     for (let i = sides.length - 1; i > 0; i--) {
@@ -10391,7 +10392,7 @@
             <span><i class="dot prison"></i>监狱（小概率 · 我方 3×3 · 占人质名额不占塔名额）：碰到解救 3 名人质 +3 兵 +30 分</span>
             <span><i class="dot bomb"></i>炸药包（道具·限时 12 秒）：失去一半部队（可格挡），大范围敌人 −5 血，并炸毁范围内地雷/人质/监狱</span>
             <span><i class="dot hostage"></i>道具类（炸药包 / 狙击枪 / 火箭筒）统一为限时道具：约 12 秒消失、带倒计时环、最后 3.5 秒闪烁、场景上最多同时 1 个随机刷新<br>我方有利物（人质 / 监狱 / 道具）场上最多同时 4 个</span>
-            <span><i class="dot enemy"></i>塔（3×3 敌人这一类）：血量 1~3（❤ 图标 + 数字）· 护甲 1~3 面（装甲显示抵挡值，子弹每次 −1，≤50% 出现裂纹，归零破碎；能否打掉用外框发光表示（青色=兵力足够，红色=兵力不足；撞装甲面只按该面剩余抵挡值多耗兵））；塔与塔、塔与堡垒之间至少间隔 2 格；炮塔初始射速降低，随轮次（已击败堡垒数）逐轮加快</span>
+            <span><i class="dot enemy"></i>塔（3×3 敌人这一类）：血量 2~3（❤ 图标 + 数字，最低 2 血）· 护甲 1~3 面（装甲显示抵挡值，子弹每次 −1，≤50% 出现裂纹，归零破碎；能否打掉用外框发光表示（青色=兵力足够，红色=兵力不足；撞装甲面只按该面剩余抵挡值多耗兵））；塔与塔、塔与堡垒之间至少间隔 2 格；炮塔初始射速降低，随轮次（已击败堡垒数）逐轮加快</span>
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：700 分刷新（先全屏警报）· 4×4 · 20 血；击败后再获得 700+100×轮次 分刷新下一轮更强形态；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
