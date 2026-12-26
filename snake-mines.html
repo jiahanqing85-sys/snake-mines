@@ -949,6 +949,24 @@
   const VOLCANO_LAVA_TICK = 500;         // 站在岩浆上每 0.5 秒 −1 兵（铁头可挡）
   const VOLCANO_RING_MAX = 3;            // 外围岩浆海最多吞噬 3 圈
   const VOLCANO_RING_MS = 150000;        // 未到第二个堡垒时：约 150 秒内纵向/横向逐步涨满 3 圈
+  const VOLCANO_POOL_R_MIN = 1.3, VOLCANO_POOL_R_MAX = 1.8; // 喷发岩浆池：圆形半径（格）
+  const VOLCANO_BURN_TICK = 800;         // 外围岩浆海里的敌人/小怪/人质：每 0.8 秒 −1 血（按血量直到死亡）
+  // ---- 沙漠地图专属：蝎子王（Boss，代替堡垒 1；Boss 2 为加强版）----
+  const SCORP_TAIL_SHAKE_MS = 560;       // 抖动尾巴（发射尖刺前摇）时长
+  const SCORP_T2_TAIL_SHAKE_MS = 440;
+  const SCORP_SPIKE_N = 3;               // 每次抖动发射 3 颗尖刺
+  const SCORP_T2_SPIKE_N = 5;            // 加强版：5 颗
+  const SCORP_SPIKE_SPREAD = 0.26;       // 尖刺扇形间隔（弧度）
+  const SCORP_SPIKE_SPEED = 8.5;         // 尖刺速度（格/秒）
+  const SCORP_T2_SPIKE_SPEED = 9.5;
+  const SCORP_CHARGE_WIND_MS = 780;      // 蓄力时长
+  const SCORP_T2_CHARGE_WIND_MS = 600;
+  const SCORP_CHARGE_STEP_MS = 42;       // 冲撞每移动 1 格的间隔
+  const SCORP_T2_CHARGE_STEP_MS = 30;
+  const SCORP_STUN_MS = 2000;            // 撞墙反弹后的眩晕时长
+  const SCORP_MINE_DMG = 2;              // 冲撞撞到地雷额外扣 2 血
+  const SCORP_SKILL_GAP = 2600;          // 两个技能之间的间隔
+  const SCORP_T2_SKILL_GAP = 1900;
   const BOSS_EXPOSE_MS = 4000;    // 每次扫射/炮击后，朝向玩家的半边护甲失效时间
   const BOSS_KILL_SCORE = 300;    // 击败 BOSS 得分
   const POST_BOSS_ROAMER_CAP = 5; // 击败 BOSS 后：巡逻兵上限 3 → 5
@@ -1629,6 +1647,7 @@
     volcanoMaxed: false, // 第二个堡垒出现后：外围岩浆海锁定最大 3 圈
     lavaTimer: 0,     // 火山地图：下一波喷发倒计时
     lavaTick: 0,      // 踩在岩浆上的扣血节拍计时（ms）
+    lavaBurnT: 0,     // 外围岩浆海灼烧敌人/小怪/人质的节拍计时（ms）
     lowProbBag: [],   // 低概率人质「伪随机袋」：一轮内不重复，全部出过后再洗牌
     newBest: false,
     runResult: null,  // 本局结算的排名变化信息（lbRecordRun 的返回值）
@@ -1764,9 +1783,9 @@
     return bonus;
   }
   // 巡逻兵 / 猎犬怪的击杀得分与移动间隔
-  function roamerScore(r) { return r && r.kind === 'hound' ? HOUND_SCORE : 20; }
-  function roamerStepBase(r) { return r && r.kind === 'hound' ? HOUND_STEP_MS : ROAMER_STEP_MS; }
-  function roamerName(r) { return r && r.kind === 'hound' ? '猎犬' : ''; }
+  function roamerScore(r) { return r && (r.kind === 'hound' || r.kind === 'scorpion') ? HOUND_SCORE : 20; }
+  function roamerStepBase(r) { return r && (r.kind === 'hound' || r.kind === 'scorpion') ? HOUND_STEP_MS : ROAMER_STEP_MS; }
+  function roamerName(r) { return r && r.kind === 'hound' ? '猎犬' : (r && r.kind === 'scorpion' ? '小蝎子' : ''); }
   // 刺客斩杀刀光：记录一道新月形斩痕特效（大号用于斩杀堡垒），并迸溅冷色火花
   function addSlashFx(cx, cy, big) {
     G.slashes.push({
@@ -2239,8 +2258,9 @@
     if (G.roamers.length >= roamerCap()) return false;
     const cell = pickRoamerCell();
     if (!cell) return false;
-    // 击败第一个堡垒后：巡逻兵刷新时按阶段概率变成移动更快的「猎犬怪」
-    const kind = (G.bossDefeated && Math.random() < houndSpawnChance()) ? 'hound' : 'roamer';
+    // 击败第一个堡垒后：巡逻兵刷新时按阶段概率变成移动更快的「猎犬怪」（沙漠地图里由小蝎子代替）
+    let kind = (G.bossDefeated && Math.random() < houndSpawnChance()) ? 'hound' : 'roamer';
+    if (kind === 'hound' && G.mapTheme === 'desert') kind = 'scorpion';
     const r = {
       x: cell.x, y: cell.y, px: cell.x, py: cell.y, kind: kind,
       state: 'arming', armT: ROAMER_ARM_MS, hp: ROAMER_HP,
@@ -2279,8 +2299,11 @@
     for (const ft of G.flameTowers) { // 火焰塔占的 3×3 格子也绕开
       for (let dy = 0; dy < FLAME_SIZE; dy++) for (let dx = 0; dx < FLAME_SIZE; dx++) blocked.add(keyOf(ft.x + dx, ft.y + dy));
     }
-    // 不踩在人质格子上，免得把人质堵死
-    for (const h of G.hostages) blocked.add(keyOf(h.x, h.y));
+    // 不踩在人质格子上，免得把人质堵死（小蝎子除外：它会经过普通人质并将其击杀）
+    for (const h of G.hostages) {
+      if (r.kind === 'scorpion' && (h.type || 'normal') === 'normal') continue;
+      blocked.add(keyOf(h.x, h.y));
+    }
 
     const start = keyOf(r.x, r.y), goal = keyOf(head.x, head.y);
     const prev = new Map();
@@ -2466,6 +2489,7 @@
     G.volcanoMaxed = false;
     G.lavaTimer = VOLCANO_ERUPT_FIRST;
     G.lavaTick = 0;
+    G.lavaBurnT = 0;
     G.level = 0;
     G.levelTowerTotal = 0;
     G.levelMiniSpawned = false;
@@ -3177,6 +3201,13 @@
       G.shake = 12;
       burstCell(x, y, ['#ffb703', '#ff5a36', '#ffe066', '#ffffff'], 36, 1.35);
       sfx('boom');
+    } else if (cause === 'bossCharge') {
+      G.shake = 14;
+      const ccx = (Math.max(0, Math.min(COLS - 1, x)) + 0.5) * CELL;
+      const ccy = (Math.max(0, Math.min(ROWS - 1, y)) + 0.5) * CELL;
+      G.shock = { x: ccx, y: ccy, t: 0 };
+      burstAt(ccx, ccy, ['#ffb37a', '#ffd166', '#ff5a36', '#ffffff'], 40, 1.4);
+      sfx('boom');
     } else if (cause === 'mutual') {
       G.shake = 16;
       const mcx = (Math.max(0, Math.min(COLS - 1, x)) + 0.5) * CELL;
@@ -3210,6 +3241,443 @@
     updateHUD();
   }
 
+  // ====================== 蝎子王（沙漠地图 Boss，代替堡垒 1；Boss2 为加强版） ======================
+  // 技能 1：间歇抖动尾巴——每次抖动向玩家方向扇形发射 3 颗尖刺（加强版 5 颗、更快）；
+  // 技能 2：蓄力后朝玩家直线冲撞——破坏路径上的一切（地雷会炸掉并让蝎王额外 −2 血；人质/道具/仙人掌/小怪/塔/监狱全被摧毁；
+  //          撞到墙则往回反弹并被眩晕 2 秒）；冲撞途中撞到我方士兵会减员。
+  function isScorpionBoss(b) { return !!(b && b.kind === 'scorpion'); }
+  function updateScorpionBoss(b, dt) {
+    const t2 = b.tier === 2;
+    const gap = t2 ? SCORP_T2_SKILL_GAP : SCORP_SKILL_GAP;
+    if (b.tailFxT > 0) b.tailFxT = Math.max(0, b.tailFxT - dt);
+    if (b.scState === 'idle') {
+      b.scTimer -= dt;
+      if (b.scTimer <= 0) {
+        // 交替释放：尾部尖刺 → 蓄力冲撞 → 尾部尖刺 …
+        if ((b.scSeq || 0) % 2 === 0) {
+          b.scState = 'spikeWind';
+          b.scWindMax = t2 ? SCORP_T2_TAIL_SHAKE_MS : SCORP_TAIL_SHAKE_MS;
+          b.scWind = b.scWindMax;
+          b.scSeq = (b.scSeq || 0) + 1;
+          sfx('gunCharge');
+        } else {
+          b.scState = 'chargeWind';
+          b.scWindMax = t2 ? SCORP_T2_CHARGE_WIND_MS : SCORP_CHARGE_WIND_MS;
+          b.scWind = b.scWindMax;
+          b.scSeq = (b.scSeq || 0) + 1;
+          // 锁定冲撞方向：沿蛇头相对蝎王中心的主轴（水平 / 垂直）
+          const head = G.snake[0];
+          const dx = head ? head.x - (b.x + (BOSS_SIZE - 1) / 2) : 1;
+          const dy = head ? head.y - (b.y + (BOSS_SIZE - 1) / 2) : 0;
+          if (Math.abs(dx) >= Math.abs(dy)) b.scDir = { x: dx >= 0 ? 1 : -1, y: 0 };
+          else b.scDir = { x: 0, y: dy >= 0 ? 1 : -1 };
+          sfx('shellCharge');
+        }
+      }
+    } else if (b.scState === 'spikeWind') {
+      b.scWind -= dt;
+      if (b.scWind <= 0) {
+        // 抖动尾巴：向蛇头方向扇形发射尖刺
+        const c = bossCenterPixel(b);
+        const hp = currentHeadPixel();
+        const base = Math.atan2(hp.y - c.y, hp.x - c.x);
+        const n = t2 ? SCORP_T2_SPIKE_N : SCORP_SPIKE_N;
+        const spd = (t2 ? SCORP_T2_SPIKE_SPEED : SCORP_SPIKE_SPEED) * CELL;
+        for (let k = 0; k < n; k++) {
+          const a = base + (k - (n - 1) / 2) * SCORP_SPIKE_SPREAD;
+          G.bullets.push({
+            x: c.x + Math.cos(a) * 28,
+            y: c.y + Math.sin(a) * 28,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            r: 4.5,
+            bossGun: true,
+            bossSpike: true,
+          });
+        }
+        b.tailFxT = 260;
+        b.flash = 90;
+        sfx('shot');
+        b.scState = 'idle';
+        b.scTimer = gap;
+      }
+    } else if (b.scState === 'chargeWind') {
+      b.scWind -= dt;
+      if (b.scWind <= 0) {
+        b.scState = 'charging';
+        b.chargeT = 0;
+      }
+    } else if (b.scState === 'charging') {
+      // 冲撞：每 stepMs 向前移动 1 格，碾压路径上的一切
+      b.chargeT -= dt;
+      let guard = 0;
+      while (b.scState === 'charging' && b.chargeT <= 0 && guard++ < 8) {
+        b.chargeT += (t2 ? SCORP_T2_CHARGE_STEP_MS : SCORP_CHARGE_STEP_MS);
+        scorpionChargeStep(b);
+        if (G.state !== 'playing' || G.boss !== b) return;
+      }
+    } else if (b.scState === 'stun') {
+      b.stunT -= dt;
+      if (b.stunT <= 0) {
+        b.stunT = 0;
+        b.scState = 'idle';
+        b.scTimer = gap;
+      }
+    }
+  }
+  // 蝎王冲撞走 1 格：撞墙反弹 + 眩晕 2 秒；路上摧毁地雷(−2 血)/人质/道具/仙人掌/小怪/塔/监狱，并撞伤我方士兵
+  function scorpionChargeStep(b) {
+    const dir = b.scDir || { x: 1, y: 0 };
+    const nx = b.x + dir.x, ny = b.y + dir.y;
+    const c0 = bossCenterPixel(b);
+    // 撞墙：往回反弹一下，然后眩晕 2 秒
+    if (nx < 0 || ny < 0 || nx > COLS - BOSS_SIZE || ny > ROWS - BOSS_SIZE) {
+      b.scDir = { x: -dir.x, y: -dir.y };
+      b.scState = 'stun';
+      b.stunT = SCORP_STUN_MS;
+      b.stunTMax = SCORP_STUN_MS;
+      b.chargeT = 0;
+      G.shake = Math.max(G.shake, 14);
+      G.shock = { x: c0.x, y: c0.y, t: 0 };
+      burstAt(c0.x, c0.y, ['#ffd166', '#ffb37a', '#ffffff', '#8a7f86'], 30, 1.3);
+      addFloater(c0.x, b.y * CELL - 14, '撞墙反弹 · 眩晕 2 秒!', '#ffd166');
+      sfx('thud');
+      sfx('armorBreak');
+      updateHUD();
+      return;
+    }
+    b.x = nx; b.y = ny;
+    const bc = bossCenterPixel(b);
+    G.shake = Math.max(G.shake, 5);
+    // 本次冲进的新进入的一行/列（4 格）上的东西全部撞毁
+    const cells = [];
+    if (dir.x !== 0) {
+      const colX = dir.x > 0 ? nx + BOSS_SIZE - 1 : nx;
+      for (let y = b.y; y < b.y + BOSS_SIZE; y++) cells.push({ x: colX, y });
+    } else {
+      const rowY = dir.y > 0 ? ny + BOSS_SIZE - 1 : ny;
+      for (let x = b.x; x < b.x + BOSS_SIZE; x++) cells.push({ x, y: rowY });
+    }
+    const setC = new Set(cells.map(c => keyOf(c.x, c.y)));
+    // 积灰扬尘（冲撞尾迹）
+    for (const c of cells) burstCell(c.x, c.y, ['#c9b89a', '#9a8c76', '#ffb37a'], 4, 0.6);
+    // 地雷：炸掉并额外扣 2 血
+    for (let i = G.mines.length - 1; i >= 0; i--) {
+      const m = G.mines[i];
+      if (!setC.has(keyOf(m.x, m.y))) continue;
+      G.mines.splice(i, 1);
+      const mx = (m.x + 0.5) * CELL, my = (m.y + 0.5) * CELL;
+      burstCell(m.x, m.y, ['#ff5a36', '#ffb703', '#fff3b0', '#ffffff'], 20, 1.35);
+      G.shock = { x: mx, y: my, t: 0 };
+      G.shake = Math.max(G.shake, 10);
+      b.hp = Math.max(0, b.hp - SCORP_MINE_DMG);
+      b.hitT = Math.max(b.hitT || 0, 170);
+      addFloater(mx, my - 14, `踩雷! 蝎王 −${SCORP_MINE_DMG} 血`, '#ff9a8f');
+      sfx('boom');
+      if (b.hp <= 0) { defeatBoss(b, 'skill'); return; }
+    }
+    // 人质：撞飞
+    for (let i = G.hostages.length - 1; i >= 0; i--) {
+      const h = G.hostages[i];
+      if (!setC.has(keyOf(h.x, h.y))) continue;
+      G.hostages.splice(i, 1);
+      burstCell(h.x, h.y, ['#ffd166', '#ffb020', '#ff8f8f', '#ffffff'], 12, 0.95);
+      addFloater((h.x + 0.5) * CELL, h.y * CELL + 4, '人质被撞飞!', '#ff9a8f');
+    }
+    // 道具
+    for (let i = G.items.length - 1; i >= 0; i--) {
+      const it = G.items[i];
+      if (!setC.has(keyOf(it.x, it.y))) continue;
+      burstCell(it.x, it.y, ['#ffd166', '#ff8a3c', '#ffffff'], 10, 0.9);
+      G.items.splice(i, 1);
+    }
+    // 沙漠仙人掌
+    if (G.bushes && G.bushes.length) {
+      for (let i = G.bushes.length - 1; i >= 0; i--) {
+        const cb = G.bushes[i];
+        if (!setC.has(keyOf(cb.x, cb.y))) continue;
+        burstCell(cb.x, cb.y, ['#7fae4a', '#c9e08a', '#ffd166'], 10, 0.9);
+        G.bushes.splice(i, 1);
+      }
+    }
+    // 小怪（巡逻兵 / 猎犬 / 小蝎子）
+    for (let i = G.roamers.length - 1; i >= 0; i--) {
+      const r = G.roamers[i];
+      if (!setC.has(keyOf(r.x, r.y))) continue;
+      burstCell(r.x, r.y, ['#ff5a36', '#ffb703', '#fff3b0'], 12, 1.0);
+      G.roamers.splice(i, 1);
+    }
+    // 其他塔
+    for (let i = G.enemies.length - 1; i >= 0; i--) {
+      const e = G.enemies[i];
+      let hit = false;
+      for (let dy = 0; dy < ENEMY_SIZE && !hit; dy++) for (let dx = 0; dx < ENEMY_SIZE && !hit; dx++) if (setC.has(keyOf(e.x + dx, e.y + dy))) hit = true;
+      if (!hit) continue;
+      const ecx = (e.x + ENEMY_SIZE / 2) * CELL, ecy = (e.y + ENEMY_SIZE / 2) * CELL;
+      spawnUnitDeathFx('tower', ecx, ecy);
+      burstAt(ecx, ecy, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 26, 1.3);
+      G.enemies.splice(i, 1);
+    }
+    // 监狱
+    if (G.prison) {
+      let hit = false;
+      for (let dy = 0; dy < ENEMY_SIZE && !hit; dy++) for (let dx = 0; dx < ENEMY_SIZE && !hit; dx++) if (setC.has(keyOf(G.prison.x + dx, G.prison.y + dy))) hit = true;
+      if (hit) {
+        burstAt((G.prison.x + ENEMY_SIZE / 2) * CELL, (G.prison.y + ENEMY_SIZE / 2) * CELL, ['#9fd0ff', '#ffd166', '#ff5a36', '#ffffff'], 24, 1.2);
+        G.prison = null;
+      }
+    }
+    // 撞到我方士兵：每个撞上的士兵 −1 兵（铁头可挡）
+    let hitSquad = 0;
+    for (const s of G.snake) if (setC.has(keyOf(s.x, s.y))) hitSquad++;
+    if (hitSquad > 0) {
+      const res = damageSquad(hitSquad, 'bossCharge');
+      if (res.lost > 0) {
+        burstAt(bc.x, bc.y, ['#ff5a36', '#ffb703', '#ffe066', '#ffffff'], 16, 1.2);
+        addFloater(bc.x, bc.y - 10, `被蝎王撞飞 −${res.lost} 兵`, '#ff9a8f');
+        G.shake = Math.max(G.shake, 9);
+        sfx('hurt');
+      } else if (res.blocked > 0) {
+        addFloater(bc.x, bc.y - 10, '铁头格挡!', '#bfe4ff');
+        sfx('clank');
+      }
+      if (G.snake.length <= 0) { die('bossCharge', Math.floor(bc.x / CELL), Math.floor(bc.y / CELL)); return; }
+      updateHUD();
+    }
+  }
+  // 蝎子王绘制（4x4 区域）：沙金色蝎子——双螯、八足、分节甲壳、上翘毒尾 + 毒刺；眩晕时头顶转星星；冲撞前有方向预警
+  function drawScorpionBoss(b, t) {
+    const x0 = b.x * CELL, y0 = b.y * CELL, W = BOSS_SIZE * CELL;
+    const cx = x0 + W / 2, cy = y0 + W / 2;
+    const t2 = b.tier === 2;
+    const S = W / 84; // 以 84 为基准半径的缩放系数
+    const dir = b.scDir || { x: 1, y: 0 };
+    // ---- 冲撞方向预警 / 冲撞拖影 / 眩晕星星（世界坐标） ----
+    if (b.scState === 'chargeWind') {
+      const k = 1 - Math.max(0, b.scWind) / (b.scWindMax || 1);
+      const pulse = 0.5 + 0.5 * Math.sin(t / 60);
+      ctx.save();
+      ctx.globalAlpha = 0.12 + 0.18 * k + 0.08 * pulse;
+      ctx.fillStyle = t2 ? '#ff4a8a' : '#ff5a3c';
+      let lx0, ly0, lw, lh;
+      if (dir.x > 0) { lx0 = x0 + W; ly0 = y0; lw = SIZE_W - lx0; lh = W; }
+      else if (dir.x < 0) { lx0 = 0; ly0 = y0; lw = x0; lh = W; }
+      else if (dir.y > 0) { lx0 = x0; ly0 = y0 + W; lw = W; lh = SIZE_H - ly0; }
+      else { lx0 = x0; ly0 = 0; lw = W; lh = y0; }
+      if (lw > 0 && lh > 0) ctx.fillRect(lx0, ly0, lw, lh);
+      ctx.globalAlpha = 0.75;
+      ctx.strokeStyle = t2 ? 'rgba(255, 150, 200, 0.9)' : 'rgba(255, 190, 110, 0.9)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([12, 9]);
+      ctx.lineDashOffset = -(t / 28) % 21;
+      ctx.strokeRect(lx0 + 2, ly0 + 2, Math.max(0, lw - 4), Math.max(0, lh - 4));
+      ctx.restore();
+    }
+    if (b.scState === 'charging') {
+      // 速度线拖影
+      ctx.save();
+      ctx.strokeStyle = t2 ? 'rgba(255, 170, 210, 0.5)' : 'rgba(255, 214, 150, 0.5)';
+      ctx.lineWidth = 3; ctx.lineCap = 'round';
+      for (let q = 0; q < 5; q++) {
+        const off = (q - 2) * W * 0.19;
+        const px0 = cx + (dir.x === 0 ? off : -dir.x * (W * 0.5 + 16));
+        const py0 = cy + (dir.y === 0 ? off : -dir.y * (W * 0.5 + 16));
+        const len = 26 + (q % 2) * 14;
+        ctx.beginPath();
+        ctx.moveTo(px0, py0);
+        ctx.lineTo(px0 - dir.x * len, py0 - dir.y * len);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // ---- 蝎子本体 ----
+    ctx.save();
+    ctx.translate(cx, cy);
+    // 落地阴影
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+    ctx.beginPath(); ctx.ellipse(0, 8 * S, 33 * S, 25 * S, 0, 0, Math.PI * 2); ctx.fill();
+    // 朝向：头部朝向玩家（蓄力/冲撞时朝向冲撞方向）
+    let facing = Math.atan2(currentHeadPixel().y - cy, currentHeadPixel().x - cx);
+    if (b.scState === 'chargeWind' || b.scState === 'charging') facing = Math.atan2(dir.y, dir.x);
+    ctx.save();
+    ctx.rotate(facing + Math.PI / 2); // 本地设计：头朝上（-y）
+    if (b.hitT > 0) ctx.translate(Math.sin(t * 0.09) * 3.2 * Math.min(1, b.hitT / 170), 0);
+    if (b.scState === 'chargeWind') ctx.translate(Math.sin(t * 0.08) * 1.8, Math.cos(t * 0.07) * 1.8);
+    if (b.scState === 'stun') ctx.translate(Math.sin(t * 0.05) * 1.5, 0);
+    const bodyTop = t2 ? '#c93a6a' : '#b8702a';      // 甲壳主色
+    const bodyMid = t2 ? '#8a2350' : '#8a5220';
+    const bodyTip = t2 ? '#4a1030' : '#4a2a10';
+    const glowCol = t2 ? 'rgba(255, 80, 160, 0.85)' : 'rgba(255, 140, 40, 0.75)';
+    ctx.shadowColor = glowCol;
+    ctx.shadowBlur = 16;
+    // 八条腿（每侧 4 条，随移动轻微摆动）
+    const stepPh = Math.sin(t / 120 + (b.scState === 'charging' ? t / 40 : 0));
+    ctx.strokeStyle = t2 ? '#6a1a3a' : '#5a3418';
+    ctx.lineWidth = 4.2 * S; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const sgn of [-1, 1]) {
+      for (let q = 0; q < 4; q++) {
+        const ly = -16 + q * 12;
+        const sw = Math.sin(t / 130 + q * 1.6 + (sgn > 0 ? Math.PI : 0)) * (b.scState === 'charging' ? 1.5 : 3);
+        ctx.beginPath();
+        ctx.moveTo(sgn * 18 * S, ly * S);
+        ctx.lineTo(sgn * (31 + sw * 0.5) * S, (ly - 6) * S);
+        ctx.lineTo(sgn * (40 + sw) * S, (ly + 4) * S);
+        ctx.stroke();
+      }
+    }
+    // 毒尾（从背后翘起，绕到头顶上方；抖动尾巴时高速摆动）
+    const shaking = b.scState === 'spikeWind' || (b.tailFxT || 0) > 0;
+    const tailSway = shaking ? Math.sin(t / 26) * 0.55 : Math.sin(t / 520) * 0.12;
+    ctx.save();
+    ctx.translate(0, 26 * S);
+    ctx.rotate(tailSway);
+    // 尾节（由粗到细的圆节）
+    const ses = 7;
+    for (let q = 0; q < ses; q++) {
+      const k = q / (ses - 1);
+      const tx = Math.sin(k * 2.2) * 10 * S;      // 向一侧弯出弧线再收回
+      const ty = (-14 - k * 44) * S;
+      const rr = (9.5 - k * 5.2) * S;
+      ctx.fillStyle = q % 2 ? bodyMid : bodyTop;
+      ctx.strokeStyle = 'rgba(30, 12, 6, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(tx, ty, rr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    // 毒刺（末端大针 + 发光毒液尖）
+    const stX = Math.sin(2.2) * 10 * S, stY = (-14 - 44) * S;
+    ctx.fillStyle = t2 ? '#ffd1ea' : '#3a2412';
+    ctx.beginPath();
+    ctx.moveTo(stX - 5 * S, stY + 3 * S);
+    ctx.lineTo(stX + 5 * S, stY + 3 * S);
+    ctx.lineTo(stX + Math.sin(2.2) * 4 * S, stY - 15 * S);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = t2 ? '#ffffff' : '#ffe08a';
+    ctx.shadowColor = glowCol; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(stX + Math.sin(2.2) * 4 * S, stY - 15 * S, 2.4 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // 双螯（前方左右各一只，大钳子）
+    ctx.shadowBlur = 0;
+    for (const sgn of [-1, 1]) {
+      const clawOpen = 0.35 + 0.25 * Math.sin(t / 260 + sgn);
+      ctx.save();
+      ctx.translate(sgn * 21 * S, -22 * S);
+      ctx.rotate(sgn * 0.45);
+      // 螯臂
+      ctx.fillStyle = bodyMid;
+      ctx.strokeStyle = 'rgba(30, 12, 6, 0.85)'; ctx.lineWidth = 1.8;
+      roundRectPath(-4 * S, -4 * S, 8 * S, 16 * S, 4 * S); ctx.fill(); ctx.stroke();
+      // 螯掌
+      const cg = ctx.createRadialGradient(-2 * S, -8 * S, 1, 0, -8 * S, 13 * S);
+      cg.addColorStop(0, bodyTop); cg.addColorStop(0.65, bodyMid); cg.addColorStop(1, bodyTip);
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.ellipse(0, -10 * S, 9.5 * S, 8 * S, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // 上下钳指（张开）
+      for (const vs of [-1, 1]) {
+        ctx.save();
+        ctx.translate(sgn * 2 * S, -16 * S);
+        ctx.rotate(sgn * (vs > 0 ? -clawOpen : clawOpen * 0.6) * 0.4);
+        ctx.fillStyle = bodyTop;
+        ctx.beginPath();
+        ctx.moveTo(-3.4 * S, 0);
+        ctx.quadraticCurveTo(sgn * 2 * S, -8 * S, sgn * 7 * S, -14 * S);
+        ctx.quadraticCurveTo(sgn * 3 * S, -6 * S, 3.4 * S, 0);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    // 甲壳身体（分节）
+    ctx.shadowColor = glowCol; ctx.shadowBlur = 14;
+    const bg = ctx.createLinearGradient(0, -22 * S, 0, 34 * S);
+    bg.addColorStop(0, bodyTop); bg.addColorStop(0.5, bodyMid); bg.addColorStop(1, bodyTip);
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = 'rgba(26, 10, 4, 0.9)'; ctx.lineWidth = 2.2;
+    // 头胸部
+    ctx.beginPath(); ctx.ellipse(0, -12 * S, 15 * S, 13 * S, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 腹部两节
+    ctx.beginPath(); ctx.ellipse(0, 6 * S, 19 * S, 13 * S, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 22 * S, 14.5 * S, 10.5 * S, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.shadowBlur = 0;
+    // 甲壳节纹 + 高光
+    ctx.strokeStyle = 'rgba(40, 16, 6, 0.55)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-14 * S, 4 * S); ctx.quadraticCurveTo(0, 9 * S, 14 * S, 4 * S); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-11 * S, 18 * S); ctx.quadraticCurveTo(0, 22 * S, 11 * S, 18 * S); ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.beginPath(); ctx.ellipse(-6 * S, -15 * S, 6 * S, 2.6 * S, -0.4, 0, Math.PI * 2); ctx.fill();
+    // 背刺（加强版更多、发粉光）
+    ctx.fillStyle = t2 ? '#ffb3d9' : '#3a2412';
+    for (const [sx2, sy2] of [[-10, 2], [10, 2], [-6, 14], [6, 14]]) {
+      ctx.beginPath();
+      ctx.moveTo((sx2 - 2.4) * S, sy2 * S); ctx.lineTo((sx2 + 2.4) * S, sy2 * S); ctx.lineTo(sx2 * S, (sy2 - 7) * S);
+      ctx.closePath(); ctx.fill();
+    }
+    // 发光的复眼 + 螯牙
+    ctx.fillStyle = t2 ? '#fff0f8' : '#fff3c4';
+    ctx.shadowColor = glowCol; ctx.shadowBlur = 8;
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath(); ctx.ellipse(sgn * 5.5 * S, -19 * S, 2.8 * S, 2 * S, sgn * 0.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#2a1408';
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(sgn * 2 * S, -24 * S); ctx.lineTo(sgn * 5 * S, -30 * S); ctx.lineTo(sgn * 6.5 * S, -23.5 * S);
+      ctx.closePath(); ctx.fill();
+    }
+    // 受击反馈：整只闪白
+    if (b.hitT > 0) {
+      const hk = Math.min(1, b.hitT / 170);
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.34 * hk).toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(0, 2 * S, 26 * S, 34 * S, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore(); // 结束旋转
+    // 眩晕星星（绕头旋转）
+    if (b.scState === 'stun') {
+      for (let q = 0; q < 3; q++) {
+        const a = t / 180 + q * 2.094;
+        const sx2 = Math.cos(a) * 26 * S, sy2 = -6 * S + Math.sin(a) * 9 * S;
+        drawStar(sx2, sy2, 6.5, 2.8, 5);
+        ctx.fillStyle = '#ffe066';
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    // ---- 血条（在蝎子上方） ----
+    const barW = 150, barH = 11, barX = cx - barW / 2, barY = Math.max(4, y0 - 16);
+    const canKill = G.snake.length > b.hp;
+    ctx.save();
+    ctx.fillStyle = 'rgba(12, 6, 10, 0.8)';
+    roundRectPath(barX, barY, barW, barH, 6.5); ctx.fill();
+    ctx.strokeStyle = canKill ? 'rgba(125, 255, 224, 0.9)' : 'rgba(255, 224, 204, 0.55)';
+    ctx.lineWidth = 1.6;
+    roundRectPath(barX, barY, barW, barH, 6.5); ctx.stroke();
+    const frac = Math.max(0, Math.min(1, b.hp / b.maxHp));
+    if (frac > 0) {
+      const hg = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+      hg.addColorStop(0, t2 ? '#ff4f9e' : '#ffaa3c');
+      hg.addColorStop(0.5, t2 ? '#ff86c2' : '#ffd166');
+      hg.addColorStop(1, t2 ? '#ffd1ea' : '#fff1b8');
+      ctx.fillStyle = hg;
+      roundRectPath(barX, barY, Math.max(8, barW * frac), barH, 6.5); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+      roundRectPath(barX + 2, barY + 1.5, Math.max(4, barW * frac - 4), 3.2, 1.6); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.lineWidth = 1;
+    for (let v = 5; v < b.maxHp; v += 5) {
+      const tx = barX + barW * (v / b.maxHp);
+      ctx.beginPath(); ctx.moveTo(tx, barY + 1.5); ctx.lineTo(tx, barY + barH - 1.5); ctx.stroke();
+    }
+    ctx.font = '900 13px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(24, 6, 10, 0.95)';
+    ctx.strokeText(`${b.hp} / ${b.maxHp}`, barX + barW / 2, barY + barH / 2 + 0.8);
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 3;
+    ctx.fillText(`${b.hp} / ${b.maxHp}`, barX + barW / 2, barY + barH / 2 + 0.8);
+    ctx.restore();
+  }
+
   // ====================== BOSS-A ======================
   function bossCenterPixel(b) {
     return { x: (b.x + BOSS_SIZE / 2) * CELL, y: (b.y + BOSS_SIZE / 2) * CELL };
@@ -3220,6 +3688,7 @@
   }
   // 护甲：某面有钢板，且不在破绽窗口内
   function bossSideArmored(b, side) {
+    if (b.kind === 'scorpion') return false; // 蝎子王没有钢板护甲
     if (!b.armor || !b.armor[side]) return false;
     if (b.armorDownMs > 0 && b.exposed.includes(side)) return false;
     return true;
@@ -3266,6 +3735,7 @@
   }
   // 每攻击（释放技能）N 次：在没有护甲（或已被击碎）的边里随机 1 面装上钢板（抵挡值回满）
   function grantBossArmor(b) {
+    if (b.kind === 'scorpion') return; // 蝎子王不叠护甲
     const ah = ensureArmorHp(b, BOSS_ARMOR_DURA);
     const free = ['top', 'bottom', 'left', 'right'].filter(s => !b.armor[s] || !(ah[s] > 0));
     if (!free.length) return;
@@ -3326,10 +3796,12 @@
     burstAt(bcx, bcy, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 60, 1.6);
     burstAt(bcx, bcy, ['#7fd65a', '#a9e38a', '#3ef0c0'], 18, 1.2);
     burstAt(bcx, bcy, ['#dbe4f2', '#93a1ba'], 12, 1.1);
-    const head = mode === 'skill' ? `堡垒力竭自毁! +${Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT))}`
-      : mode === 'execute' ? `斩杀堡垒! +${Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT))}`
-      : mode === 'assault' ? `击败堡垒! −${cost} 兵 +${Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT))}`
-      : `击败堡垒! +${Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT))}`;
+    const bn = b.kind === 'scorpion' ? '蝎王' : '堡垒';
+    const killGain = Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT));
+    const head = mode === 'skill' ? `${bn}力竭自毁! +${killGain}`
+      : mode === 'execute' ? `斩杀${bn}! +${killGain}`
+      : mode === 'assault' ? `击败${bn}! −${cost} 兵 +${killGain}`
+      : `击败${bn}! +${killGain}`;
     addFloater(bcx, b.y * CELL - 8, head, '#ffd166'); // 只保留战果提示，不再用文字说明机制
     sfx('bossDie');
     updateHUD();
@@ -3507,6 +3979,8 @@
       skill: 'gun', skillTimer: BOSS_SPAWN_SKILL_DELAY, windup: 0, windupTotal: 0,
       burstLeft: 0, burstFired: 0, burstTimer: 0, burstAngle: 0,
       shells: [], flash: 0, seed: Math.random(),
+      kind: G.mapTheme === 'desert' ? 'scorpion' : 'fortress', // 沙漠地图 Boss 为蝎子王
+      scState: 'idle', scTimer: BOSS_SPAWN_SKILL_DELAY, scSeq: 0, scDir: { x: 1, y: 0 }, scWind: 0, scWindMax: 0, tailFxT: 0, stunT: 0, stunTMax: 0, chargeT: 0,
     };
     fillHostages();
     runLogEvent('boss_spawn', { tier, round: (G.bossKills || 0) + 1, x: bx, y: by, hp, score: G.score });
@@ -3523,6 +3997,21 @@
     volcanoMaxOut(); // 第二个堡垒出现：火山外围岩浆海涨到最大 3 圈
     const b = G.boss;
     if (b) {
+      if (b.kind === 'scorpion') {
+        // 蝎子王进入加强版（狂暴形态）：5 颗尖刺、蓄力与冲撞更快
+        b.tier = 2;
+        b.maxHp = BOSS_T2_HP; b.hp = BOSS_T2_HP;
+        b.shells = []; b.exposed = []; b.armorDownMs = 0;
+        b.scState = 'idle'; b.scTimer = 900; b.scSeq = 0; b.tailFxT = 0; b.stunT = 0; b.chargeT = 0;
+        const c0 = bossCenterPixel(b);
+        burstAt(c0.x, c0.y, ['#ff5f9e', '#ffb703', '#fff3b0'], 38, 1.35);
+        G.shock = { x: c0.x, y: c0.y, t: 0 };
+        G.shake = Math.max(G.shake, 15);
+        addFloater(c0.x, b.y * CELL - 26, '蝎王进入狂暴形态!', '#ff9fd0');
+        sfx('bossPhase');
+        updateHUD();
+        return;
+      }
       b.tier = 2;
       b.maxHp = BOSS_T2_HP;
       b.hp = BOSS_T2_HP;
@@ -3551,6 +4040,7 @@
     if (!b) return;
     if (b.flash > 0) b.flash = Math.max(0, b.flash - dt);
     if (b.hitT > 0) b.hitT = Math.max(0, b.hitT - dt);
+    if (b.kind === 'scorpion') { updateScorpionBoss(b, dt); return; }
 
     if (b.state === 'arming') {
       b.armT -= dt;
@@ -4317,7 +4807,7 @@
             r.px = r.x; r.py = r.y;
             r.stepMs = roamerStepBase(r);
             r.moveTimer = r.stepMs;
-            burstCell(r.x, r.y, r.kind === 'hound' ? ['#ff8a3c', '#7a4a22', '#ffb703'] : ['#ff5a5a', '#8a2436', '#ffb703'], 10, 0.8);
+            burstCell(r.x, r.y, (r.kind === 'hound' || r.kind === 'scorpion') ? ['#ff8a3c', '#7a4a22', '#ffb703'] : ['#ff5a5a', '#8a2436', '#ffb703'], 10, 0.8);
             sfx('deploy');
           }
         }
@@ -4331,21 +4821,40 @@
       const next = roamerNextStep(r);
       r.px = r.x; r.py = r.y;
       if (next) { r.x = next.x; r.y = next.y; }
-      r.stepMs = r.kind === 'hound' ? (HOUND_STEP_MS + Math.random() * 50) : (ROAMER_STEP_MS + Math.random() * 90);
+      r.stepMs = (r.kind === 'hound' || r.kind === 'scorpion') ? (HOUND_STEP_MS + Math.random() * 50) : (ROAMER_STEP_MS + Math.random() * 90);
       r.moveTimer = r.stepMs;
 
-      // 撞上任意一名士兵：同归于尽，小队受 1 点伤害（铁头护盾可抵挡）
-      if (G.snake.some(s => s.x === r.x && s.y === r.y)) {
+      // 小蝎子：移动经过普通人质 → 将其击杀（自己不会死亡）
+      if (r.kind === 'scorpion') {
+        const hi = G.hostages.findIndex(h => h.x === r.x && h.y === r.y && (h.type || 'normal') === 'normal');
+        if (hi >= 0) {
+          const h = G.hostages[hi];
+          G.hostages.splice(hi, 1);
+          burstCell(h.x, h.y, ['#ffd166', '#ff8f8f', '#ff5a36', '#ffffff'], 10, 0.9);
+          addFloater((h.x + 0.5) * CELL, h.y * CELL + 4, '人质被小蝎子击杀!', '#ff9a8f');
+          runLogEvent('hostage_killed', { by: 'scorpion' });
+        }
+      }
+
+      // 撞上任意一名士兵：小队受 1 点伤害（铁头护盾可抵挡）
+      // 猎犬：只有撞到蛇头才会同归于尽；撞到蛇身其他士兵时自己不会死亡（继续追击）
+      const hitIdx = G.snake.findIndex(s => s.x === r.x && s.y === r.y);
+      if (hitIdx >= 0) {
         const cx = (r.x + 0.5) * CELL, cy = (r.y + 0.5) * CELL;
-        G.roamers.splice(i, 1);
-        burstAt(cx, cy, ['#ffb703', '#ff5a36', '#ff8f8f', '#fff3b0'], 16, 1.0);
+        const houndSurvives = r.kind === 'hound' && hitIdx !== 0;
+        if (!houndSurvives) {
+          G.roamers.splice(i, 1);
+          burstAt(cx, cy, ['#ffb703', '#ff5a36', '#ff8f8f', '#fff3b0'], 16, 1.0);
+        } else {
+          burstAt(cx, cy, ['#ff8a3c', '#ffd166', '#ffffff'], 12, 1.0);
+        }
         G.shake = Math.max(G.shake, 8);
         const res = damageSquad(1, 'roamer');
         if (res.blocked > 0) {
           burstAt(cx, cy, ['#dbe8ff', '#9fd0ff', '#ffffff'], 10, 1.0);
           addFloater(cx, cy - 8, '铁头格挡!', '#bfe4ff');
         } else {
-          addFloater(cx, cy - 8, '−1 兵', '#ff8f8f');
+          addFloater(cx, cy - 8, houndSurvives ? '猎犬撞身 −1 兵' : '−1 兵', '#ff8f8f');
         }
         if (G.snake.length <= 0) {
           die('roamer', r.x, r.y);
@@ -4707,7 +5216,8 @@
     for (let k = 0; k < n; k++) {
       const cell = pickWaveSpot();
       if (!cell) break;
-      const kind = (allowHound && Math.random() < houndSpawnChance()) ? 'hound' : 'roamer';
+      let kind = (allowHound && Math.random() < houndSpawnChance()) ? 'hound' : 'roamer';
+      if (kind === 'hound' && G.mapTheme === 'desert') kind = 'scorpion'; // 沙漠地图：猎犬由小蝎子代替
       const r = {
         x: cell.x, y: cell.y, px: cell.x, py: cell.y, kind: kind,
         state: 'arming', armT: ROAMER_ARM_MS, hp: ROAMER_HP,
@@ -7979,7 +8489,7 @@
         const prog = 1 - Math.max(0, r.armT) / ROAMER_ARM_MS;
         const blink = 0.5 + 0.5 * Math.sin(t / 60 + seed);
         const R = CELL * 0.44;
-        const isHound = r.kind === 'hound';
+        const isHound = r.kind === 'hound' || r.kind === 'scorpion';
         ctx.save();
         ctx.translate(cx, cy);
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
@@ -8008,7 +8518,57 @@
         const cy = (r.py + (r.y - r.py) * alpha + 0.5) * CELL;
         const bob = Math.sin(t / 160 + seed) * 0.9;
 
-        if (r.kind === 'hound') {
+        if (r.kind === 'scorpion') {
+          // 小蝎子（沙漠地图的猎犬替代）：沙金色甲壳 + 双螯 + 上翘毒尾 + 发光橙眼
+          const u = CELL / 42;
+          ctx.save();
+          ctx.translate(cx, cy + bob);
+          ctx.scale(u, u);
+          ctx.shadowColor = 'rgba(255, 130, 40, 0.65)';
+          ctx.shadowBlur = 10;
+          // 六条腿（每侧 3 条）
+          ctx.strokeStyle = '#7a4a1e'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+          for (const sgn of [-1, 1]) for (let k = 0; k < 3; k++) {
+            ctx.beginPath();
+            ctx.moveTo(sgn * 5, -4 + k * 5);
+            ctx.lineTo(sgn * 13, -8 + k * 7);
+            ctx.lineTo(sgn * 16, k * 7);
+            ctx.stroke();
+          }
+          ctx.shadowBlur = 0;
+          // 尾巴（上翘到背后，分节）
+          ctx.strokeStyle = '#8a5220'; ctx.lineWidth = 4.6;
+          ctx.beginPath(); ctx.moveTo(-2, 4); ctx.quadraticCurveTo(-10, -2, -3, -12); ctx.stroke();
+          ctx.strokeStyle = '#d9983c'; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.moveTo(-2, 4); ctx.quadraticCurveTo(-10, -2, -3, -12); ctx.stroke();
+          // 毒针
+          ctx.fillStyle = '#3a2412';
+          ctx.beginPath(); ctx.moveTo(-6, -11); ctx.lineTo(1, -13); ctx.lineTo(-2, -22); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#ffdd88';
+          ctx.beginPath(); ctx.arc(-2, -21, 1.3, 0, Math.PI * 2); ctx.fill();
+          // 双螯
+          for (const sgn of [-1, 1]) {
+            ctx.fillStyle = '#d9983c';
+            ctx.strokeStyle = '#4a2a10'; ctx.lineWidth = 1.3;
+            ctx.beginPath(); ctx.ellipse(sgn * 10, 4, 5.2, 3.6, sgn * 0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(sgn * 13, 1.5); ctx.lineTo(sgn * 19, 2.5); ctx.lineTo(sgn * 14, 5.5);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+          // 身体（分节甲壳）
+          const bg2 = ctx.createRadialGradient(-2, -3, 1, 0, 0, 12);
+          bg2.addColorStop(0, '#f2c066'); bg2.addColorStop(0.6, '#b8702a'); bg2.addColorStop(1, '#6a3c14');
+          ctx.fillStyle = bg2;
+          ctx.beginPath(); ctx.ellipse(0, 1, 8.6, 7, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(40, 20, 6, 0.9)'; ctx.lineWidth = 1.4; ctx.stroke();
+          ctx.strokeStyle = 'rgba(70, 36, 10, 0.6)'; ctx.lineWidth = 1.1;
+          ctx.beginPath(); ctx.moveTo(-5, 3); ctx.lineTo(5, 3); ctx.moveTo(-4, 6); ctx.lineTo(4, 6); ctx.stroke();
+          // 发光的毒眼
+          ctx.fillStyle = '#ffef9a'; ctx.shadowColor = 'rgba(255, 170, 40, 0.95)'; ctx.shadowBlur = 6;
+          ctx.beginPath(); ctx.arc(-3.2, -2.4, 1.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(3.2, -2.4, 1.5, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        } else if (r.kind === 'hound') {
           // 猎犬怪（敌方军犬）：黑毛恶犬头 + 血红发光眼 + 獠牙大口 + 带刺铁项圈 + 红色战纹（一眼看出是敌人）
           const u = CELL / 42;
           ctx.save();
@@ -8633,6 +9193,7 @@
     if (!b) return;
     const x0 = b.x * CELL, y0 = b.y * CELL, W = BOSS_SIZE * CELL;
     const cx = x0 + W / 2, cy = y0 + W / 2;
+    if (b.kind === 'scorpion') { drawScorpionBoss(b, t); return; }
 
     if (b.state === 'arming') {
       // 登场预警：中心 4x4 红色斜纹区 + 倒计时
@@ -9037,6 +9598,27 @@
     for (const b of G.bullets) {
       const sp = Math.hypot(b.vx, b.vy) || 1;
       const bossGun = !!b.bossGun;
+      if (b.bossSpike) {
+        // 蝎王尖刺：细长骨刺 + 暗红拖影
+        const ux = b.vx / sp, uy = b.vy / sp;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(Math.atan2(uy, ux));
+        ctx.shadowColor = 'rgba(255, 140, 60, 0.9)';
+        ctx.shadowBlur = 8;
+        ctx.strokeStyle = 'rgba(255, 150, 70, 0.35)';
+        ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-22, 0); ctx.lineTo(-4, 0); ctx.stroke();
+        const sg = ctx.createLinearGradient(-10, 0, 11, 0);
+        sg.addColorStop(0, '#5a3a1c'); sg.addColorStop(0.6, '#e0b070'); sg.addColorStop(1, '#fff3d0');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.moveTo(11, 0); ctx.lineTo(-2, -3.4); ctx.lineTo(-8, 0); ctx.lineTo(-2, 3.4);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(40, 20, 8, 0.85)'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.restore();
+        continue;
+      }
       const tx = b.x - (b.vx / sp) * 16;
       const ty = b.y - (b.vy / sp) * 16;
       ctx.save();
@@ -9508,20 +10090,35 @@
 
   // ====================== 火山地图：岩浆喷发 & 外围岩浆海 ======================
   // 规则：
-  //  · 间歇性在可活动区域内喷发 2~3 块小区域岩浆（先预警，再喷发数秒），我方踩上去每 0.5 秒 −1 兵；
-  //  · 随战斗时间推移，战场最外围被岩浆海逐渐吞噬：纵向（上下）先涨、横向（左右）随后，两边各 0~3 圈；
-  //  · 第二个堡垒出现时，外围岩浆海直接涨满到最大 3 圈；
-  //  · 已被岩浆海吞噬的区域不再生成新的岩浆喷发块（已有喷发块也会被吞掉删除）。
+  //  · 间歇性在可活动区域喷出 2~3 个圆形岩浆池：先冒出一个火山孔（预警），再从孔里喷出圆形范围的岩浆；
+  //  · 岩浆池不会喷在塔 / 堡垒 boss / 已吞噬区 / 我方士兵身上；岩浆视觉与外围岩浆海完全相同；
+  //  · 我方踩在岩浆上每 0.5 秒 −1 兵；被外围岩浆海覆盖的敌人 / 小怪 / 人质按血量每 0.8 秒 −1 血直到死亡；
+  //  · 随战斗时间推移，外围岩浆海逐渐吞噬：纵向先涨、横向随后，各 0~3 圈；第二个堡垒出现时锁定最大 3 圈；
+  //  · 已被岩浆海吞噬的区域不再生成新的喷发。
   function isSwallowedByLava(x, y) {
     if (G.mapTheme !== 'volcano') return false;
     const d = G.lavaDepth || { top: 0, bottom: 0, left: 0, right: 0 };
     return y < Math.floor(d.top + 1e-6) || y >= ROWS - Math.floor(d.bottom + 1e-6) || x < Math.floor(d.left + 1e-6) || x >= COLS - Math.floor(d.right + 1e-6);
   }
+  // 圆形岩浆池覆盖的格子（按格子中心到圆心的距离 <= 半径）
+  function lavaEruptCells(p) {
+    const cells = [];
+    const r = p.r;
+    const x0 = Math.max(0, Math.floor(p.cx - r - 1)), x1 = Math.min(COLS - 1, Math.ceil(p.cx + r + 1));
+    const y0 = Math.max(0, Math.floor(p.cy - r - 1)), y1 = Math.min(ROWS - 1, Math.ceil(p.cy + r + 1));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const dx = x + 0.5 - p.cx, dy = y + 0.5 - p.cy;
+      if (dx * dx + dy * dy <= r * r) cells.push({ x, y });
+    }
+    return cells;
+  }
   function isEruptingLavaCell(x, y) {
     if (G.mapTheme !== 'volcano' || !G.lavaErupt) return false;
+    const dx = x + 0.5, dy = y + 0.5;
     for (const p of G.lavaErupt) {
       if (p.t < p.warnMs || p.t >= p.warnMs + p.durMs) continue;
-      for (const c of p.cells) if (c.x === x && c.y === y) return true;
+      const ddx = dx - p.cx, ddy = dy - p.cy;
+      if (ddx * ddx + ddy * ddy <= p.r * p.r) return true;
     }
     return false;
   }
@@ -9552,34 +10149,40 @@
     const d = G.lavaDepth || { top: 0, bottom: 0, left: 0, right: 0 };
     return { x0: Math.floor(d.left + 1e-6), x1: COLS - 1 - Math.floor(d.right + 1e-6), y0: Math.floor(d.top + 1e-6), y1: ROWS - 1 - Math.floor(d.bottom + 1e-6) };
   }
-  // 一波新的岩浆喷发：在可活动区域内随机挑 2~3 块小区域（每块 2~4 格）
+  // 一波新的岩浆喷发：在可活动区域内随机挑 2~3 个圆形岩浆池（半径约 1.3~1.8 格）
   function spawnLavaWave() {
     if (G.mapTheme !== 'volcano') return 0;
     const b = lavaPlayableBounds();
     const n = VOLCANO_ERUPT_PATCH_MIN + Math.floor(Math.random() * (VOLCANO_ERUPT_PATCH_VAR + 1));
-    const used = new Set();
     const snakeCells = new Set((G.snake || []).map(s => keyOf(s.x, s.y)));
-    const bossZone = (x, y) => !!G.boss && x >= G.boss.x && x < G.boss.x + BOSS_SIZE && y >= G.boss.y && y < G.boss.y + BOSS_SIZE;
-    const okCell = (x, y) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && !isSwallowedByLava(x, y) && !isLavaHazard(x, y) && !snakeCells.has(keyOf(x, y)) && !bossZone(x, y) && !used.has(keyOf(x, y));
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    // 塔（含预警中的）/ 火焰塔 / 监狱 占用的格子：岩浆不喷在这些东西上
+    const blockCells = new Set();
+    for (const e of G.enemies) for (let dy = 0; dy < ENEMY_SIZE; dy++) for (let dx = 0; dx < ENEMY_SIZE; dx++) blockCells.add(keyOf(e.x + dx, e.y + dy));
+    for (const ft of G.flameTowers || []) for (let dy = 0; dy < FLAME_SIZE; dy++) for (let dx = 0; dx < FLAME_SIZE; dx++) blockCells.add(keyOf(ft.x + dx, ft.y + dy));
+    if (G.prison) for (let dy = 0; dy < ENEMY_SIZE; dy++) for (let dx = 0; dx < ENEMY_SIZE; dx++) blockCells.add(keyOf(G.prison.x + dx, G.prison.y + dy));
+    const boss = G.boss ? { x0: G.boss.x, y0: G.boss.y, x1: G.boss.x + BOSS_SIZE - 1, y1: G.boss.y + BOSS_SIZE - 1 } : null;
     let made = 0;
-    for (let tries = 0; tries < 80 && made < n; tries++) {
-      const sx = b.x0 + Math.floor(Math.random() * Math.max(1, b.x1 - b.x0 + 1));
-      const sy = b.y0 + Math.floor(Math.random() * Math.max(1, b.y1 - b.y0 + 1));
-      if (!okCell(sx, sy)) continue;
-      const cells = [{ x: sx, y: sy }];
-      const target = 2 + Math.floor(Math.random() * 3); // 每块 2~4 格
-      let guard = 0;
-      while (cells.length < target && guard++ < 24) {
-        const base = cells[(Math.random() * cells.length) | 0];
-        const d = dirs[(Math.random() * dirs.length) | 0];
-        const nx = base.x + d[0], ny = base.y + d[1];
-        if (!okCell(nx, ny)) continue;
-        if (cells.some(c => c.x === nx && c.y === ny)) continue;
-        cells.push({ x: nx, y: ny });
+    for (let tries = 0; tries < 140 && made < n; tries++) {
+      const r = VOLCANO_POOL_R_MIN + Math.random() * (VOLCANO_POOL_R_MAX - VOLCANO_POOL_R_MIN);
+      const cx = b.x0 + 0.5 + Math.random() * Math.max(0.2, b.x1 - b.x0);
+      const cy = b.y0 + 0.5 + Math.random() * Math.max(0.2, b.y1 - b.y0);
+      const cells = lavaEruptCells({ cx, cy, r });
+      if (!cells.length) continue;
+      let ok = true;
+      for (const c of cells) {
+        if (c.x < b.x0 || c.x > b.x1 || c.y < b.y0 || c.y > b.y1) { ok = false; break; }
+        if (isSwallowedByLava(c.x, c.y)) { ok = false; break; }            // 被吞噬的区域不再喷发
+        if (blockCells.has(keyOf(c.x, c.y))) { ok = false; break; }         // 不喷在塔 / 火焰塔 / 监狱上
+        if (boss && c.x >= boss.x0 && c.x <= boss.x1 && c.y >= boss.y0 && c.y <= boss.y1) { ok = false; break; } // 不喷在 boss 上
+        if (snakeCells.has(keyOf(c.x, c.y))) { ok = false; break; }         // 不在我方士兵脚下喷发
+        for (const p of G.lavaErupt) {
+          const ddx = c.x + 0.5 - p.cx, ddy = c.y + 0.5 - p.cy;
+          if (ddx * ddx + ddy * ddy <= p.r * p.r) { ok = false; break; }
+        }
+        if (!ok) break;
       }
-      for (const c of cells) used.add(keyOf(c.x, c.y));
-      G.lavaErupt.push({ cells, t: 0, warnMs: VOLCANO_ERUPT_WARN, durMs: VOLCANO_ERUPT_DUR_MIN + Math.random() * VOLCANO_ERUPT_DUR_VAR, seed: Math.random() });
+      if (!ok) continue;
+      G.lavaErupt.push({ cx, cy, r, cells, t: 0, warnMs: VOLCANO_ERUPT_WARN, durMs: VOLCANO_ERUPT_DUR_MIN + Math.random() * VOLCANO_ERUPT_DUR_VAR, seed: Math.random() });
       made++;
     }
     if (made > 0) {
@@ -9600,15 +10203,17 @@
     for (const k of ['top', 'bottom', 'left', 'right']) {
       if (d[k] < tg[k]) d[k] = Math.min(tg[k], d[k] + (tg[k] - d[k]) * ease + (dt / 1000) * 0.22);
     }
-    // 2) 岩浆块计时 + 移除被岩浆海吞掉的部分（被吞噬的区域不再喷射岩浆）
+    // 2) 岩浆池计时 + 裁剪被岩浆海吞掉的格子（被吞噬的区域不再喷射岩浆）
     for (let i = G.lavaErupt.length - 1; i >= 0; i--) {
       const p = G.lavaErupt[i];
       p.cells = p.cells.filter(c => !isSwallowedByLava(c.x, c.y));
       if (!p.cells.length) { G.lavaErupt.splice(i, 1); continue; }
+      const wasActive = p.t >= p.warnMs;
       p.t += dt;
       if (p.t >= p.warnMs + p.durMs) {
-        const c0 = p.cells[0];
-        burstCell(c0.x, c0.y, ['#5a5058', '#8a7f86', '#3a3238'], 8, 0.7);
+        // 冷却：孔口留下一缕烟后封闭
+        burstAt(p.cx * CELL, p.cy * CELL, ['#5a5058', '#8a7f86', '#3a3238'], 10, 0.7);
+        burstAt(p.cx * CELL, p.cy * CELL, ['#1a0c08', '#3a1a10', '#ff8a3c'], 8, 0.5);
         G.lavaErupt.splice(i, 1);
       }
     }
@@ -9618,7 +10223,58 @@
       spawnLavaWave();
       G.lavaTimer = VOLCANO_ERUPT_GAP_MIN + Math.random() * VOLCANO_ERUPT_GAP_VAR;
     }
-    // 4) 踩岩浆扣血：我方任意士兵站在岩浆上（喷发中的岩浆块，或被岩浆海吞噬的格子），每 0.5 秒 −1 兵
+    // 3.5) 外围岩浆海里的敌人 / 小怪 / 人质：按血量每 0.8 秒 −1 血直到死亡（先于我方扣血检测之外单独计时）
+    G.lavaBurnT = (G.lavaBurnT == null ? VOLCANO_BURN_TICK : G.lavaBurnT) - dt;
+    if (G.lavaBurnT <= 0) {
+      G.lavaBurnT = VOLCANO_BURN_TICK;
+      // 塔（3x3 任意一格被岩浆海覆盖即灼烧）
+      for (let i = G.enemies.length - 1; i >= 0; i--) {
+        const e = G.enemies[i];
+        let inL = false;
+        for (let dy = 0; dy < ENEMY_SIZE && !inL; dy++) for (let dx = 0; dx < ENEMY_SIZE && !inL; dx++) if (isSwallowedByLava(e.x + dx, e.y + dy)) inL = true;
+        if (!inL) continue;
+        e.hp -= 1;
+        e.flash = Math.max(e.flash || 0, 90);
+        const ecx = (e.x + ENEMY_SIZE / 2) * CELL, ecy = (e.y + ENEMY_SIZE / 2) * CELL;
+        burstAt(ecx, ecy, ['#ffb703', '#ff5a36', '#ffe066', '#ffffff'], 10, 1.0);
+        if (e.hp <= 0) {
+          G.enemies.splice(i, 1);
+          spawnUnitDeathFx('tower', ecx, ecy);
+          burstAt(ecx, ecy, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 26, 1.3);
+          addFloater(ecx, e.y * CELL + 6, '塔被岩浆吞没!', '#ffb37a');
+          runLogEvent('lava_kill', { target: 'tower' });
+        } else {
+          addFloater(ecx, e.y * CELL + 6, '岩浆灼烧 −1 血', '#ffb37a');
+        }
+      }
+      // 小怪（巡逻兵 / 猎犬 / 小蝎子）
+      for (let i = G.roamers.length - 1; i >= 0; i--) {
+        const r = G.roamers[i];
+        if (!isSwallowedByLava(r.x, r.y)) continue;
+        G.roamers.splice(i, 1);
+        burstCell(r.x, r.y, ['#ffb703', '#ff5a36', '#ffe066', '#ffffff'], 10, 1.0);
+        runLogEvent('lava_kill', { target: r.kind || 'roamer' });
+      }
+      // 人质
+      for (let i = G.hostages.length - 1; i >= 0; i--) {
+        const h = G.hostages[i];
+        if (!isSwallowedByLava(h.x, h.y)) continue;
+        G.hostages.splice(i, 1);
+        burstCell(h.x, h.y, ['#ffd166', '#ffb020', '#ff8f8f', '#ff5a36'], 12, 0.95);
+        addFloater((h.x + 0.5) * CELL, h.y * CELL + 4, '人质被岩浆吞没!', '#ff9a8f');
+        runLogEvent('lava_kill', { target: 'hostage' });
+      }
+      // 监狱若被岩浆海覆盖也一并销毁
+      if (G.prison) {
+        let inL = false;
+        for (let dy = 0; dy < ENEMY_SIZE && !inL; dy++) for (let dx = 0; dx < ENEMY_SIZE && !inL; dx++) if (isSwallowedByLava(G.prison.x + dx, G.prison.y + dy)) inL = true;
+        if (inL) {
+          burstAt((G.prison.x + ENEMY_SIZE / 2) * CELL, (G.prison.y + ENEMY_SIZE / 2) * CELL, ['#9fd0ff', '#ffd166', '#ff5a36', '#ffffff'], 24, 1.2);
+          G.prison = null;
+        }
+      }
+    }
+    // 4) 踩岩浆扣血：我方任意士兵站在岩浆上（喷发中的圆形岩浆池，或被岩浆海吞噬的格子），每 0.5 秒 −1 兵
     if (G.lavaTick > 0) G.lavaTick = Math.max(0, G.lavaTick - dt);
     if (G.state === 'playing' && G.snake.length) {
       let inLava = false;
@@ -9647,47 +10303,83 @@
       }
     }
   }
-  // 火山地图地面（棋盘坐标）：焦黑玄武岩——暗红黑岩地、缓慢呼吸的熔岩裂纹、飘散火星、暗角红光
+  // 火山地图地面（棋盘坐标）：龟裂的火山岩——焦黑玄武岩 + 纵横交错的发光熔岩裂纹 + 岩板碎块 + 飘散火星
   function drawVolcanoBackdrop(t) {
     const SW = SIZE_W, SH = SIZE_H;
-    const bg = ctx.createRadialGradient(SW * 0.5, SH * 0.5, SH * 0.05, SW * 0.5, SH * 0.5, SH * 0.78);
-    bg.addColorStop(0, '#3a201c');
-    bg.addColorStop(0.45, '#261512');
-    bg.addColorStop(0.8, '#160c0b');
+    const bg = ctx.createRadialGradient(SW * 0.5, SH * 0.45, SH * 0.05, SW * 0.5, SH * 0.5, SH * 0.8);
+    bg.addColorStop(0, '#3d2420');
+    bg.addColorStop(0.45, '#281613');
+    bg.addColorStop(0.8, '#170c0b');
     bg.addColorStop(1, '#0b0505');
     ctx.fillStyle = bg;
     ctx.fillRect(-40, -40, SW + 80, SH + 80);
     ctx.save();
-    // 冷却熔岩斑块（暗色 + 余温）
-    const cols = ['rgba(255, 96, 30, 0.07)', 'rgba(255, 140, 50, 0.045)', 'rgba(10, 4, 4, 0.35)', 'rgba(60, 24, 18, 0.22)'];
-    for (let i = 0; i < 34; i++) {
-      const fx = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
-      const fy = ((Math.sin(i * 78.233 + 1.7) * 12543.21) % 1 + 1) % 1;
-      const px = fx * SW, py = fy * SH;
-      const rr = 26 + ((Math.sin(i * 3.7) + 1) * 0.5) * 58;
-      ctx.fillStyle = cols[i % cols.length];
-      ctx.beginPath(); ctx.ellipse(px, py, rr, rr * 0.5, i * 0.6, 0, Math.PI * 2); ctx.fill();
-    }
-    // 玄武岩裂纹：暗色裂缝 + 缓慢呼吸的橙红余烬
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 14; i++) {
-      const sx = (((Math.sin(i * 31.7 + 3.1) * 27183.7) % 1 + 1) % 1) * SW;
-      const sy = (((Math.sin(i * 17.3 + 9.4) * 37117.3) % 1 + 1) % 1) * SH;
-      let ang = (i * 1.7) % (Math.PI * 2);
-      const pul = 0.5 + 0.5 * Math.sin(t / 1300 + i * 1.9);
-      let x = sx, y = sy;
-      for (let seg = 0; seg < 5; seg++) {
-        const len = 14 + ((Math.sin(i * 7.7 + seg * 3.1) + 1) * 0.5) * 26;
-        ang += Math.sin(i * 5.1 + seg * 2.3) * 0.6;
-        const nx = x + Math.cos(ang) * len, ny = y + Math.sin(ang) * len;
-        ctx.strokeStyle = 'rgba(8, 3, 3, 0.55)';
-        ctx.lineWidth = 3.2;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
-        ctx.strokeStyle = `rgba(255, 110, 40, ${(0.14 + 0.24 * pul).toFixed(3)})`;
-        ctx.lineWidth = 1.3;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
-        x = nx; y = ny;
+    // 大块多边形岩板（玄武岩石板感，明暗交错）
+    const plateCols = ['rgba(255, 120, 60, 0.045)', 'rgba(0, 0, 0, 0.22)', 'rgba(70, 44, 40, 0.30)', 'rgba(20, 10, 10, 0.30)'];
+    for (let i = 0; i < 22; i++) {
+      const px = (((Math.sin(i * 12.9898 + 1.3) * 43758.5453) % 1 + 1) % 1) * SW;
+      const py = (((Math.sin(i * 78.233 + 4.7) * 12543.21) % 1 + 1) % 1) * SH;
+      const rr = 30 + ((Math.sin(i * 3.1 + 2) + 1) * 0.5) * 44;
+      const sides = 5 + (i % 3);
+      ctx.beginPath();
+      for (let k = 0; k < sides; k++) {
+        const a = k / sides * Math.PI * 2 + i * 0.9;
+        const rad = rr * (0.72 + 0.28 * Math.abs(Math.sin(i * 5.3 + k * 2.1)));
+        const vx = px + Math.cos(a) * rad, vy = py + Math.sin(a) * rad * 0.72;
+        if (k === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
       }
+      ctx.closePath();
+      ctx.fillStyle = plateCols[i % plateCols.length];
+      ctx.fill();
+    }
+    // 纵横交错的熔岩裂纹网络：主裂缝（宽、亮、缓慢呼吸）+ 分支细裂纹 + 次级毛细裂纹
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const crackSeg = (x, y, ang, len, wDark, wBright, alpha) => {
+      const nx = x + Math.cos(ang) * len, ny = y + Math.sin(ang) * len;
+      ctx.strokeStyle = 'rgba(6, 2, 2, 0.72)';
+      ctx.lineWidth = wDark;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 110, 36, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = wBright;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
+      if (wBright > 1.2) {
+        ctx.strokeStyle = `rgba(255, 214, 110, ${(alpha * 0.8).toFixed(3)})`;
+        ctx.lineWidth = wBright * 0.42;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
+      }
+      return { x: nx, y: ny };
+    };
+    for (let i = 0; i < 20; i++) {
+      let x = (((Math.sin(i * 31.7 + 3.1) * 27183.7) % 1 + 1) % 1) * SW;
+      let y = (((Math.sin(i * 17.3 + 9.4) * 37117.3) % 1 + 1) % 1) * SH;
+      let ang = (i * 1.13 + (i % 3) * 0.7) % (Math.PI * 2);
+      const main = i % 3 === 0; // 1/3 是粗大的主裂缝
+      const pul = 0.55 + 0.45 * Math.sin(t / 1300 + i * 1.9);
+      const segs = main ? 7 : 4;
+      for (let seg = 0; seg < segs; seg++) {
+        const len = (main ? 26 : 15) + ((Math.sin(i * 7.7 + seg * 3.1) + 1) * 0.5) * (main ? 34 : 20);
+        ang += Math.sin(i * 5.1 + seg * 2.3) * (main ? 0.55 : 0.75);
+        const p = crackSeg(x, y, ang, len, main ? 5 : 3, main ? (2.2 + 1.2 * pul) : 1.15, (main ? 0.30 + 0.34 * pul : 0.16 + 0.2 * pul));
+        // 从折点分叉出细小的次级裂纹
+        if (seg === 1 || seg === 3) {
+          const ba = ang + (seg === 1 ? 0.9 : -0.85);
+          const b1 = crackSeg(p.x, p.y, ba, len * 0.5, 2.4, 0.95, 0.16 + 0.16 * pul);
+          crackSeg(b1.x, b1.y, ba + 0.5, len * 0.3, 2, 0.8, 0.12 + 0.12 * pul);
+        }
+        x = p.x; y = p.y;
+      }
+    }
+    // 裂缝交汇处的熔岩亮点
+    for (let i = 0; i < 10; i++) {
+      const gx = (((Math.sin(i * 41.3 + 7.7) * 37117.3) % 1 + 1) % 1) * SW;
+      const gy = (((Math.sin(i * 23.9 + 2.4) * 27183.7) % 1 + 1) % 1) * SH;
+      const pul = 0.5 + 0.5 * Math.sin(t / 900 + i * 2.3);
+      const gr = ctx.createRadialGradient(gx, gy, 1, gx, gy, 16 + pul * 10);
+      gr.addColorStop(0, `rgba(255, 170, 70, ${(0.22 + 0.2 * pul).toFixed(3)})`);
+      gr.addColorStop(1, 'rgba(255, 90, 30, 0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.arc(gx, gy, 16 + pul * 10, 0, Math.PI * 2); ctx.fill();
     }
     // 飘散的火星
     for (let i = 0; i < 26; i++) {
@@ -9701,13 +10393,13 @@
     }
     ctx.restore();
     // 暗色网格
-    ctx.strokeStyle = 'rgba(255, 170, 120, 0.05)';
+    ctx.strokeStyle = 'rgba(255, 170, 120, 0.045)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let i = 1; i < COLS; i++) { const p = i * CELL + 0.5; ctx.moveTo(p, 0); ctx.lineTo(p, SH); }
     for (let i = 1; i < ROWS; i++) { const p = i * CELL + 0.5; ctx.moveTo(0, p); ctx.lineTo(SW, p); }
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(255, 170, 120, 0.08)';
+    ctx.strokeStyle = 'rgba(255, 170, 120, 0.07)';
     ctx.beginPath();
     for (let i = 4; i < COLS; i += 4) { const p = i * CELL + 0.5; ctx.moveTo(p, 0); ctx.lineTo(p, SH); }
     for (let i = 4; i < ROWS; i += 4) { const p = i * CELL + 0.5; ctx.moveTo(0, p); ctx.lineTo(SW, p); }
@@ -9719,7 +10411,42 @@
     ctx.fillStyle = vg;
     ctx.fillRect(-40, -40, SW + 80, SH + 80);
   }
-  // 火山岩浆绘制（棋盘坐标，画在角色下方）：外围岩浆海（随时间吞噬外圈）+ 间歇喷发的岩浆块
+  // 岩浆纹理（棋盘坐标，调用方已裁好区域）：熔岩底色 + 流动热斑 + 暗色冷却壳 —— 外围岩浆海与喷发岩浆池共用同一套特效
+  function paintLavaTexture(t, alpha) {
+    const a = alpha == null ? 1 : alpha;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, a));
+    const lg = ctx.createLinearGradient(0, 0, SIZE_W, SIZE_H);
+    lg.addColorStop(0, '#9c2a0c'); lg.addColorStop(0.5, '#d4500f'); lg.addColorStop(1, '#8a220a');
+    ctx.fillStyle = lg; ctx.fillRect(-40, -40, SIZE_W + 80, SIZE_H + 80);
+    // 流动的热斑
+    for (let i = 0; i < 46; i++) {
+      const s1 = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+      const s2 = Math.abs(Math.sin(i * 78.233 + 1.7) * 12543.21) % 1;
+      const s3 = Math.abs(Math.sin(i * 41.3 + 2.2) * 37117.3) % 1;
+      const bx = ((s1 * SIZE_W + Math.sin(t / 2400 + i * 1.7) * 26 + t * 0.012 * (s3 - 0.5)) % SIZE_W + SIZE_W) % SIZE_W;
+      const by = ((s2 * SIZE_H + Math.cos(t / 2900 + i * 2.3) * 22 + t * 0.010 * (s1 - 0.5)) % SIZE_H + SIZE_H) % SIZE_H;
+      const br = 16 + s3 * 36;
+      const hot = 0.5 + 0.5 * Math.sin(t / 900 + i * 2.1);
+      const gg = ctx.createRadialGradient(bx, by, 1, bx, by, br);
+      gg.addColorStop(0, `rgba(255, 214, 96, ${(0.22 + 0.2 * hot).toFixed(3)})`);
+      gg.addColorStop(0.55, `rgba(255, 140, 40, ${(0.12 + 0.1 * hot).toFixed(3)})`);
+      gg.addColorStop(1, 'rgba(255, 110, 30, 0)');
+      ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+    }
+    // 暗色冷却壳斑块
+    for (let i = 0; i < 26; i++) {
+      const s1 = Math.abs(Math.sin(i * 23.17 + 4.4) * 43758.5453) % 1;
+      const s2 = Math.abs(Math.sin(i * 51.3 + 8.1) * 12543.21) % 1;
+      const bx = ((s1 * SIZE_W + Math.sin(t / 3000 + i) * 18) % SIZE_W + SIZE_W) % SIZE_W;
+      const by = ((s2 * SIZE_H + Math.cos(t / 3300 + i * 1.3) * 16) % SIZE_H + SIZE_H) % SIZE_H;
+      const br = 12 + s2 * 26;
+      ctx.fillStyle = `rgba(58, 14, 8, ${(0.22 + 0.12 * Math.sin(t / 1500 + i)).toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(bx, by, br, br * 0.55, i * 0.7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // 火山岩浆绘制（棋盘坐标，画在角色下方）：外围岩浆海（随时间吞噬外圈）+ 火山孔 & 圆形喷发岩浆池
   function drawVolcanoLava(t) {
     if (G.mapTheme !== 'volcano') return;
     const d = G.lavaDepth || { top: 0, bottom: 0, left: 0, right: 0 };
@@ -9735,37 +10462,9 @@
       ctx.rect(-2, -2, SIZE_W + 4, SIZE_H + 4);
       if (R > L + 1 && B > T + 1) ctx.rect(L, T, R - L, B - T);
       ctx.clip('evenodd');
-      // 熔岩底色
-      const lg = ctx.createLinearGradient(0, 0, SIZE_W, SIZE_H);
-      lg.addColorStop(0, '#9c2a0c'); lg.addColorStop(0.5, '#d4500f'); lg.addColorStop(1, '#8a220a');
-      ctx.fillStyle = lg; ctx.fillRect(0, 0, SIZE_W, SIZE_H);
-      // 流动的热斑
-      for (let i = 0; i < 46; i++) {
-        const s1 = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
-        const s2 = Math.abs(Math.sin(i * 78.233 + 1.7) * 12543.21) % 1;
-        const s3 = Math.abs(Math.sin(i * 41.3 + 2.2) * 37117.3) % 1;
-        const bx = ((s1 * SIZE_W + Math.sin(t / 2400 + i * 1.7) * 26 + t * 0.012 * (s3 - 0.5)) % SIZE_W + SIZE_W) % SIZE_W;
-        const by = ((s2 * SIZE_H + Math.cos(t / 2900 + i * 2.3) * 22 + t * 0.010 * (s1 - 0.5)) % SIZE_H + SIZE_H) % SIZE_H;
-        const br = 16 + s3 * 36;
-        const hot = 0.5 + 0.5 * Math.sin(t / 900 + i * 2.1);
-        const gg = ctx.createRadialGradient(bx, by, 1, bx, by, br);
-        gg.addColorStop(0, `rgba(255, 214, 96, ${(0.22 + 0.2 * hot).toFixed(3)})`);
-        gg.addColorStop(0.55, `rgba(255, 140, 40, ${(0.12 + 0.1 * hot).toFixed(3)})`);
-        gg.addColorStop(1, 'rgba(255, 110, 30, 0)');
-        ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
-      }
-      // 暗色冷却壳斑块
-      for (let i = 0; i < 26; i++) {
-        const s1 = Math.abs(Math.sin(i * 23.17 + 4.4) * 43758.5453) % 1;
-        const s2 = Math.abs(Math.sin(i * 51.3 + 8.1) * 12543.21) % 1;
-        const bx = ((s1 * SIZE_W + Math.sin(t / 3000 + i) * 18) % SIZE_W + SIZE_W) % SIZE_W;
-        const by = ((s2 * SIZE_H + Math.cos(t / 3300 + i * 1.3) * 16) % SIZE_H + SIZE_H) % SIZE_H;
-        const br = 12 + s2 * 26;
-        ctx.fillStyle = `rgba(58, 14, 8, ${(0.22 + 0.12 * Math.sin(t / 1500 + i)).toFixed(3)})`;
-        ctx.beginPath(); ctx.ellipse(bx, by, br, br * 0.55, i * 0.7, 0, Math.PI * 2); ctx.fill();
-      }
+      paintLavaTexture(t, 1);
       ctx.restore();
-      // 岩浆海内缘的炽热亮边
+      // 岩浆海内缘的炽热亮边 + 向可玩区域渗出的热光
       const rimA = 0.75 + 0.25 * Math.sin(t / 260);
       ctx.save();
       if (R > L + 1 && B > T + 1) {
@@ -9775,7 +10474,6 @@
         ctx.shadowBlur = 16;
         ctx.strokeRect(L, T, R - L, B - T);
         ctx.shadowBlur = 0;
-        // 向可玩区域渗出的热光
         const heat = 26;
         if (T > 1) { const hg = ctx.createLinearGradient(0, T, 0, T + heat); hg.addColorStop(0, `rgba(255, 130, 40, ${(0.30 * rimA).toFixed(3)})`); hg.addColorStop(1, 'rgba(255, 90, 20, 0)'); ctx.fillStyle = hg; ctx.fillRect(L, T, R - L, heat); }
         if (B < SIZE_H - 1) { const hg = ctx.createLinearGradient(0, B, 0, B - heat); hg.addColorStop(0, `rgba(255, 130, 40, ${(0.30 * rimA).toFixed(3)})`); hg.addColorStop(1, 'rgba(255, 90, 20, 0)'); ctx.fillStyle = hg; ctx.fillRect(L, B - heat, R - L, heat); }
@@ -9784,81 +10482,98 @@
       }
       ctx.restore();
     }
-    // ---- 2) 间歇喷发的岩浆块 ----
+    // ---- 2) 火山孔（预警）→ 圆形喷发岩浆池（与外围岩浆海同款特效） ----
     if (G.lavaErupt && G.lavaErupt.length) {
       for (const p of G.lavaErupt) {
+        const px = p.cx * CELL, py = p.cy * CELL, Rr = p.r * CELL;
         const active = p.t >= p.warnMs;
-        const warnK = Math.min(1, p.t / p.warnMs);
-        const left = p.warnMs + p.durMs - p.t;
-        const fade = active ? Math.max(0, Math.min(1, left / 700)) : 0;
-        for (const c of p.cells) {
-          const cx = (c.x + 0.5) * CELL, cy = (c.y + 0.5) * CELL;
-          const x0 = c.x * CELL, y0 = c.y * CELL;
+        if (!active) {
+          // 预警：先冒出一个火山孔（地面发红 → 孔洞张开、孔沿发亮、火星往上冒）
+          const k = Math.min(1, p.t / p.warnMs);
+          const pulse = 0.6 + 0.4 * Math.sin(t / 90 + p.seed * 9);
           ctx.save();
-          if (!active) {
-            // 预警：地面发红、裂缝渐亮、火星向上冒
-            const pulse = 0.6 + 0.4 * Math.sin(t / 90 + c.x + c.y);
-            const gg = ctx.createRadialGradient(cx, cy, 2, cx, cy, CELL * 0.72);
-            gg.addColorStop(0, `rgba(255, 90, 30, ${(0.30 + 0.34 * warnK * pulse).toFixed(3)})`);
-            gg.addColorStop(0.7, `rgba(255, 60, 20, ${(0.16 * warnK * pulse).toFixed(3)})`);
-            gg.addColorStop(1, 'rgba(255, 50, 20, 0)');
-            ctx.fillStyle = gg;
-            ctx.beginPath(); ctx.arc(cx, cy, CELL * 0.72, 0, Math.PI * 2); ctx.fill();
-            // 地裂纹
-            ctx.strokeStyle = `rgba(255, 150, 60, ${(0.35 + 0.55 * warnK).toFixed(3)})`;
-            ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-            for (let k = 0; k < 3; k++) {
-              const a = (p.seed * 6.28) + k * 2.1 + ((c.x * 3 + c.y * 5) % 7) * 0.31;
-              ctx.beginPath();
-              ctx.moveTo(cx, cy);
-              ctx.lineTo(cx + Math.cos(a) * CELL * 0.28, cy + Math.sin(a) * CELL * 0.28);
-              ctx.lineTo(cx + Math.cos(a + 0.45) * CELL * 0.46, cy + Math.sin(a + 0.45) * CELL * 0.46);
-              ctx.stroke();
-            }
-            // 上升的火星
-            ctx.fillStyle = `rgba(255, 190, 90, ${(0.5 + 0.5 * warnK).toFixed(3)})`;
-            for (let k = 0; k < 3; k++) {
-              const ph = ((t / 520) + k * 0.37 + p.seed + c.x * 0.13) % 1;
-              ctx.beginPath();
-              ctx.arc(cx + Math.sin(k * 2.1 + t / 180) * 12, cy + 8 - ph * 34, 1.6 * (1 - ph * 0.5), 0, Math.PI * 2);
-              ctx.fill();
-            }
-          } else {
-            // 喷发中：熔岩池
-            ctx.globalAlpha = 0.25 + 0.75 * fade;
-            const lg2 = ctx.createLinearGradient(x0, y0, x0 + CELL, y0 + CELL);
-            lg2.addColorStop(0, '#ffd35a');
-            lg2.addColorStop(0.4, '#ff8a24');
-            lg2.addColorStop(1, '#c23a0c');
-            ctx.fillStyle = lg2;
-            ctx.fillRect(x0 - 1, y0 - 1, CELL + 2, CELL + 2);
-            // 亮的流芯
-            const flow = 0.5 + 0.5 * Math.sin(t / 220 + c.x * 1.3 + c.y * 0.7 + p.seed * 6);
-            ctx.fillStyle = `rgba(255, 240, 170, ${(0.25 + 0.3 * flow).toFixed(3)})`;
-            ctx.beginPath(); ctx.ellipse(cx + Math.sin(t / 300 + c.y) * 6, cy + Math.cos(t / 260 + c.x) * 5, CELL * 0.22, CELL * 0.16, 0.4, 0, Math.PI * 2); ctx.fill();
-            // 冒泡
-            for (let k = 0; k < 2; k++) {
-              const bub = ((t / 700) + k * 0.5 + p.seed + c.x * 0.21) % 1;
-              const bx = cx + Math.sin(k * 3.3 + p.seed * 9 + c.x) * CELL * 0.24;
-              const by = cy + Math.cos(k * 2.1 + c.y) * CELL * 0.24;
-              const br = 2 + bub * 5 * (1 - bub) * 2.4;
-              ctx.strokeStyle = `rgba(255, 245, 200, ${(0.8 * (1 - bub)).toFixed(3)})`;
-              ctx.lineWidth = 1.4;
-              ctx.beginPath(); ctx.arc(bx, by, Math.max(0.5, br), 0, Math.PI * 2); ctx.stroke();
-            }
+          // 地面热气红光
+          const gg = ctx.createRadialGradient(px, py, 2, px, py, Rr * (0.9 + 0.3 * k));
+          gg.addColorStop(0, `rgba(255, 100, 36, ${(0.26 + 0.3 * k * pulse).toFixed(3)})`);
+          gg.addColorStop(0.65, `rgba(255, 70, 24, ${(0.12 + 0.16 * k * pulse).toFixed(3)})`);
+          gg.addColorStop(1, 'rgba(255, 50, 20, 0)');
+          ctx.fillStyle = gg;
+          ctx.beginPath(); ctx.arc(px, py, Rr * (0.9 + 0.3 * k), 0, Math.PI * 2); ctx.fill();
+          // 孔洞（从小扩大）
+          const holeR = Math.max(2, Rr * (0.10 + 0.22 * k));
+          ctx.fillStyle = '#140806';
+          ctx.beginPath(); ctx.ellipse(px, py, holeR, holeR * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+          // 发亮的孔沿（熔岩边）
+          ctx.strokeStyle = `rgba(255, 170, 70, ${(0.45 + 0.5 * k * pulse).toFixed(3)})`;
+          ctx.lineWidth = 2 + 1.6 * k;
+          ctx.shadowColor = 'rgba(255, 120, 30, 0.9)';
+          ctx.shadowBlur = 8 + 6 * k;
+          ctx.beginPath(); ctx.ellipse(px, py, holeR, holeR * 0.72, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.shadowBlur = 0;
+          // 放射地裂纹
+          ctx.strokeStyle = `rgba(255, 150, 60, ${(0.3 + 0.55 * k).toFixed(3)})`;
+          ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+          for (let q = 0; q < 5; q++) {
+            const a = (p.seed * 6.28) + q * 1.256;
+            ctx.beginPath();
+            ctx.moveTo(px + Math.cos(a) * holeR, py + Math.sin(a) * holeR * 0.72);
+            ctx.lineTo(px + Math.cos(a + 0.3) * (holeR + 6 + 8 * k), py + Math.sin(a + 0.3) * (holeR + 6 + 8 * k) * 0.72);
+            ctx.lineTo(px + Math.cos(a + 0.55) * (holeR + 12 + 14 * k), py + Math.sin(a + 0.55) * (holeR + 12 + 14 * k) * 0.72);
+            ctx.stroke();
+          }
+          // 向上冒的火星
+          ctx.fillStyle = `rgba(255, 190, 90, ${(0.5 + 0.5 * k).toFixed(3)})`;
+          for (let q = 0; q < 4; q++) {
+            const ph = ((t / 480) + q * 0.27 + p.seed * 3) % 1;
+            ctx.beginPath();
+            ctx.arc(px + Math.sin(q * 2.1 + t / 170) * (3 + 5 * k), py + 2 - ph * 30, 1.5 * (1 - ph * 0.5), 0, Math.PI * 2);
+            ctx.fill();
           }
           ctx.restore();
-        }
-        // 喷发时整块岩浆的外发光边框
-        if (active && fade > 0.05) {
-          let minX = 99, minY = 99, maxX = -1, maxY = -1;
-          for (const c of p.cells) { minX = Math.min(minX, c.x); minY = Math.min(minY, c.y); maxX = Math.max(maxX, c.x); maxY = Math.max(maxY, c.y); }
+        } else {
+          // 喷发中：圆形岩浆池——从孔口涌出并铺满整个圆，特效与外围岩浆海相同（熔岩底色 + 流动热斑 + 冷却壳 + 炽热亮边）
+          const act = p.t - p.warnMs;
+          const grow = Math.min(1, act / 260);
+          const fade = Math.max(0, Math.min(1, (p.durMs - act) / 650));
+          const rr = Rr * (0.28 + 0.72 * (1 - Math.pow(1 - grow, 3)));
           ctx.save();
-          ctx.strokeStyle = `rgba(255, 220, 120, ${(0.55 * fade).toFixed(3)})`;
-          ctx.lineWidth = 2;
-          ctx.shadowColor = 'rgba(255, 110, 30, 0.9)';
+          // 孔外热光
+          const halo = ctx.createRadialGradient(px, py, rr * 0.6, px, py, rr * 1.22);
+          halo.addColorStop(0, `rgba(255, 120, 36, ${(0.34 * fade).toFixed(3)})`);
+          halo.addColorStop(1, 'rgba(255, 90, 20, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath(); ctx.arc(px, py, rr * 1.22, 0, Math.PI * 2); ctx.fill();
+          // 圆形岩浆池（与外围岩浆海同一套纹理）
+          ctx.beginPath(); ctx.arc(px, py, rr, 0, Math.PI * 2); ctx.clip();
+          paintLavaTexture(t + p.seed * 2500, 0.3 + 0.7 * fade);
+          ctx.restore();
+          // 炽热亮边
+          ctx.save();
+          const rimA = (0.72 + 0.28 * Math.sin(t / 200 + p.seed * 7)) * fade;
+          ctx.strokeStyle = `rgba(255, 232, 150, ${rimA.toFixed(3)})`;
+          ctx.lineWidth = 3;
+          ctx.shadowColor = 'rgba(255, 120, 30, 0.95)';
           ctx.shadowBlur = 14;
-          ctx.strokeRect(minX * CELL, minY * CELL, (maxX - minX + 1) * CELL, (maxY - minY + 1) * CELL);
+          ctx.beginPath(); ctx.arc(px, py, Math.max(2, rr - 1.5), 0, Math.PI * 2); ctx.stroke();
+          ctx.shadowBlur = 0;
+          // 孔口喷泉：从中心向外飞溅的岩浆滴 + 中心喷涌亮柱
+          ctx.globalAlpha = fade;
+          const jetH = 16 + 10 * Math.sin(t / 110 + p.seed * 5);
+          const jg = ctx.createLinearGradient(px, py + 4, px, py - jetH);
+          jg.addColorStop(0, 'rgba(255, 220, 120, 0.9)');
+          jg.addColorStop(1, 'rgba(255, 140, 40, 0)');
+          ctx.fillStyle = jg;
+          ctx.beginPath();
+          ctx.moveTo(px - 5, py + 2); ctx.quadraticCurveTo(px, py - jetH - 4, px + 5, py + 2);
+          ctx.closePath(); ctx.fill();
+          for (let q = 0; q < 10; q++) {
+            const ph = ((t / 700) + q * 0.37 + p.seed * 5) % 1;
+            const ang = q * 0.628 + p.seed * 6.28 + Math.floor(t / 700) * 0.4;
+            const dist = rr * 0.16 + ph * rr * 0.86;
+            const fx2 = px + Math.cos(ang) * dist, fy2 = py + Math.sin(ang) * dist - Math.sin(ph * Math.PI) * 14;
+            ctx.fillStyle = `rgba(255, ${150 + Math.round(70 * (1 - ph))}, 60, ${((1 - ph) * 0.9).toFixed(3)})`;
+            ctx.beginPath(); ctx.arc(fx2, fy2, 2.6 * (1 - ph * 0.6), 0, Math.PI * 2); ctx.fill();
+          }
           ctx.restore();
         }
       }
@@ -10956,7 +11671,7 @@
     const secs = Math.max(0, Math.round((ms || 0) / 1000));
     return Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
   }
-  const DMG_SRC_NAMES = { bullet: '子弹', shell: '堡垒炮弹', roamer: '猎犬/巡逻兵', flame: '火焰', fire: '火海', wall: '撞墙', self: '撞到自己人', cactus: '仙人掌', lava: '岩浆', bomb: '炸药包', other: '其它' };
+  const DMG_SRC_NAMES = { bullet: '子弹', shell: '堡垒炮弹', roamer: '猎犬/巡逻兵', flame: '火焰', fire: '火海', wall: '撞墙', self: '撞到自己人', cactus: '仙人掌', lava: '岩浆', bossCharge: '蝎王冲撞', bomb: '炸药包', other: '其它' };
   // 本局小结（来自对局记录器）：存活时长 / 解救 / 击杀 / 各来源掉兵 / 捡到的道具（无尽失败与关卡结算共用）
   function recapHtmlOf(rs) {
     if (!rs) return '';
@@ -11155,6 +11870,7 @@
       case 'mutual': return '强攻时与敌人同归于尽';
       case 'fire': return '被火海吞没了';
       case 'lava': return '被岩浆吞没了';
+      case 'bossCharge': return '被蝎王的冲撞撞散了';
       case 'enemy': return '强攻敌军时兵力不足，部队打光了';
       default: return '部队全灭了';
     }
@@ -11182,6 +11898,7 @@
       shell: '💣 小队被堡垒的炮弹炸散了！',
       flame: '🔥 小队被火焰塔的火焰吞没了！',
       lava: '🌋 被岩浆吞没了！',
+      bossCharge: '🦂 被蝎王的冲撞撞散了！',
       cactus: '🌵 撞上仙人掌，部队耗尽了！',
       mutual: '💥 强攻时与敌人同归于尽！',
     }[G.cause] || '任务失败';

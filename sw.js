@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v39'; // v39: lower base & max move speed (240ms / 130ms per step); assault keeps snake head in place (no entering enemy body)
+const CACHE = 'snake-squad-pwa-v40'; // v40: volcano map rework (cracked basalt, vent->round lava pool with same lava FX, lava sea burns enemies/hostages); desert scorpion king boss + scorpion minion; hound survives body collisions
 const ASSETS = [
   './snake-mines.html',
   './index.html',
