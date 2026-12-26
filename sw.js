@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v32'; // v32: fix freeze on mutual death with boss; head soldier charges in assault + stronger focus (1.28); remove run details from result panels; desert cacti behave like walls (drain 1 troop per hit, destroyable by bomb); periodic local sandstorms in desert (30% visibility)
+const CACHE = 'snake-squad-pwa-v33'; // v33: insufficient troops now play the head-soldier charge assault animation until wiped out (mutual if target also destroyed) instead of instant defeat
 const ASSETS = [
   './snake-mines.html',
   './index.html',

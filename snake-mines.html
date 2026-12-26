@@ -3654,7 +3654,7 @@
 
   // ====================== 强攻逐个「人头」结算（≥2 血，或带装甲后耗兵 >1 的塔 / 堡垒） ======================
   // 攻破需要消耗 >1 名士兵的敌人（2 血及以上，或带装甲）时不直接一次性结算：每隔一小段（塔 ~175ms、堡垒 ~105ms）
-  // 消耗 1 名士兵化作冲锋兵撞向目标；带装甲先打 3 下把装甲击碎（破甲），之后每 1 人扣 1 点血；期间镜头略微拉近聚焦，血量归零才做击杀结算。
+  // 队首士兵化作冲锋兵撞向目标（兵力不足时也照常逐人冲锋直到全部阵亡）；带装甲先打 3 下把装甲击碎（破甲），之后每 1 人扣 1 点血；期间镜头略微拉近聚焦，血量归零才做击杀结算。
   function startAssault(kind, ref, side, cost) {
     const isBoss = kind === 'boss';
     const armored = isBoss ? bossSideArmored(ref, side) : !!(ref.armor && ref.armor[side]);
@@ -3794,6 +3794,7 @@
         G.shake = Math.max(G.shake, 6);
         burstCell(head.x, head.y, ['#ffd166', '#ff8f6a', '#ffffff'], 10, 0.8);
         addFloater((head.x + 0.5) * CELL + G.dir.x * 12, (head.y + 0.5) * CELL + G.dir.y * 12, '−1 兵 撞墙!', '#ff9a8f');
+        level1HostageLoss(1, true);
         if (G.runLog) {
           G.runLog.stats.damage.wall = (G.runLog.stats.damage.wall || 0) + 1;
           runLogEvent('damage', { src: 'wall', lost: 1, blocked: 0, squad: G.snake.length });
@@ -3822,6 +3823,7 @@
         G.shake = Math.max(G.shake, 6);
         burstCell(nx, ny, ['#7fae4a', '#c9e08a', '#ffd166', '#ffffff'], 12, 0.95);
         addFloater((nx + 0.5) * CELL, ny * CELL + 4, '−1 兵 撞上仙人掌!', '#ffb27a');
+        level1HostageLoss(1, true);
         if (G.runLog) {
           G.runLog.stats.damage.cactus = (G.runLog.stats.damage.cactus || 0) + 1;
           runLogEvent('damage', { src: 'cactus', lost: 1, blocked: 0, squad: G.snake.length });
@@ -3860,7 +3862,8 @@
           defeatBoss(b, 'assault', cost);
           // 蛇头照常进入这一格
         } else {
-          die('enemy', nx, ny);
+          // 兵力不够（≤ 耗兵数）：照样播队首士兵逐个冲锋，直到全部撞上堡垒阵亡；刚好撞毁则同归于尽
+          startAssault('boss', b, side, G.snake.length);
           return;
         }
       }
@@ -4012,7 +4015,8 @@
         sfx('kill');
         updateHUD();
       } else {
-        die('enemy', nx, ny);
+        // 兵力不够（≤ 耗兵数）：不直接判负 —— 照样让队列里的每名士兵依次从队首冲锋撞上去，直到全部撞完（刚好撞毁则同归于尽，否则撞上后阵亡）
+        startAssault('enemy', e, side, G.snake.length);
         return;
       }
     }
