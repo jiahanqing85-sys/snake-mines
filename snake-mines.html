@@ -3660,7 +3660,7 @@
 
   // ====================== 强攻逐个「人头」结算（≥2 血，或带装甲后耗兵 >1 的塔 / 堡垒） ======================
   // 攻破需要消耗 >1 名士兵的敌人（2 血及以上，或带装甲）时不直接一次性结算：每隔一小段（塔 ~175ms、堡垒 ~105ms）
-  // 队首原地不动，队尾士兵补上来化作冲锋兵撞向目标（兵力不足时也照常逐人冲锋直到全部阵亡）；带装甲先打 3 下把装甲击碎（破甲），之后每 1 人扣 1 点血；期间镜头略微拉近聚焦，血量归零才做击杀结算。
+  // 队首原地不动，身后士兵依次补位到最前面起飞化作冲锋兵撞向目标（兵力不足时也照常逐人冲锋直到全部阵亡）；带装甲先打 3 下把装甲击碎（破甲），之后每 1 人扣 1 点血；期间镜头略微拉近聚焦，血量归零才做击杀结算。
   function startAssault(kind, ref, side, cost) {
     const isBoss = kind === 'boss';
     const armored = isBoss ? bossSideArmored(ref, side) : !!(ref.armor && ref.armor[side]);
@@ -3676,6 +3676,7 @@
       timer: isBoss ? 95 : 150,
       cx, cy,
     };
+    for (const s of G.snake) { s.px = s.x; s.py = s.y; } // 演出期间静止在当前格（不再按上一步插值重叠）
     G.cam = { x: cx, y: cy, zoom: G.cam ? G.cam.zoom : 1, focus: 1.28 }; // 加强聚焦幅度（原 1.14）
     G.shake = Math.max(G.shake, 4);
     if (G.runLog) G.runLog.stats.assaults += 1;
@@ -3687,11 +3688,24 @@
     if (!a) return;
     const ref = a.ref;
     if (a.done >= a.cost) return;
-    // 撞击时队首保持原地不动：由队尾士兵补上来化作「冲锋兵」扑向目标（同归于尽的撞击演出）
+    // 队首原地不动、位置不变：由队首身后的士兵依次补位到最前面（紧贴队首的位置）起飞冲锋 ——
+    // 第一个冲完，第二个补上冲，后面以此类推；只剩队首一人时由队首本人最后冲锋
     if (G.snake.length) {
-      const vic = G.snake[G.snake.length - 1];
+      let vic;
+      if (G.snake.length > 1) {
+        vic = G.snake[1];
+        // 后面的士兵依次向前补位一格（从队尾往前搬，避免覆盖）
+        for (let i = G.snake.length - 1; i >= 2; i--) {
+          const sg = G.snake[i];
+          const prev = G.snake[i - 1];
+          sg.x = prev.x; sg.y = prev.y; sg.px = sg.x; sg.py = sg.y;
+        }
+        G.snake.splice(1, 1); // 移除已起飞的突击兵（后面的士兵已补位）
+      } else {
+        vic = G.snake[0];
+        G.snake.shift(); // 只剩队首本人：由队首冲锋
+      }
       const vx = (vic.x + 0.5) * CELL, vy = (vic.y + 0.5) * CELL;
-      G.snake.pop();
       if (!G.strikers) G.strikers = [];
       G.strikers.push({
         x0: vx, y0: vy,
@@ -3867,7 +3881,10 @@
           defeatBoss(b, 'assault', cost);
           // 蛇头照常进入这一格
         } else {
-          // 兵力不够（≤ 耗兵数）：照样播队首士兵逐个冲锋，直到全部撞上堡垒阵亡；刚好撞毁则同归于尽
+          // 兵力不够（≤ 耗兵数）：照样播冲锋演出——队首进入堡垒格顶住不动，身后士兵依次补位到队首位置冲锋，直到全部撞上阵亡；刚好撞毁则同归于尽
+          for (const s of G.snake) { s.px = s.x; s.py = s.y; }
+          G.snake.unshift({ x: nx, y: ny, px: head.x, py: head.y });
+          G.snake.pop();
           startAssault('boss', b, side, G.snake.length);
           return;
         }
