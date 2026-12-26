@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v33'; // v33: insufficient troops now play the head-soldier charge assault animation until wiped out (mutual if target also destroyed) instead of instant defeat
+const CACHE = 'snake-squad-pwa-v34'; // v34: assault keeps head in place and tail soldiers charge in; player bullets thinner & 2x faster (30/44 cells per sec) with subtle muzzle flash
 const ASSETS = [
   './snake-mines.html',
   './index.html',
