@@ -894,8 +894,8 @@
   const ROCKET_SPEED = 11;        // 火箭弹速度（格/秒，更快）
   const ROCKET_DAMAGE = 4;        // 火箭弹爆炸伤害（4 点血）
   const ROCKET_HIT_R = 18;        // 命中判定距离（px）
-  const BASE_STEP = 190;      // 初始移动间隔 ms（降低初始速度，比之前更慢更稳）
-  const MIN_STEP = 90;        // 最快移动间隔 ms
+  const BASE_STEP = 240;      // 初始移动间隔 ms（降低初始移速：190 → 240，起步更慢）
+  const MIN_STEP = 130;       // 最快移动间隔 ms（降低最高移速：90 → 130）
   const SPEED_GAIN_PER_RESCUE = 1.5; // 每救出一人提速的毫秒数（越小速度增长越慢）
 
   // ---- BOSS-A ----
@@ -3906,10 +3906,7 @@
         const cost = b.hp + bossArmorExtra(b, side);
         if (G.snake.length > cost) {
           if (cost > 1) {
-            // 需消耗 >1 名士兵的堡垒（≥2 血，或带装甲）：逐个「人头」结算，冲锋兵先破甲再击杀（先让蛇头进入该格，再开始聚焦演出）
-            for (const s of G.snake) { s.px = s.x; s.py = s.y; }
-            G.snake.unshift({ x: nx, y: ny, px: head.x, py: head.y });
-            G.snake.pop();
+            // 需消耗 >1 名士兵的堡垒（≥2 血，或带装甲）：逐个「人头」结算，冲锋兵先破甲再击杀——蛇头保持原地不动、不进入堡垒身体
             startAssault('boss', b, side, cost);
             return;
           }
@@ -3917,10 +3914,7 @@
           defeatBoss(b, 'assault', cost);
           // 蛇头照常进入这一格
         } else {
-          // 兵力不够（≤ 耗兵数）：照样播冲锋演出——队首进入堡垒格顶住不动，身后士兵依次补位到队首位置冲锋，直到全部撞上阵亡；刚好撞毁则同归于尽
-          for (const s of G.snake) { s.px = s.x; s.py = s.y; }
-          G.snake.unshift({ x: nx, y: ny, px: head.x, py: head.y });
-          G.snake.pop();
+          // 兵力不够（≤ 耗兵数）：照样播冲锋演出——蛇头保持原地不动、不进入堡垒身体，身后士兵依次补位冲锋，直到全部撞上阵亡；刚好撞毁则同归于尽
           startAssault('boss', b, side, G.snake.length);
           return;
         }
@@ -3949,9 +3943,18 @@
       sfx('hurt');
     }
 
-    // 记录上一帧位置用于插值渲染
+    // 记录上一帧位置用于插值渲染（同时记下移动前的尾巴，强攻时用于撤回刚踏入敌人格子的头）
     for (const s of G.snake) { s.px = s.x; s.py = s.y; }
+    const tailBeforeMove = G.snake[G.snake.length - 1];
     G.snake.unshift({ x: nx, y: ny, px: head.x, py: head.y });
+    // 强攻拼血时蛇头保持原地不动、不进入敌人身体：把刚踏入敌方格子的头撤回，恢复尾巴
+    const revertHeadMove = () => {
+      if (G.snake.length && G.snake[0].x === nx && G.snake[0].y === ny) {
+        G.snake.shift();
+        if (tailBeforeMove) G.snake.push({ x: tailBeforeMove.x, y: tailBeforeMove.y, px: tailBeforeMove.x, py: tailBeforeMove.y });
+      }
+      for (const sg of G.snake) { sg.px = sg.x; sg.py = sg.y; }
+    };
 
     if (willGrow) {
       // 解救人质：人质加入小队 → 先 +1 名士兵，再按人质品种生效
@@ -4050,7 +4053,8 @@
         updateHUD();
       } else if (G.snake.length > cost) {
         if (cost > 1) {
-          // 需消耗 >1 名士兵的塔（≥2 血，或带装甲）：逐个「人头」结算，冲锋兵先破甲再击杀（逐个减员 + 扣血 + 略微聚焦）
+          // 需消耗 >1 名士兵的塔（≥2 血，或带装甲）：逐个「人头」结算，冲锋兵先破甲再击杀 —— 蛇头保持原地不动、不进入敌人身体
+          revertHeadMove();
           startAssault('enemy', e, side, cost);
           return;
         }
@@ -4073,7 +4077,8 @@
         sfx('kill');
         updateHUD();
       } else {
-        // 兵力不够（≤ 耗兵数）：不直接判负 —— 照样让队列里的每名士兵依次从队首冲锋撞上去，直到全部撞完（刚好撞毁则同归于尽，否则撞上后阵亡）
+        // 兵力不够（≤ 耗兵数）：不直接判负 —— 照样逐个冲锋撞上去直到全部撞完（刚好撞毁则同归于尽，否则撞上后阵亡）；蛇头保持原地不动、不进入敌人身体
+        revertHeadMove();
         startAssault('enemy', e, side, G.snake.length);
         return;
       }
