@@ -931,6 +931,12 @@
   const MAX_BENEFICIAL = 4;       // 场上最多同时 4 个我方有利的东西：人质（含特殊人质）+ 监狱 + 道具（炸药包/狙击枪/火箭筒）
   const BOSS_WARN_MS = 1800;      // 堡垒刷新前的全屏警报时长
   const BOSS_SPAWN_SKILL_DELAY = 1400; // 堡垒登场后的首次技能延迟（登场瞬间不再立刻起手）
+  // ---- 沙漠沙尘暴（无尽模式沙漠地图）：间歇在局部范围刮起，区域内能见度约 30% ----
+  const SAND_FIRST_DELAY = 9000;      // 开局后第一场沙尘暴的最早时间
+  const SAND_GAP_MIN = 11000, SAND_GAP_VAR = 8000; // 两场沙尘暴之间的间隔 11~19 秒
+  const SAND_DUR_MIN = 9000, SAND_DUR_VAR = 5000;  // 每场持续 9~14 秒
+  const SAND_RADIUS_MIN = 3.2, SAND_RADIUS_VAR = 1.8; // 局部范围半径（格）
+  const SAND_VISIBILITY = 0.30;       // 沙尘暴区域内能见度（30%）
   const BOSS_EXPOSE_MS = 4000;    // 每次扫射/炮击后，朝向玩家的半边护甲失效时间
   const BOSS_KILL_SCORE = 300;    // 击败 BOSS 得分
   const POST_BOSS_ROAMER_CAP = 5; // 击败 BOSS 后：巡逻兵上限 3 → 5
@@ -1595,7 +1601,9 @@
     prison: null,     // 我方 2x2【监狱】：{ x, y, seed }，蛇头碰到后额外解救 3 名人质
     lakes: [],        // 湖泊地形：{ x, y, seed }（进入后持续减速）
     blocks: 0,        // 铁头格挡次数：吃铁头时 = 当时部队人数；每抵挡 1 点伤害消耗 1 次后失效；始终不超过当前兵力
-    bushes: [],       // 丛林草丛：{ x, y, seed }，草丛里的东西看不见（也遮住自己）
+    bushes: [],       // 丛林草丛 / 沙漠仙人掌：{ x, y, seed }（丛林里隐蔽；沙漠里像墙一样阻挡并持续扣兵，可被炸药炸毁）
+    sandstorm: null,  // 沙漠沙尘暴：{ x, y, r, t, dur, vx, vy, dir, seed }（局部区域能见度 30%）
+    sandTimer: 0,     // 下一场沙尘暴倒计时
     lowProbBag: [],   // 低概率人质「伪随机袋」：一轮内不重复，全部出过后再洗牌
     newBest: false,
     runResult: null,  // 本局结算的排名变化信息（lbRecordRun 的返回值）
@@ -1856,7 +1864,7 @@
     const free = [];
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
-        if (isLake(x, y)) continue; // 人质不会刷在湖里
+        if (isLake(x, y) || isCactus(x, y)) continue; // 人质不会刷在湖里 / 仙人掌上
         if (!cellTaken(x, y, { snake: true, hostages: true, mines: true, enemies: true, roamers: true })) free.push({ x, y });
       }
     }
@@ -1957,6 +1965,10 @@
     }
     return false;
   }
+  // 沙漠地图里的仙人掌：占格且不可进入（丛林里同样的格子是草丛）
+  function isCactus(x, y) { return G.mapTheme === 'desert' && isBush(x, y); }
+  // 只有丛林草丛才有「隐蔽」效果；沙漠仙人掌不再遮挡视线
+  function isHideBush(x, y) { return G.mapTheme !== 'desert' && isBush(x, y); }
 
   function pickMineCell() {
     const head = G.snake[0];
@@ -2182,7 +2194,7 @@
       for (let y = 0; y < ROWS; y++) {
         for (let x = 0; x < COLS; x++) {
           if (ahead.has(keyOf(x, y))) continue;
-          if (isLake(x, y)) continue; // 巡逻兵不在湖里出生
+          if (isLake(x, y) || isCactus(x, y)) continue; // 巡逻兵不在湖里 / 仙人掌上出生
           if (cellTaken(x, y, { snake: true, hostages: true, mines: true, enemies: true, roamers: true })) continue;
           if (Math.abs(x - head.x) + Math.abs(y - head.y) < minDist) continue;
           cands.push({ x, y });
@@ -2397,7 +2409,7 @@
   }
 
   // ====================== 流程控制 ======================
-  function resetBoard() {
+  function resetBoard(theme) {
     const my = Math.floor(ROWS / 2), sx = START_X;
     // 初始部队数受成长系统影响（未养成 2 人 → 满级 3 人）
     const startN = growthStartSquad();
@@ -2420,7 +2432,9 @@
     G.rescued = 0;
     G.kills = 0;
     G.mode = 'endless';
-    G.mapTheme = 'jungle';
+    G.mapTheme = theme || 'jungle'; // 无参调用默认丛林；startGame 会传入随机主题
+    G.sandstorm = null;
+    G.sandTimer = SAND_FIRST_DELAY;
     G.level = 0;
     G.levelTowerTotal = 0;
     G.levelMiniSpawned = false;
@@ -2515,9 +2529,10 @@
     ui.view = 'main';
     ui.toast = null;
     G.best = lbMyBest();
-    resetBoard();
+    const theme = Math.random() < 0.5 ? 'desert' : 'jungle'; // 无尽模式随机进入 沙漠 / 丛林 地图
+    resetBoard(theme);
     G.mode = 'endless'; G.level = 0;
-    G.mapTheme = Math.random() < 0.5 ? 'desert' : 'jungle'; // 无尽模式随机进入 沙漠 / 丛林 地图
+    G.sandTimer = SAND_FIRST_DELAY + Math.random() * 4000;
     runLogStart();
     // 开场入场动画：飞机飞过、主角乘降落伞空降、提示「任务开始」后进入可操作状态
     G.state = 'intro';
@@ -3120,6 +3135,16 @@
       G.shake = 12;
       burstCell(x, y, ['#ff8a3c', '#ffd166', '#ff5a36', '#ffffff'], 36, 1.35);
       sfx('boom');
+    } else if (cause === 'cactus') {
+      G.shake = 12;
+      burstCell(x, y, ['#7fae4a', '#c9e08a', '#ffd166', '#ffffff'], 28, 1.25);
+      sfx('hurt');
+    } else if (cause === 'mutual') {
+      G.shake = 16;
+      const mcx = (Math.max(0, Math.min(COLS - 1, x)) + 0.5) * CELL;
+      const mcy = (Math.max(0, Math.min(ROWS - 1, y)) + 0.5) * CELL;
+      burstAt(mcx, mcy, ['#ff5a36', '#ffb703', '#fff3b0', '#ffffff'], 42, 1.45);
+      sfx('boom');
     } else {
       G.shake = 16;
       const cx = (Math.max(0, Math.min(COLS - 1, x)) + 0.5) * CELL;
@@ -3598,6 +3623,7 @@
     for (const d of perp) {
       const nx = head.x + d.x, ny = head.y + d.y;
       if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+      if (isCactus(nx, ny)) continue; // 弹性墙转向不会拐进仙人掌
       // 不能撞到自己人（尾巴即将移开，不算）
       let bad = false;
       for (let i = 0; i < G.snake.length - 1; i++) {
@@ -3644,7 +3670,7 @@
       timer: isBoss ? 95 : 150,
       cx, cy,
     };
-    G.cam = { x: cx, y: cy, zoom: G.cam ? G.cam.zoom : 1, focus: 1.14 };
+    G.cam = { x: cx, y: cy, zoom: G.cam ? G.cam.zoom : 1, focus: 1.28 }; // 加强聚焦幅度（原 1.14）
     G.shake = Math.max(G.shake, 4);
     if (G.runLog) G.runLog.stats.assaults += 1;
     runLogEvent('assault_start', { target: kind, hp: ref.hp, armor: armored, cost, squad: G.snake.length });
@@ -3655,17 +3681,18 @@
     if (!a) return;
     const ref = a.ref;
     if (a.done >= a.cost) return;
-    // 身后的一名士兵离开队列 → 化作「冲锋兵」扑向目标（同归于尽的撞击演出）
+    // 队首士兵亲自冲锋：化作「冲锋兵」扑向目标（同归于尽的撞击演出），后面的士兵顶上成为新队首
     if (G.snake.length) {
-      const vic = G.snake[G.snake.length - 1];
-      const vx = (vic.x + 0.5) * CELL, vy = (vic.y + 0.5) * CELL;
-      G.snake.pop();
+      const vic = G.snake[0];
+      const vx = (vic.px + 0.5) * CELL, vy = (vic.py + 0.5) * CELL; // 从队首当前渲染位置起跳
+      G.snake.shift();
+      if (G.snake.length) { const nh = G.snake[0]; nh.px = nh.x; nh.py = nh.y; }
       if (!G.strikers) G.strikers = [];
       G.strikers.push({
         x0: vx, y0: vy,
         x1: a.cx + (Math.random() - 0.5) * 22, y1: a.cy + (Math.random() - 0.5) * 22,
         t: 0, dur: 150, seed: Math.random(), spin: (Math.random() - 0.5) * 2.4,
-        kind: a.kind,
+        kind: a.kind, headCharge: true,
       });
     }
     a.done += 1;
@@ -3699,6 +3726,14 @@
     }
     updateHUD();
     if (ref.hp <= 0) finishAssault();
+    // 同归于尽 / 部队在强攻中被打光：若已无士兵，转为阵亡结算（避免空队推进时卡死）
+    if (G.state === 'playing' && G.snake.length <= 0) {
+      const bx = Math.max(0, Math.min(COLS - 1, Math.floor(a.cx / CELL)));
+      const by = Math.max(0, Math.min(ROWS - 1, Math.floor(a.cy / CELL)));
+      G.assault = null;
+      die(ref.hp <= 0 ? 'mutual' : 'enemy', bx, by);
+      return;
+    }
   }
   function finishAssault() {
     const a = G.assault;
@@ -3725,6 +3760,7 @@
   }
 
   function step() {
+    if (!G.snake.length) { if (G.state === 'playing') die('enemy', 0, 0); return; } // 兜底：空队不再继续推进导致卡死
     if (G.queue.length) {
       const d = G.queue.shift();
       if (!(d.x === -G.dir.x && d.y === -G.dir.y)) G.dir = d;
@@ -3761,6 +3797,34 @@
         if (G.runLog) {
           G.runLog.stats.damage.wall = (G.runLog.stats.damage.wall || 0) + 1;
           runLogEvent('damage', { src: 'wall', lost: 1, blocked: 0, squad: G.snake.length });
+        }
+        sfx('hurt');
+        updateHUD();
+        return;
+      }
+    }
+
+    // 沙漠仙人掌：和墙一样 —— 撞上不移动，每次损失 1 名部队（队尾减员），部队为 0 才覆没；可被炸药包炸毁
+    if (isCactus(nx, ny)) {
+      let nd = null;
+      if (G.elasticMs > 0) nd = pickBounceDir(head);
+      if (nd) {
+        G.dir = nd; G.queue = [];
+        nx = head.x + G.dir.x; ny = head.y + G.dir.y;
+        G.shake = Math.max(G.shake, 5);
+        burstCell(head.x, head.y, ['#7dffe0', '#b9f58f', '#ffffff'], 10, 0.8);
+        addFloater((head.x + 0.5) * CELL, (head.y + 0.5) * CELL - 10, '弹性墙 · 转向!', '#7dffe0');
+        sfx('bounce');
+      } else {
+        if (G.snake.length <= 1) { die('cactus', nx, ny); return; }
+        G.snake.pop();
+        for (const s of G.snake) { s.px = s.x; s.py = s.y; }
+        G.shake = Math.max(G.shake, 6);
+        burstCell(nx, ny, ['#7fae4a', '#c9e08a', '#ffd166', '#ffffff'], 12, 0.95);
+        addFloater((nx + 0.5) * CELL, ny * CELL + 4, '−1 兵 撞上仙人掌!', '#ffb27a');
+        if (G.runLog) {
+          G.runLog.stats.damage.cactus = (G.runLog.stats.damage.cactus || 0) + 1;
+          runLogEvent('damage', { src: 'cactus', lost: 1, blocked: 0, squad: G.snake.length });
         }
         sfx('hurt');
         updateHUD();
@@ -4552,6 +4616,7 @@
       const cands = [];
       for (let y = 0; y < ROWS; y++) {
         for (let x = 0; x < COLS; x++) {
+          if (isCactus(x, y)) continue; // 增援巡逻兵不刷在仙人掌上
           if (cellTaken(x, y, { snake: true, hostages: true, mines: true, enemies: true, roamers: true })) continue;
           if (G.prison && x >= G.prison.x && x < G.prison.x + ENEMY_SIZE && y >= G.prison.y && y < G.prison.y + ENEMY_SIZE) continue;
           if (G.boss && x >= G.boss.x && x < G.boss.x + BOSS_SIZE && y >= G.boss.y && y < G.boss.y + BOSS_SIZE) continue;
@@ -4831,16 +4896,16 @@
     };
     for (const e of G.enemies) {
       if (e.state !== 'active') continue;
-      if (isBush(e.x + 1, e.y + 1)) continue; // 藏在草丛里的目标看不见，无法锁定
+      if (isHideBush(e.x + 1, e.y + 1)) continue; // 藏在丛林草丛里的目标看不见，无法锁定
       consider((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL, 'enemy', e);
     }
     for (const r of G.roamers) {
       if (r.state !== 'active') continue;
-      if (isBush(r.x, r.y)) continue; // 草丛里的巡逻兵看不见
+      if (isHideBush(r.x, r.y)) continue; // 丛林草丛里的巡逻兵看不见
       consider((r.x + 0.5) * CELL, (r.y + 0.5) * CELL, 'roamer', r);
     }
     for (const ft of G.flameTowers) {
-      if (isBush(ft.x + 1, ft.y + 1)) continue; // 藏在草丛里的火焰塔看不见
+      if (isHideBush(ft.x + 1, ft.y + 1)) continue; // 藏在丛林草丛里的火焰塔看不见
       consider((ft.x + FLAME_SIZE / 2) * CELL, (ft.y + FLAME_SIZE / 2) * CELL, 'flame', ft);
     }
     const b = G.boss;
@@ -5289,6 +5354,16 @@
         G.prison = null;
       }
     }
+    // 沙漠：炸药包冲击波会炸毁范围内的仙人掌
+    if (G.mapTheme === 'desert' && G.bushes.length) {
+      for (let i = G.bushes.length - 1; i >= 0; i--) {
+        const cb = G.bushes[i];
+        const bx2 = (cb.x + 0.5) * CELL, by2 = (cb.y + 0.5) * CELL;
+        if (Math.hypot(bx2 - cx, by2 - cy) > BOMB_RADIUS) continue;
+        G.bushes.splice(i, 1);
+        burstCell(cb.x, cb.y, ['#7fae4a', '#c9e08a', '#ffd166', '#ffffff'], 14, 1.0);
+      }
+    }
     updateHUD();
   }
 
@@ -5624,6 +5699,7 @@
           if (!cutNow && G.state === 'playing') updateFlameTowers(wdt);
           if (!cutNow && G.state === 'playing') updateFireCells(wdt);
           if (!cutNow && G.state === 'playing') updateRoamerWaves(wdt);
+          if (!cutNow && G.state === 'playing') updateSandstorm(wdt);
           if (G.state === 'playing') updateBullets(wdt);
           if (G.state === 'playing') updateShooting(wdt);
         }
@@ -9198,6 +9274,116 @@
   }
 
   // 丛林高草丛：画在所有角色之上，把草丛格子里的东西全部遮住（无法看见）
+  // ====================== 沙漠沙尘暴（无尽模式沙漠地图） ======================
+  // 间歇在地图局部范围刮起沙尘暴并缓慢漂移：区域内能见度约 30%（覆盖约 70% 黄沙），不影响移动与伤害
+  function updateSandstorm(dt) {
+    if (G.mapTheme !== 'desert') { G.sandstorm = null; return; }
+    const s = G.sandstorm;
+    if (s) {
+      s.t += dt;
+      s.x += s.vx * dt / 1000;
+      s.y += s.vy * dt / 1000;
+      // 漂移到棋盘边缘时反弹，保持在棋盘范围内缓慢移动
+      if (s.x < Math.min(s.r * 0.55, 2)) { s.x = Math.min(s.r * 0.55, 2); s.vx = Math.abs(s.vx); }
+      if (s.x > COLS - Math.min(s.r * 0.55, 2)) { s.x = COLS - Math.min(s.r * 0.55, 2); s.vx = -Math.abs(s.vx); }
+      if (s.y < Math.min(s.r * 0.55, 2)) { s.y = Math.min(s.r * 0.55, 2); s.vy = Math.abs(s.vy); }
+      if (s.y > ROWS - Math.min(s.r * 0.55, 2)) { s.y = ROWS - Math.min(s.r * 0.55, 2); s.vy = -Math.abs(s.vy); }
+      // 风向轻微摆动
+      const sway = Math.sin(s.t / 1700 + s.seed * 6.28) * 0.12;
+      const sp = Math.hypot(s.vx, s.vy) || 0.5;
+      const cur = Math.atan2(s.vy, s.vx) + sway * (dt / 1000);
+      s.vx = Math.cos(cur) * sp; s.vy = Math.sin(cur) * sp;
+      if (s.t >= s.dur) {
+        G.sandstorm = null;
+        G.sandTimer = SAND_GAP_MIN + Math.random() * SAND_GAP_VAR;
+      }
+    } else {
+      G.sandTimer -= dt;
+      if (G.sandTimer <= 0) {
+        const r = SAND_RADIUS_MIN + Math.random() * SAND_RADIUS_VAR;
+        const cx = r + Math.random() * Math.max(0.1, COLS - r * 2);
+        const cy = r + Math.random() * Math.max(0.1, ROWS - r * 2);
+        const ang = Math.random() * Math.PI * 2;
+        const sp = 0.4 + Math.random() * 0.5; // 格/秒
+        G.sandstorm = {
+          x: cx, y: cy, r, t: 0,
+          dur: SAND_DUR_MIN + Math.random() * SAND_DUR_VAR,
+          vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp * 0.75,
+          dir: Math.random() < 0.5 ? 1 : -1, seed: Math.random(),
+        };
+        runLogEvent('sandstorm', { x: Math.round(cx * 10) / 10, y: Math.round(cy * 10) / 10, r: Math.round(r * 10) / 10 });
+        addFloater(cx * CELL, (cy - r * 0.5) * CELL, '🏜 沙尘暴来了!', '#ffd166');
+      }
+    }
+  }
+  // 沙尘暴绘制（棋盘坐标）：核心区域黄沙覆盖约 70%（能见度 30%）+ 流动沙线 + 沙团 + 外圈扬沙
+  function drawSandstorm(t) {
+    const s = G.sandstorm;
+    if (!s) return;
+    const fadeIn = Math.min(1, s.t / 900);
+    const fadeOut = Math.min(1, Math.max(0, (s.dur - s.t) / 1400));
+    const k = Math.min(fadeIn, fadeOut) * (0.95 + 0.05 * Math.sin(t / 160));
+    if (k <= 0.01) return;
+    const px = s.x * CELL, py = s.y * CELL, R = s.r * CELL;
+    const aCore = (1 - SAND_VISIBILITY) * k; // 0.70 * k
+    ctx.save();
+    // 核心沙幕：中心遮挡约 70%（可见度约 30%），边缘柔和渐隐
+    const g = ctx.createRadialGradient(px, py, R * 0.1, px, py, R);
+    g.addColorStop(0, `rgba(226, 196, 138, ${aCore.toFixed(3)})`);
+    g.addColorStop(0.55, `rgba(216, 182, 122, ${(aCore * 0.98).toFixed(3)})`);
+    g.addColorStop(0.8, `rgba(204, 168, 108, ${(aCore * 0.9).toFixed(3)})`);
+    g.addColorStop(0.93, `rgba(198, 162, 102, ${(aCore * 0.5).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(196, 160, 100, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(px, py, R, 0, Math.PI * 2); ctx.fill();
+    // 内部流动纹理（裁剪在沙尘暴范围内）
+    ctx.save();
+    ctx.beginPath(); ctx.arc(px, py, R * 0.96, 0, Math.PI * 2); ctx.clip();
+    const dir = s.dir || 1;
+    const wind = Math.atan2(s.vy, s.vx || 0.001);
+    for (let i = 0; i < 26; i++) {
+      const rr1 = ((Math.sin(i * 12.9898 + s.seed * 37.7) * 43758.5453) % 1 + 1) % 1;
+      const rr2 = ((Math.sin(i * 78.233 + s.seed * 11.3) * 12543.123) % 1 + 1) % 1;
+      const life = ((t / 1000) * (0.55 + rr1 * 0.7) + rr2) % 1;
+      const ang = rr1 * Math.PI * 2 + dir * life * 1.5;
+      const rad = R * (0.14 + 0.82 * rr2);
+      const lx = px + Math.cos(ang) * rad + Math.cos(wind) * (life - 0.5) * R * 0.45;
+      const ly = py + Math.sin(ang) * rad * 0.85 + Math.sin(wind) * (life - 0.5) * R * 0.35;
+      const alpha = Math.max(0, (0.16 + 0.2 * Math.sin(life * Math.PI)) * k);
+      ctx.strokeStyle = `rgba(255, 238, 196, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.6 + rr2 * 1.8;
+      ctx.lineCap = 'round';
+      const len = 12 + rr1 * 26;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(lx + Math.cos(wind) * len, ly + Math.sin(wind) * len);
+      ctx.stroke();
+    }
+    // 大团黄沙云（缓慢旋转的团块，强化沙尘暴质感）
+    for (let i = 0; i < 7; i++) {
+      const rr1 = ((Math.sin(i * 41.7 + s.seed * 19.1) * 9317.3) % 1 + 1) % 1;
+      const rr2 = ((Math.sin(i * 17.3 + s.seed * 7.7) * 5371.9) % 1 + 1) % 1;
+      const a2 = t / 2600 + rr1 * 6.28;
+      const dr = R * (0.22 + 0.5 * rr2);
+      const bx2 = px + Math.cos(a2) * dr;
+      const by2 = py + Math.sin(a2 * 0.9) * dr * 0.8;
+      const br = R * (0.2 + 0.16 * rr1);
+      const pg = ctx.createRadialGradient(bx2, by2, 1, bx2, by2, br);
+      pg.addColorStop(0, `rgba(235, 205, 150, ${(0.16 * k).toFixed(3)})`);
+      pg.addColorStop(1, 'rgba(220, 186, 126, 0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath(); ctx.arc(bx2, by2, br, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    // 外圈扬沙弧线（让沙尘暴边界更明显）
+    ctx.strokeStyle = `rgba(255, 228, 176, ${(0.34 * k).toFixed(3)})`;
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([14, 18]);
+    ctx.lineDashOffset = -dir * (t / 26) % 32;
+    ctx.beginPath(); ctx.arc(px, py, R * 0.97, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
   function drawBushes(t) {
     if (!G.bushes.length) return;
     const desert = G.mapTheme === 'desert';
@@ -9206,14 +9392,14 @@
       const sway = Math.sin(t / 620 + b.seed * 6.28) * 1.4;
       ctx.save();
       if (desert) {
-        // 沙漠：沙棘 / 仙人掌丛（底部同样的浓密暗影，遮住里面的角色与物件）
-        const bg = ctx.createRadialGradient(cx, cy + 1, 2, cx, cy + 1, CELL * 0.72);
-        bg.addColorStop(0, '#3a2710');
-        bg.addColorStop(0.78, '#2f1f0c');
+        // 沙漠：实心仙人掌（像墙一样阻挡行进，不再是隐蔽草丛；撞上持续 −1 兵，可被炸药包炸毁）
+        const bg = ctx.createRadialGradient(cx, cy + 6, 1, cx, cy + 9, CELL * 0.5);
+        bg.addColorStop(0, 'rgba(40, 26, 10, 0.5)');
+        bg.addColorStop(0.7, 'rgba(40, 26, 10, 0.26)');
         bg.addColorStop(1, 'rgba(40, 26, 10, 0)');
         ctx.fillStyle = bg;
         ctx.beginPath();
-        ctx.arc(cx, cy + 1, CELL * 0.72, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy + 10, CELL * 0.46, CELL * 0.24, 0, 0, Math.PI * 2);
         ctx.fill();
         const pads = [
           [-9, 4, 6.5, 11.5, -0.55, '#2f4a1e'], [9, 4, 6.5, 11.5, 0.55, '#2f4a1e'],
@@ -9731,7 +9917,7 @@
     }
     // 强攻逐个「人头」结算时的聚焦镜头（略微拉近，溢出部分由后画的墙盖住）
     if (G.cam && G.cam.zoom > 1.001) {
-      const z = Math.min(1.2, G.cam.zoom);
+      const z = Math.min(1.34, G.cam.zoom);
       ctx.translate(G.cam.x, G.cam.y);
       ctx.scale(z, z);
       ctx.translate(-G.cam.x, -G.cam.y);
@@ -9768,6 +9954,7 @@
     drawRocketPreview(t);
     drawRocketBadge(t);
     drawFloaters();
+    drawSandstorm(t);
     ctx.restore();
 
     // 四周的墙（盖住特效/抖动溢出到墙区的部分）
@@ -10172,7 +10359,7 @@
             <span><i class="dot gunner"></i>狙击枪（道具·限时 12 秒）：不占兵力、不加兵；全军持枪，每人从自己头上发 1 弹（≤部队数），钢板可挡</span>
             <span><i class="dot rocket"></i>火箭筒（道具·限时 12 秒）：不占兵力、不加兵；存 1 发，靠近 3×3 及以上敌人 5 格内自动发射 −4 血</span>
             <span><i class="dot ironhead"></i>铁头：按当前兵力获得等量格挡（挡 1 次即失效）</span>
-            <span><i class="dot bush"></i>草丛：里面的东西看不见</span>
+            <span><i class="dot bush"></i>草丛（丛林）：里面的东西看不见；沙漠仙人掌：像墙一样阻挡，撞上持续 −1 兵，可被炸药包炸毁；沙漠会间歇刮起局部沙尘暴（区域内能见度约 30%）</span>
             <span><i class="dot prison"></i>监狱（小概率 · 我方 3×3 · 占人质名额不占塔名额）：碰到解救 3 名人质 +3 兵 +30 分</span>
             <span><i class="dot bomb"></i>炸药包（道具·限时 12 秒）：失去一半部队（可格挡），大范围敌人 −5 血，并炸毁范围内地雷/人质/监狱</span>
             <span><i class="dot hostage"></i>道具类（炸药包 / 狙击枪 / 火箭筒）统一为限时道具：约 12 秒消失、带倒计时环、最后 3.5 秒闪烁、场景上最多同时 1 个随机刷新<br>我方有利物（人质 / 监狱 / 道具）场上最多同时 4 个</span>
@@ -10271,7 +10458,7 @@
     const secs = Math.max(0, Math.round((ms || 0) / 1000));
     return Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
   }
-  const DMG_SRC_NAMES = { bullet: '子弹', shell: '堡垒炮弹', roamer: '猎犬/巡逻兵', flame: '火焰', fire: '火海', wall: '撞墙', self: '撞到自己人', bomb: '炸药包', other: '其它' };
+  const DMG_SRC_NAMES = { bullet: '子弹', shell: '堡垒炮弹', roamer: '猎犬/巡逻兵', flame: '火焰', fire: '火海', wall: '撞墙', self: '撞到自己人', cactus: '仙人掌', bomb: '炸药包', other: '其它' };
   // 本局小结（来自对局记录器）：存活时长 / 解救 / 击杀 / 各来源掉兵 / 捡到的道具（无尽失败与关卡结算共用）
   function recapHtmlOf(rs) {
     if (!rs) return '';
@@ -10284,27 +10471,14 @@
       (rs.gold != null ? '<div class="rc-line">💰 获得金币 <b>+' + (rs.gold || 0) + '</b>' + (rs.goldTotal != null ? ' · 当前金币 <b>' + rs.goldTotal + '</b>' : '') + '</div>' : '') +
       '</div>';
   }
-  // 过关结算面板：胜利 + 本局数据 + 下一关 / 返回（第 4 关的下一关＝无尽模式）
+  // 过关结算面板：只显示「胜利」+ 下一关 / 返回（第 4 关的下一关＝无尽模式），不再显示本局详情
   function levelClearHtml() {
     const info = G.levelClearInfo || { idx: G.level || 1 };
     const idx = info.idx;
     const isLast = idx >= LEVEL_COUNT;
-    const lv = LEVELS[idx - 1] || { name: '' };
-    const rs = G.lastRunSummary || {};
-    const playMs = (typeof info.playMs === 'number') ? info.playMs : (rs.playMs || rs.durationMs || 0);
-    const statsHtml = `<div class="clear-stats">
-      <div class="cs"><div class="k">用时</div><div class="v">${fmtClock(playMs)}</div></div>
-      <div class="cs"><div class="k">解救</div><div class="v">${rs.rescued != null ? rs.rescued : G.rescued}</div></div>
-      <div class="cs"><div class="k">最高兵力</div><div class="v">${rs.maxSquad != null ? rs.maxSquad : G.snake.length}</div></div>
-      <div class="cs"><div class="k">${idx === 3 ? '得分' : '击杀'}</div><div class="v">${idx === 3 ? G.score : (rs.kills != null ? rs.kills : G.kills)}</div></div>
-    </div>`;
     return `
       <div class="panel over-panel level-result">
-        <div class="eyebrow">LEVEL CLEAR · 第 ${idx} 关 · ${escHtml(lv.name || '')}</div>
         <h2 class="result-title win">胜利</h2>
-        ${info.firstClear ? '<div class="first-clear-tag">✨ 首次通关</div>' : ''}
-        ${statsHtml}
-        ${recapHtmlOf(rs)}
         ${isLast ? '<button type="button" class="btn" id="ovBtn">♾ 无尽模式</button>' : '<button type="button" class="btn" id="ovNextLevel">下一关</button>'}
         <button type="button" class="btn-ghost" id="ovLevelsBack">返回</button>
       </div>`;
@@ -10479,6 +10653,8 @@
       case 'roamer': return '被巡逻兵 / 猎犬撞散了';
       case 'shell': return '被堡垒的炮弹炸散了';
       case 'flame': return '被火焰烧光了';
+      case 'cactus': return '撞上仙人掌，部队耗尽了';
+      case 'mutual': return '强攻时与敌人同归于尽';
       case 'fire': return '被火海吞没了';
       case 'enemy': return '强攻敌军时兵力不足，部队打光了';
       default: return '部队全灭了';
@@ -10488,20 +10664,13 @@
   function overHtml() {
     const inLevel = G.mode === 'level' && G.level > 0;
     if (inLevel) {
-      // 关卡失败结算：失败提示 + 本局小结 + 重来 / 返回
-      const rsF = G.lastRunSummary;
+      // 关卡失败结算：只显示失败文字 + 失败原因 + 重来 / 返回（不显示本局详情）
       return `
         <div class="panel over-panel level-result">
-          <div class="eyebrow">LEVEL FAILED · 第 ${G.level} 关</div>
           <h2 class="result-title lose">关卡失败</h2>
           <div class="fail-reason">${escHtml(failReasonText())}</div>
-          ${recapHtmlOf(rsF)}
           <button type="button" class="btn" id="ovReplayLevel">重来</button>
-          <div class="menu-row">
-            <button type="button" class="btn-ghost" id="ovLevelsBack">返回</button>
-            <button type="button" class="btn-ghost" id="ovExportLog">📥 导出对局记录</button>
-          </div>
-          <div class="hint">按 空格 / Enter 快速重来</div>
+          <button type="button" class="btn-ghost" id="ovLevelsBack">返回</button>
         </div>`;
     }
     const causeText = {
@@ -10513,6 +10682,8 @@
       roamer: '💥 小队被巡逻兵撞散了！',
       shell: '💣 小队被堡垒的炮弹炸散了！',
       flame: '🔥 小队被火焰塔的火焰吞没了！',
+      cactus: '🌵 撞上仙人掌，部队耗尽了！',
+      mutual: '💥 强攻时与敌人同归于尽！',
     }[G.cause] || '任务失败';
     const rr = G.runResult;
     const myDiv = lbFindDivision(LB.div);
@@ -10529,8 +10700,6 @@
         rankHtml = `<div class="rank-keep">本局未超过你的最高分 ${rr.best} · 当前 ${myDiv.name} 第 ${rr.rankAfter} 名</div>`;
       }
     }
-    // 本局小结（来自对局记录器）：存活时长 / 解救 / 击杀 / 各来源掉兵 / 捡到的道具
-    const recapHtml = recapHtmlOf(G.lastRunSummary);
     return `
       <div class="panel over-panel">
         <div class="eyebrow">${inLevel ? 'LEVEL FAILED · 第 ' + G.level + ' 关' : 'MISSION FAILED'}</div>
@@ -10541,7 +10710,6 @@
           <div class="box"><div class="k">歼敌</div><div class="v" style="color:#ff8a7a">${G.kills}</div></div>
         </div>
         ${rankHtml}
-        ${recapHtml}
         <button type="button" class="btn" id="ovBtn">${inLevel ? '↻ 再次挑战' : '再次出击'}</button>
         <div class="menu-row">
           <button type="button" class="btn-ghost" id="ovBackMenu">🏠 主界面</button>

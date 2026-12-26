@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v31'; // v31: lower item frequency; simpler player shot FX; coin rewards by score; growth upgrade system (gold nodes)
+const CACHE = 'snake-squad-pwa-v32'; // v32: fix freeze on mutual death with boss; head soldier charges in assault + stronger focus (1.28); remove run details from result panels; desert cacti behave like walls (drain 1 troop per hit, destroyable by bomb); periodic local sandstorms in desert (30% visibility)
 const ASSETS = [
   './snake-mines.html',
   './index.html',
