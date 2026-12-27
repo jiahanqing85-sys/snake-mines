@@ -154,36 +154,44 @@
   .battle-hud .bh-troops b { color: #7dffe0; }
   .battle-hud .bh-troops.ok b { color: #3ef0c0; }
   .battle-hud .bh-troops.low b { color: #ff9a8f; }
-  /* 指挥官对话框：演出期间固定在屏幕底部居中（高度 26vh ≥ 1/4 屏幕），正好落在战场下方、原摇杆区位置；
+  /* 教官对话框：紧贴在战场正下方、与棋盘同宽（位置由 placeDialogueBox() 按战场实际位置动态计算）；
      打开时隐藏底部摇杆与页脚提示，避免控件透出来干扰阅读 */
   .dialogue-box {
-    display: none; position: fixed; left: 10px; right: 10px;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
-    height: 26vh; min-height: 25vh; max-height: 46vh; z-index: 30;
-    align-items: center; gap: 14px; padding: 16px 18px; box-sizing: border-box;
-    border-radius: 18px; max-width: 720px; margin: 0 auto; pointer-events: none;
-    background: linear-gradient(180deg, rgba(10, 22, 32, .97), rgba(5, 12, 20, .98));
+    display: none; position: fixed; left: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+    width: min(720px, calc(100vw - 24px));
+    min-height: 92px; max-height: 46vh; z-index: 30;
+    align-items: center; gap: 13px; padding: 12px 16px; box-sizing: border-box;
+    border-radius: 18px; pointer-events: none;
+    background: linear-gradient(180deg, rgba(10, 24, 34, .97), rgba(5, 12, 20, .98));
     border: 1.5px solid rgba(125, 255, 224, .7);
     box-shadow: 0 12px 44px rgba(0, 0, 0, .6), 0 0 28px rgba(125, 255, 224, .18), inset 0 1px 0 rgba(255, 255, 255, .08);
   }
   .dialogue-box.show { display: flex; animation: dlgIn .18s ease-out; }
   @keyframes dlgIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
   .dialogue-box .dlg-face {
-    flex: none; width: 66px; height: 66px; border-radius: 50%;
-    display: flex; align-items: center; justify-content: center; font-size: 36px;
-    background: radial-gradient(circle at 34% 28%, #3e7d46, #1c3b22 72%);
-    border: 2px solid rgba(125, 255, 224, .6);
-    box-shadow: 0 0 0 3px rgba(125, 255, 224, .12), 0 6px 16px rgba(0, 0, 0, .45);
+    flex: none; width: 68px; height: 68px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; padding: 0; overflow: hidden;
+    background: radial-gradient(circle at 34% 28%, #14473a, #06150e 75%);
+    border: 2px solid rgba(125, 255, 224, .8);
+    box-shadow: 0 0 0 3px rgba(255, 209, 102, .2), 0 0 18px rgba(125, 255, 224, .38), 0 6px 16px rgba(0, 0, 0, .5);
   }
-  .dialogue-box .dlg-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; text-align: left; }
+  .dialogue-box .dlg-face svg { width: 100%; height: 100%; display: block; }
+  .dialogue-box .dlg-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; text-align: left; }
   .dialogue-box .dlg-name {
     align-self: flex-start; font-size: 12px; font-weight: 800; letter-spacing: .12em; color: #06231f;
-    background: linear-gradient(135deg, #9dffe6, #5eead4); border-radius: 999px; padding: 2px 10px;
+    background: linear-gradient(135deg, #ffe08a, #ffb703); border-radius: 999px; padding: 2px 11px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
   }
   .dialogue-box .dlg-text {
     font-size: 17px; line-height: 1.55; font-weight: 700; color: #f0f7ff; letter-spacing: .01em;
-    overflow-y: auto; max-height: calc(26vh - 62px);
+    overflow-y: auto; max-height: 26vh;
     text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
+  }
+  @media (max-width: 460px) {
+    .dialogue-box { padding: 10px 12px; gap: 10px; min-height: 82px; border-radius: 16px; }
+    .dialogue-box .dlg-face { width: 56px; height: 56px; }
+    .dialogue-box .dlg-name { font-size: 11px; padding: 1px 9px; }
+    .dialogue-box .dlg-text { font-size: 15.5px; line-height: 1.5; max-height: 24vh; }
   }
   .joy-wrap, .foot { transition: opacity .15s ease; }
   body.dlg-open .joy-wrap, body.dlg-open .foot { opacity: 0; visibility: hidden; pointer-events: none; }
@@ -838,11 +846,55 @@
     <div id="overlay" class="overlay"></div>
   </div>
 
-  <!-- 指挥官对话框（演出对白）：固定在屏幕底部、至少占 1/4 屏幕高度，演出不可打断 -->
+  <!-- 教官对话框（演出对白）：紧贴战场正下方、与棋盘同宽，演出不可打断 -->
   <div id="dialogueBox" class="dialogue-box" aria-live="polite">
-    <div class="dlg-face" aria-hidden="true">🪖</div>
+    <div class="dlg-face" aria-hidden="true">
+      <svg viewBox="0 0 88 88" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="dlgBg" cx="35%" cy="25%" r="85%"><stop offset="0" stop-color="#1f7359"/><stop offset=".6" stop-color="#0c3324"/><stop offset="1" stop-color="#05130d"/></radialGradient>
+          <radialGradient id="dlgSkin" cx="35%" cy="30%" r="78%"><stop offset="0" stop-color="#fff6b0"/><stop offset=".55" stop-color="#ffd43b"/><stop offset="1" stop-color="#e39a1a"/></radialGradient>
+          <linearGradient id="dlgCap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa64f"/><stop offset="1" stop-color="#1d5a2a"/></linearGradient>
+          <linearGradient id="dlgGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#ffc93d"/><stop offset="1" stop-color="#d9821a"/></linearGradient>
+          <clipPath id="dlgClip"><circle cx="44" cy="44" r="42"/></clipPath>
+        </defs>
+        <circle cx="44" cy="44" r="44" fill="url(#dlgBg)"/>
+        <g clip-path="url(#dlgClip)">
+          <!-- 背景斜光 -->
+          <path d="M-6 30 L30 -8 L48 -8 L-6 52 Z" fill="rgba(255,255,255,0.06)"/>
+          <!-- 军装肩部 + 衣领 + 肩章 -->
+          <path d="M8 90 Q12 71 30 66 L44 76 L58 66 Q76 71 80 90 Z" fill="#243f2a" stroke="#0c1c11" stroke-width="1.4"/>
+          <path d="M30 66 L44 79 L58 66 L54 62 L44 71 L34 62 Z" fill="#0f2414"/>
+          <rect x="12" y="72" width="16" height="6" rx="2.5" fill="url(#dlgGold)" transform="rotate(-18 20 75)"/>
+          <rect x="60" y="72" width="16" height="6" rx="2.5" fill="url(#dlgGold)" transform="rotate(18 68 75)"/>
+          <circle cx="44" cy="84" r="2.2" fill="url(#dlgGold)"/>
+          <!-- 黄色 QQ 脸 -->
+          <circle cx="44" cy="43" r="21" fill="url(#dlgSkin)" stroke="#6e420c" stroke-width="1.8"/>
+          <!-- 大檐军帽：帽顶 + 金帽徽 + 黑色帽檐 -->
+          <path d="M22 34 Q22 12 44 12 Q66 12 66 34 Z" fill="url(#dlgCap)" stroke="#123c1c" stroke-width="1.6"/>
+          <rect x="22" y="30" width="44" height="6" rx="2.2" fill="#16301c"/>
+          <path d="M24 34 Q44 40 64 34 Q68 38 63 41 Q44 49 25 41 Q20 38 24 34 Z" fill="#0b100e"/>
+          <path d="M30 34.5 Q44 38.5 58 34.5" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
+          <circle cx="44" cy="25.5" r="4.4" fill="url(#dlgGold)" stroke="#7a4a08" stroke-width="1"/>
+          <path d="M44 22.6 L45.1 24.9 L47.6 25.2 L45.7 26.9 L46.2 29.4 L44 28.1 L41.8 29.4 L42.3 26.9 L40.4 25.2 L42.9 24.9 Z" fill="#7a3c06"/>
+          <!-- 酷炫墨镜（蓝白反光） -->
+          <rect x="25.6" y="39.4" width="16.8" height="8.4" rx="3.4" fill="#0c1016"/>
+          <rect x="45.6" y="39.4" width="16.8" height="8.4" rx="3.4" fill="#0c1016"/>
+          <rect x="42.4" y="40.6" width="3.2" height="1.8" fill="#0c1016"/>
+          <path d="M28.4 42.2 L34.6 40.8" stroke="rgba(125,225,255,0.85)" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M48.4 42.2 L54.6 40.8" stroke="rgba(125,225,255,0.85)" stroke-width="1.6" stroke-linecap="round"/>
+          <!-- 自信坏笑 -->
+          <path d="M33.5 54.2 Q45 60.5 54.5 52.8" fill="none" stroke="#201406" stroke-width="2.8" stroke-linecap="round"/>
+          <!-- 耳麦 -->
+          <rect x="62" y="39.5" width="5.4" height="9.5" rx="2.7" fill="#2b3445" stroke="#0c1016" stroke-width="0.8"/>
+          <path d="M64 48.5 Q66 55 56.5 55.6" fill="none" stroke="#9aa6b8" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="55.8" cy="55.6" r="2.5" fill="#dbe4f2" stroke="#5d6a84" stroke-width="0.8"/>
+        </g>
+        <circle cx="44" cy="44" r="42.3" fill="none" stroke="rgba(125,255,224,0.9)" stroke-width="2.4"/>
+        <circle cx="44" cy="44" r="39.6" fill="none" stroke="rgba(255,209,102,0.6)" stroke-width="1" stroke-dasharray="2.4 3.6"/>
+      </svg>
+    </div>
     <div class="dlg-main">
-      <div class="dlg-name">指挥官</div>
+      <div class="dlg-name">教官</div>
       <div class="dlg-text" id="dlgText"></div>
     </div>
   </div>
@@ -3203,23 +3255,53 @@
     ctx.fillText('推动摇杆 / 方向键 开始行动', VIEW_W / 2, y + H / 2 + 1);
     ctx.restore();
   }
-  // 对话框 DOM 同步（固定在屏幕底部、占 ≥1/4 屏幕的指挥官对话框；演出期间显示，不可打断）
+  // 对话框 DOM 同步（教官对话框：紧贴战场正下方、与棋盘同宽；演出期间显示，不可打断）
   let lastDlgShown = null, lastDlgTextVal = null;
+  // 重新计算对话框位置：以战场（.stage）为基准，宽度对齐棋盘，优先放在棋盘正下方；下方空间不足时贴底居中
+  function placeDialogueBox() {
+    if (!dialogueBoxEl || !dialogueBoxEl.style) return;
+    const vw = window.innerWidth || 360;
+    const vh = window.innerHeight || 640;
+    const sr = stageEl && stageEl.getBoundingClientRect ? stageEl.getBoundingClientRect() : null;
+    let width, left;
+    if (sr && sr.width > 40) {
+      width = Math.max(180, Math.min(Math.round(sr.width), vw - 12));
+      left = Math.round(sr.left + (sr.width - width) / 2);
+    } else {
+      width = Math.min(720, vw - 20);
+      left = Math.round((vw - width) / 2);
+    }
+    left = Math.max(6, Math.min(vw - width - 6, left));
+    dialogueBoxEl.style.width = width + 'px';
+    dialogueBoxEl.style.left = left + 'px';
+    dialogueBoxEl.style.right = 'auto';
+    dialogueBoxEl.style.bottom = 'auto';
+    const h = dialogueBoxEl.offsetHeight || 96;
+    let top = sr && sr.bottom ? Math.round(sr.bottom + 8) : Math.round(vh - h - 14);
+    if (top + h > vh - 10) top = Math.max(8, vh - h - 16);
+    dialogueBoxEl.style.top = top + 'px';
+  }
   function syncDialogueDom() {
     if (!dialogueBoxEl) return;
     const d = G.dialogue;
     const show = !!(d && G.state === 'playing');
     const text = show ? d.text : '';
+    let needPlace = false;
     if (show !== lastDlgShown) {
       lastDlgShown = show;
       if (dialogueBoxEl.classList) dialogueBoxEl.classList.toggle('show', show);
       if (bodyEl && bodyEl.classList) bodyEl.classList.toggle('dlg-open', show);
+      needPlace = show;
     }
     if (text !== lastDlgTextVal) {
       lastDlgTextVal = text;
       if (dlgTextEl) setRichLabel(dlgTextEl, text);
+      if (show) needPlace = true;
     }
+    if (needPlace) placeDialogueBox();
   }
+  window.addEventListener('resize', () => { if (lastDlgShown) placeDialogueBox(); });
+  window.addEventListener('orientationchange', () => { setTimeout(() => { if (lastDlgShown) placeDialogueBox(); }, 160); });
   function restartRun() {
     ensureAudio();
     if (G.mode === 'level' && G.level) return startLevel(G.level);
