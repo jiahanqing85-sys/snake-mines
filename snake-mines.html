@@ -195,6 +195,8 @@
   }
   .joy-wrap, .foot { transition: opacity .15s ease; }
   body.dlg-open .joy-wrap, body.dlg-open .foot { opacity: 0; visibility: hidden; pointer-events: none; }
+  .battle-hud { transition: opacity .18s ease; }
+  body.cs-open .battle-hud { opacity: 0; }
   .panel { text-align: center; max-width: 460px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 11px; margin: auto; }
   .eyebrow { font-size: 11px; letter-spacing: .28em; color: #5eead4; font-weight: 700; }
   .panel h2 { margin: 0; font-size: clamp(20px, 5.2vw, 29px); font-weight: 800; letter-spacing: .03em; }
@@ -833,6 +835,11 @@
     .bar-chest { width: 36px; height: 36px; }
     .chap-prog-wrap { padding: 19px 0; }
   }
+  .sub-tabs { display: flex; gap: 8px; justify-content: center; width: 100%; }
+  .sub-tab { appearance: none; cursor: pointer; font: inherit; font-size: 11.5px; font-weight: 800; padding: 3px 16px; border-radius: 999px; color: #dfe9ff; letter-spacing: .06em;
+    background: rgba(8, 14, 36, .68); border: 1.5px solid rgba(150, 180, 255, .4); box-shadow: 0 2px 0 rgba(0, 0, 0, .35); }
+  .sub-tab.on { color: #3a1c00; background: linear-gradient(180deg, #ffe877, #ffb020); border-color: #fff3b0; box-shadow: 0 2px 0 #a35a00, 0 4px 8px -3px rgba(255, 170, 40, .7); text-shadow: 0 1px 0 rgba(255, 255, 255, .55); }
+  .sub-tab.locked { opacity: .55; cursor: not-allowed; }
   /* ===== 载入界面 Loading（参考图风格：天空渐变 + 盾牌皇冠徽章 + 巨大发光字 + 角色群像 + 进度条百分比） ===== */
   .loading-screen {
     position: fixed; inset: 0; z-index: 9999; overflow: hidden;
@@ -1233,8 +1240,8 @@
   const SPEED_GAIN_PER_RESCUE = 1.5; // 每救出一人提速的毫秒数（越小速度增长越慢）
 
   // ---- BOSS-A ----
-  const BOSS_SCORE = 700;         // 第一个堡垒：累计达到 700 分刷新
-  const BOSS_ROUND_STEP = 100;    // 之后每一轮：击败上一轮堡垒后，再获得 700 + 100 × 轮次 分刷新下一个堡垒
+  const BOSS_SCORE = 600;         // 第一个堡垒：累计达到 600 分刷新（加快单局节奏）
+  const BOSS_ROUND_STEP = 100;    // 之后每一轮：击败上一轮堡垒后，再获得 600 + 100 × 轮次 分刷新下一个堡垒
   const BOSS_SIZE = 4;            // 占 4x4 格
   const BOSS_X = Math.round((COLS - BOSS_SIZE) / 2), BOSS_Y = Math.round((ROWS - BOSS_SIZE) / 2); // 16x22 棋盘正中（6..9 列、9..12 行）
   const BOSS_HP = 20;             // 初始 20 血（只有一条命）
@@ -1252,7 +1259,14 @@
   const BOSS_SHELL_RADIUS = 58;   // 炮弹爆炸半径（px，约覆盖落点 2x2 区域）
   // ---- 堡垒·更强形态（分数到达 2000 出现） ----
   const BOSS_T2_SCORE = 2000;         // 分数到达 2000：出现比初始堡垒更强的形态
-  const BOSS_T2_HP = 30;              // 更强形态 30 血
+  const BOSS_T2_HP = 30;              // 更强形态 30 血（其他地图）
+  // 月光森林章节（丛林地图）：Boss 触发分 600，第一只 15 血、第二只（更强形态）25 血
+  const FOREST_BOSS_SCORE = 600, FOREST_BOSS_HP1 = 15, FOREST_BOSS_HP2 = 25;
+  function bossScoreBase() { return G.mapTheme === 'jungle' ? FOREST_BOSS_SCORE : BOSS_SCORE; }
+  function bossHpForTier(tier) {
+    if (G.mapTheme === 'jungle') return tier === 2 ? FOREST_BOSS_HP2 : FOREST_BOSS_HP1;
+    return tier === 2 ? BOSS_T2_HP : BOSS_HP;
+  }
   const BOSS_T2_SKILL_GAP = 3000;     // 技能间隔更短
   const BOSS_T2_GUN_SHOTS = 9;        // 扫射 9 连发
   const BOSS_T2_GUN_SPREAD = 1.35;    // 更宽的扇形
@@ -1657,7 +1671,7 @@
     'squad', 'slow', 'rocket', 'ammo', 'item',
   ];
   const GROWTH_META = {
-    squad:   { name: '初始部队数',     icon: '🪖', big: true,  desc: '开局上阵的士兵数量',                 base: 2,      max: 3,     fmt: v => v.toFixed(1) + ' 人' },
+    squad:   { name: '初始部队数',     icon: '🪖', big: true,  desc: '开局上阵的士兵数量',                 base: 3,      max: 4,     fmt: v => v.toFixed(1) + ' 人' },
     item:    { name: '道具发现速度',   icon: '🎁', big: false, desc: '道具刷新间隔更短',                   base: 0.8333, max: 1.25,  fmt: v => '×' + v.toFixed(2) },
     elastic: { name: '工程兵持续时间', icon: '🔧', big: false, desc: '工程师人质的弹性墙持续时间',         base: 7.5,    max: 11.25, fmt: v => v.toFixed(1) + ' 秒' },
     slow:    { name: '减速幅度与时长', icon: '🐢', big: false, desc: '减速所有敌人与敌方子弹的幅度与持续时间（越升越慢越久）', base: 3.5, max: 8.0, fmt: v => { const p = Math.max(0, Math.min(1, (v - 3.5) / (8.0 - 3.5))); const f = 1.10 + (1.32 - 1.10) * p; return '×' + f.toFixed(2) + ' · ' + v.toFixed(1) + ' 秒'; } },
@@ -1952,7 +1966,7 @@
     levelMiniSpawned: false, // 第 3 关：堡垒 是否已召出
     levelClearInfo: null,    // 过关信息：{ idx, firstClear, unlockedEndless }
     bossStage: 0,     // 堡垒阶段：0 未出现 / 1 初始堡垒 / 2 更强形态及之后各轮
-    nextBossScore: BOSS_SCORE, // 下一个堡垒的刷新分数门槛（第一轮 700；之后为：击败上一轮后 +700+100×轮次）
+    nextBossScore: BOSS_SCORE, // 下一个堡垒的刷新分数门槛（第一轮 600；之后为：击败上一轮后 +600+100×轮次）
     assault: null,    // 逐个「人头」结算的强攻演出：{ kind:'enemy'|'boss', ref, side, cost, armorTicks, hpTicks, done, timer, interval, cx, cy }
     cam: null,        // 聚焦镜头：{ x, y, zoom }
     introT: 0,        // 开场入场动画计时（飞机 + 空降）
@@ -2053,6 +2067,7 @@
   function addScore(base) {
     if (levelScoreHidden()) return; // 关卡模式：除分数目标关（第 3 关）外不记录分数
     G.score += Math.round(base * (G.scoreMult || 1));
+    if (G.chapterIdx >= 0 && G.mode !== 'level') recordChapterScore(); // 子章节：达到 400 分 → 第一个宝箱
   }
 
   function burstAt(cx, cy, colors, n, speed) {
@@ -2464,10 +2479,8 @@
     if (G.enemies.length >= enemyCap()) return false;
     const spot = pickEnemySpot();
     if (!spot) return false;
-    // 血量最低 2 血：随机 2 ~ 3（击败 BOSS 后全体 +1 → 3 ~ 4）
-    const hpBonus = G.bossDefeated ? 1 : 0;
-    const hp = ENEMY_HP_MIN + Math.floor(Math.random() * (ENEMY_HP_MAX - ENEMY_HP_MIN + 1)) + hpBonus;
-    // 随机 1 ~ 3 面有护甲（击败堡垒后 +1 面，但 3x3 敌人护甲最多只有 3 面）
+    // 护甲：所有塔默认没有装甲；只有「月光森林 1-2 下篇」（SUBS[1]，chapterIdx === 1）的塔才带 1 层甲
+    const forest12 = G.chapterIdx === 1; // 1-2 下篇：塔出现一层甲
     const sides = ['top', 'bottom', 'left', 'right'];
     for (let i = sides.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -2475,7 +2488,10 @@
     }
     const armor = { top: false, bottom: false, left: false, right: false };
     const armorHp = { top: 0, bottom: 0, left: 0, right: 0 };
-    const nArmor = Math.min(3, 1 + Math.floor(Math.random() * 3) + hpBonus);
+    const nArmor = forest12 ? 1 : 0;
+    // 血量：前期带装甲的塔只有 1 血（靠装甲挡伤害）；无装甲的塔最低 2 血：随机 2 ~ 3（击败 BOSS 后全体 +1 → 3 ~ 4）
+    const hpBonus = G.bossDefeated ? 1 : 0;
+    const hp = forest12 ? 1 : (ENEMY_HP_MIN + Math.floor(Math.random() * (ENEMY_HP_MAX - ENEMY_HP_MIN + 1)) + hpBonus);
     for (let i = 0; i < nArmor; i++) { armor[sides[i]] = true; armorHp[sides[i]] = ARMOR_DURA; }
     G.enemies.push({
       x: spot.x, y: spot.y,
@@ -2583,7 +2599,7 @@
 
   // ---- 巡逻兵（1 格、1 血、会移动追击） ----
   function roamerAt(x, y, onlyActive) {
-    return G.roamers.find(r => (!onlyActive || r.state === 'active') && r.x === x && r.y === y);
+    return G.roamers.find(r => !r.demo && (!onlyActive || r.state === 'active') && r.x === x && r.y === y);
   }
   function pickRoamerCell() {
     const head = G.snake[0];
@@ -2702,21 +2718,25 @@
   }
 
   // ====================== 教学关卡 & 解锁进度 ======================
-  // 共 4 关：1 救援训练 → 2 塔的弱点 → 3 特殊人质与道具(500 分) → 4 堡垒；通关第 4 关后解锁「无尽模式」与「更换角色」。
+  // 共 4 关（连成一条剧情线）：1 失联的黎明 → 2 增援抵达·攻坚 → 3 补给站（400 分） → 4 要塞决战·堡垒；通关第 4 关后进入主界面。
   const LEVEL_KEY = 'snake-squad-levels-v1';
   const LEVEL_COUNT = 4;
   const LEVELS = [
-    { name: '新兵训练', desc: '从光杆司令开始：营救 10 名人质壮大部队（避开地雷与巡逻兵）', short: '营救 10 名人质' },
-    { name: '攻坚训练', desc: '击毁地图上的 3 座塔（4 血 · 2 面装甲墙）——找没有装甲的弱点面', short: '击毁 3 座塔' },
-    { name: '特殊人质与道具', desc: '解救特殊人质、使用道具，累计达到 500 分', short: '达到 500 分' },
-    { name: '堡垒', desc: '击败堡垒（15 血 · 释放技能会扣血）；小兵照常刷新，可捡道具与特殊人质', short: '击败堡垒' },
+    { name: '新兵训练', desc: '从光杆司令开始：营救 10 名人质壮大部队（避开地雷与巡逻兵）', short: '营救 10 名人质',
+      chapter: '第一章 · 失联的黎明', scene: '丛林边缘 · 孤军突围', mood: [70, 150, 110] },
+    { name: '攻坚训练', desc: '击毁地图上的 3 座塔（4 血 · 高血量敌人）——需要多名士兵连续强攻', short: '击毁 3 座塔',
+      chapter: '第二章 · 增援抵达', scene: '敌军哨塔 · 连续强攻', mood: [200, 135, 70] },
+    { name: '特殊人质与道具', desc: '解救特殊人质、使用道具，累计达到 400 分', short: '达到 400 分',
+      chapter: '第三章 · 补给站', scene: '敌军补给站 · 特殊补给', mood: [90, 155, 225] },
+    { name: '堡垒', desc: '击败堡垒（12 血 · 释放技能会自损血量）；小兵照常刷新，可捡道具与特殊人质', short: '击败堡垒',
+      chapter: '终章 · 要塞决战', scene: '敌军要塞 · 最终堡垒', mood: [225, 90, 80] },
   ];
   const LEVEL1_RESCUE_GOAL = 10;   // 第 1 关：营救 10 名人质过关（开场演出自动救 3 人）
   const LEVEL1_AUTO_RESCUE = 3;    // 开场演出自动营救人数
   const LEVEL2_TOWER_HP = 4;       // 第 2 关：塔 4 血
   const LEVEL2_START_SQUAD = 10;   // 第 2 关：继承 10 个部队
-  const LEVEL3_SCORE_GOAL = 500;   // 第 3 关：500 分过关
-  const MINI_BOSS_HP = 15;         // 第 4 关：堡垒 15 血
+  const LEVEL3_SCORE_GOAL = 400;   // 第 3 关：400 分过关
+  const MINI_BOSS_HP = 12;         // 第 4 关：堡垒 12 血
   function levelsLoad() {
     try {
       const v = JSON.parse(localStorage.getItem(LEVEL_KEY) || 'null');
@@ -2733,9 +2753,10 @@
   function setLevelsProgressForTest(arr) { levelsSave({ cleared: [!!(arr && arr[0]), !!(arr && arr[1]), !!(arr && arr[2]), !!(arr && arr[3])] }); }
   function unlockTutorialForTest() { levelsSave({ cleared: [true, true, true, true] }); }
 
-  // ====================== 关卡章节（每张地图一章） & 竞技场段位 ======================
-  // 3 个章节 = 3 张地图；每章击败第 1 个 Boss 进度 50%（解锁宝箱 1），击败第 2 个 Boss 通关 100%（解锁宝箱 2）。
-  // 宝箱奖励：金币 + 1 钻石；解锁新英雄需要 5 钻石。
+  // ====================== 关卡章节（3 张地图 × 每章 2 个子章节 = 6 节） & 竞技场段位 ======================
+  // 每张地图为一个章节，拆成「上篇 / 下篇」两个子章节（共 6 节，按顺序解锁）：
+  //   · 每节独立作战：分数达到 400 → 进度 50%，解锁宝箱 1；击败 Boss → 进度 100%，通关本节并解锁宝箱 2；
+  //   · 打完 Boss 即结束本节；宝箱奖励：金币 + 1 钻石；解锁新英雄需要 5 钻石。
   // 无尽模式 = 竞技场地图：每局按得分获得段位评分（得分 ÷ 10）。
   const CHAPTER_KEY = 'snake-squad-chapters-v1';
   const CHAPTERS = [
@@ -2743,37 +2764,68 @@
     { id: 1, name: '黄沙荒漠', theme: 'desert', icon: '🌵', mapLabel: '沙漠地图', boss: '蝎王', desc: '沙漠 · 沙暴与仙人掌 · 蝎王出没' },
     { id: 2, name: '熔岩火山', theme: 'volcano', icon: '🌋', mapLabel: '火山地图', boss: '堡垒', desc: '火山 · 岩浆喷发与岩浆海 · 熔岩堡垒' },
   ];
-  const CHAPTER_CHEST_REWARDS = [ { gold: 300, diamonds: 1 }, { gold: 600, diamonds: 1 } ]; // 50% / 100% 宝箱
-  const CHAPTER_MIN_BOSS = 2; // 击败 2 个 Boss 通关本章
+  const CHAPTER_SUB_LABELS = ['上篇', '下篇'];
+  const CHAPTER_SUB_COUNT = 2;
+  // 子章节扁平列表：0=1-1 上篇，1=1-2 下篇，2=2-1 上篇 ...
+  const SUBS = [];
+  for (let cg = 0; cg < CHAPTERS.length; cg++) {
+    for (let cs = 0; cs < CHAPTER_SUB_COUNT; cs++) {
+      SUBS.push({ idx: SUBS.length, group: cg, sub: cs, code: (cg + 1) + '-' + (cs + 1), label: CHAPTER_SUB_LABELS[cs] });
+    }
+  }
+  const CHAPTER_CHEST_REWARDS = [ { gold: 300, diamonds: 1 }, { gold: 600, diamonds: 1 } ]; // 50%(400分) / 100%(击败Boss) 宝箱
+  const CHAPTER_CHEST_SCORE = 400; // 分数达到 400 → 进度 50%，第一个宝箱可领取
+  const CHAPTER_MIN_BOSS = 1;      // 击败 1 个 Boss 即通关本节
+  function chapterNewRecord() { return { s400: false, cleared: false, chests: [0, 0] }; }
+  function chapterNormRecord(r) {
+    const c = Array.isArray(r && r.chests) ? r.chests : [];
+    return {
+      s400: !!(r && r.s400),
+      cleared: !!(r && r.cleared),
+      chests: [Math.max(0, Math.min(2, c[0] | 0)), Math.max(0, Math.min(2, c[1] | 0))],
+    };
+  }
   function chapterLoad() {
     try {
       const v = JSON.parse(localStorage.getItem(CHAPTER_KEY) || 'null');
-      const list = CHAPTERS.map((_, i) => {
-        const r = (v && Array.isArray(v.list) && v.list[i]) || {};
-        const c = Array.isArray(r.chests) ? r.chests : [];
-        return {
-          boss1: !!r.boss1,
-          cleared: !!r.cleared,
-          chests: [Math.max(0, Math.min(2, c[0] | 0)), Math.max(0, Math.min(2, c[1] | 0))],
-        };
-      });
-      return { list, sel: Math.max(0, Math.min(CHAPTERS.length - 1, ((v && v.sel) | 0))) };
+      if (v && v.v === 2 && Array.isArray(v.list)) {
+        const list = SUBS.map((_, i) => chapterNormRecord(v.list[i]));
+        return { list };
+      }
+      // 旧版数据迁移：旧版 3 章（每章 2 Boss 通关）→ 新 6 节（旧进度归入各章「上篇」，下篇未解锁）
+      const list = SUBS.map(() => chapterNewRecord());
+      if (v && Array.isArray(v.list)) {
+        for (let g = 0; g < CHAPTERS.length; g++) {
+          const old = v.list[g] || {};
+          const c = Array.isArray(old.chests) ? old.chests : [];
+          const cleared = !!old.cleared;
+          const s400 = !!old.boss1 || cleared;
+          const rec = list[g * CHAPTER_SUB_COUNT];
+          rec.s400 = s400;
+          rec.cleared = cleared;
+          rec.chests = [Math.max(0, Math.min(2, c[0] | 0)), cleared ? Math.max(0, Math.min(2, c[1] | 0)) : 0];
+        }
+      }
+      return { list };
     } catch (e) {
-      return { list: CHAPTERS.map(() => ({ boss1: false, cleared: false, chests: [0, 0] })), sel: 0 };
+      return { list: SUBS.map(() => chapterNewRecord()) };
     }
   }
-  function chapterSave(cs) { try { localStorage.setItem(CHAPTER_KEY, JSON.stringify(cs)); } catch (e) { /* ignore */ } }
+  function chapterSave(cs) {
+    try { localStorage.setItem(CHAPTER_KEY, JSON.stringify({ v: 2, list: cs && cs.list ? cs.list : cs })); } catch (e) { /* ignore */ }
+  }
   function chapterUnlocked(i) { return i <= 0 || !!chapterLoad().list[i - 1].cleared; }
   function chapterProgressPct(i) {
     const r = chapterLoad().list[i];
     if (!r) return 0;
-    return r.cleared ? 100 : (r.boss1 ? 50 : 0);
+    return r.cleared ? 100 : (r.s400 ? 50 : 0);
   }
-  // 开始某一章：固定使用该章对应的地图，击败 2 个 Boss 即通关
+  // 开始某一子章节：使用所属章节的地图；达到 400 分得宝箱 1，击败 Boss 即通关本节
   function chapterStart(i) {
-    i = Math.max(0, Math.min(CHAPTERS.length - 1, i | 0));
-    if (!chapterUnlocked(i)) { setMenuToast('🔒 先通关上一章才能解锁本章'); return false; }
-    const ch = CHAPTERS[i];
+    i = Math.max(0, Math.min(SUBS.length - 1, i | 0));
+    if (!chapterUnlocked(i)) { setMenuToast('🔒 先通关上一节才能解锁本节'); return false; }
+    const sub = SUBS[i];
+    const ch = CHAPTERS[sub.group];
     ensureAudio();
     ui.view = 'main'; ui.tab = 'chapter'; ui.chapterSel = i; ui.toast = null;
     G.best = lbMyBest();
@@ -2791,10 +2843,10 @@
     updateHUD();
     return true;
   }
-  // 领取章节宝箱（slot 0 = 50% 宝箱，slot 1 = 100% 宝箱）：金币 + 1 钻石
-  function claimChapterChest(chIdx, slot) {
+  // 领取章节宝箱（slot 0 = 400 分宝箱，slot 1 = 击败 Boss 宝箱）：金币 + 1 钻石
+  function claimChapterChest(subIdx, slot) {
     const cs = chapterLoad();
-    const rec = cs.list[chIdx];
+    const rec = cs.list[subIdx];
     if (!rec || rec.chests[slot] !== 1) return { ok: false };
     rec.chests[slot] = 2;
     chapterSave(cs);
@@ -2805,27 +2857,40 @@
     growthSave();
     return { ok: true, gold: rw.gold, diamonds: rw.diamonds };
   }
-  // 章节模式中击败 Boss 时更新章节进度（1 个 Boss = 50%，2 个 = 100%）
+  // 子章节模式：分数达到 400 → 进度 50%，宝箱 1 变为可领取（每帧加分时检查，达到一次即记录）
+  function recordChapterScore() {
+    if (!(G.chapterIdx >= 0) || G.mode === 'level') return;
+    const cs = chapterLoad();
+    const rec = cs.list[G.chapterIdx];
+    if (!rec || rec.cleared) return;
+    if ((G.score || 0) >= CHAPTER_CHEST_SCORE) {
+      let changed = false;
+      if (!rec.s400) { rec.s400 = true; changed = true; }
+      if (rec.chests[0] < 1) { rec.chests[0] = 1; changed = true; }
+      if (changed) {
+        chapterSave(cs);
+        addFloater(SIZE_W / 2, SIZE_H * 0.34, '达到 ' + CHAPTER_CHEST_SCORE + ' 分 · 宝箱可领取!', '#ffd166');
+        sfx('double');
+      }
+    }
+  }
+  // 子章节模式：击败 Boss → 进度 100%，通关本节，宝箱 2 可领取
   function recordChapterBossKill() {
     if (!(G.chapterIdx >= 0)) return;
     const cs = chapterLoad();
     const rec = cs.list[G.chapterIdx];
     if (!rec) return;
     let changed = false;
-    if ((G.bossKills || 0) >= 1 && !rec.boss1) { rec.boss1 = true; changed = true; }
-    if ((G.bossKills || 0) >= 1 && rec.chests[0] < 1) { rec.chests[0] = 1; changed = true; }
-    if ((G.bossKills || 0) >= CHAPTER_MIN_BOSS) {
-      if (!rec.cleared) { rec.cleared = true; changed = true; }
-      if (rec.chests[0] < 1) { rec.chests[0] = 1; changed = true; }
-      if (rec.chests[1] < 1) { rec.chests[1] = 1; changed = true; }
-      changed = true;
-    }
+    if (!rec.s400) { rec.s400 = true; changed = true; }
+    if (rec.chests[0] < 1) { rec.chests[0] = 1; changed = true; }
+    if (!rec.cleared) { rec.cleared = true; changed = true; }
+    if (rec.chests[1] < 1) { rec.chests[1] = 1; changed = true; }
     if (changed) chapterSave(cs);
   }
-  // 章节通关（击败第 2 个 Boss）
+  // 子章节通关（击败 Boss1 即结束）
   function winChapter() {
     if (G.state !== 'playing') return;
-    const idx = Math.max(0, Math.min(CHAPTERS.length - 1, G.chapterIdx | 0));
+    const idx = Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0));
     recordChapterBossKill();
     G.assault = null; G.cam = null; G.boss = null; G.bossWarn = null;
     G.cutscene = null; G.dialogue = null; G.awaitInput = false;
@@ -2962,7 +3027,7 @@
   // ====================== 流程控制 ======================
   function resetBoard(theme) {
     const my = Math.floor(ROWS / 2), sx = START_X;
-    // 初始部队数受成长系统影响（未养成 2 人 → 满级 3 人）
+    // 初始部队数受成长系统影响（未养成 3 人 → 满级 4 人）
     const startN = growthStartSquad();
     G.snake = [];
     for (let i = 0; i < startN; i++) G.snake.push({ x: sx + 2 - i, y: my, px: sx + 2 - i, py: my });
@@ -3009,7 +3074,7 @@
     G.levelTowerC = null;
     G.awaitInput = false;
     G.bossStage = 0;
-    G.nextBossScore = BOSS_SCORE;
+    G.nextBossScore = bossScoreBase();
     G.assault = null;
     G.cam = null;
     G.runLog = null;
@@ -3108,12 +3173,33 @@
     updateHUD();
   }
   // 战斗开始统一入口：记录日志 + 第 4 关在入场结束时召出堡垒 + 开始关卡开场演出
+  // 开局即在场上的敌人：1 座已激活的塔 + 2 个已激活的巡逻兵（让战斗立刻开始，加快单局节奏）
+  function spawnInitialEnemies() {
+    if (spawnEnemy()) {
+      const e = G.enemies[G.enemies.length - 1];
+      e.state = 'active'; e.armT = 0; e.shotTimer = enemyFirstShot() + 1400;
+      addFloater((e.x + ENEMY_SIZE / 2) * CELL, e.y * CELL + 40, '⚠ 敌军已在场!', '#ff8a5a');
+    }
+    for (let k = 0; k < 2; k++) {
+      if (spawnRoamer()) {
+        const r = G.roamers[G.roamers.length - 1];
+        r.state = 'active'; r.armT = 0; r.px = r.x; r.py = r.y;
+        r.moveTimer = roamerStepBase(r) + 500 + k * 350;
+      }
+    }
+  }
   function onBattleStart(skippedIntro) {
     runLogEvent('battle_start', { squad: G.snake.length, skippedIntro: !!skippedIntro, mode: G.mode, level: G.level });
     if (G.mode !== 'level') {
       const mlabel = G.mapTheme === 'desert' ? '🏜 沙漠地图' : G.mapTheme === 'volcano' ? '🌋 火山地图' : (G.mapTheme === 'arena' ? '⚔ 竞技场' : '🌴 丛林地图');
       const mcol = G.mapTheme === 'desert' ? '#ffd166' : G.mapTheme === 'volcano' ? '#ff8a5c' : (G.mapTheme === 'arena' ? '#ffe08a' : '#9dffe6');
-      addFloater(SIZE_W / 2, SIZE_H * 0.3, G.chapterIdx >= 0 ? ('第 ' + (G.chapterIdx + 1) + ' 章 · ' + CHAPTERS[G.chapterIdx].name) : mlabel, mcol);
+      let mtext = mlabel;
+      if (G.chapterIdx >= 0) {
+        const sub = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
+        mtext = '第 ' + sub.code + ' 节 · ' + CHAPTERS[sub.group].name + ' · ' + sub.label;
+      }
+      addFloater(SIZE_W / 2, SIZE_H * 0.3, mtext, mcol);
+      spawnInitialEnemies();
     }
     if (G.mode === 'level' && G.level === 4 && !G.levelMiniSpawned) beginMiniBoss();
     if (G.mode === 'level') beginLevelCutscene(G.level);
@@ -3177,16 +3263,16 @@
       let guard = 0;
       while (G.hostages.length < 4 && guard++ < 10) { if (!spawnHostage('normal')) break; }
     } else if (idx === 2) {
-      // 第 2 关：继承 10 名部队；3 座塔（4 血 · 2 面装甲墙）：开场自动攻破一座并讲解弱点，剩下 2 座由玩家击毁（额外刷 1 座塔用于教学练习）
+      // 第 2 关：继承 10 名部队；3 座塔（4 血 · 无装甲）：教学如何对付高血量敌人 —— 开场自动攻破一座，剩下 2 座由玩家击毁
       G.bushes = []; G.lakes = [];
       G.mineTimer = 999999; G.mines = [];
       G.roamerTimer = 999999; G.roamers = [];
       G.enemyTimer = 999999; G.enemies = [];
       placeTutorialSquad(LEVEL2_START_SQUAD);
       const spots = [
-        { x: 3, y: 15, sides: ['top', 'bottom'] },   // 塔 A（演出自动攻破）：左侧 / 右侧无装甲 → 从左侧撞，耗兵 4
-        { x: 11, y: 3, sides: ['bottom', 'left'] },  // 塔 B（玩家目标）：右侧 / 上侧无装甲（弱点）
-        { x: 3, y: 3, sides: ['right', 'bottom'] },  // 塔 C（额外刷的教学塔）：左侧 / 上侧无装甲（弱点）
+        { x: 3, y: 15, sides: [] },   // 塔 A（演出自动攻破）
+        { x: 11, y: 3, sides: [] },   // 塔 B（玩家目标）
+        { x: 3, y: 3, sides: [] },    // 塔 C（额外刷的教学塔）
       ];
       G.levelTowerA = makeLevelTower(spots[0].x, spots[0].y, spots[0].sides);
       G.levelTowerB = makeLevelTower(spots[1].x, spots[1].y, spots[1].sides);
@@ -3195,7 +3281,7 @@
       G.levelTowerTotal = 3;
       G.hostages = []; // 演出期间不刷人质（演出结束后再刷）
     } else if (idx === 3) {
-      // 第 3 关：特殊人质 + 道具，累计 500 分过关；塔 / 巡逻兵 / 地雷 / 道具正常刷新（无堡垒、无监狱）
+      // 第 3 关：特殊人质 + 道具，累计 400 分过关；塔 / 巡逻兵 / 地雷 / 道具正常刷新（无堡垒、无监狱）
       G.bushes = []; G.lakes = [];
       G.mineTimer = 4500;
       G.roamerTimer = 2200;
@@ -3206,7 +3292,7 @@
       if (G.hostages[1]) G.hostages[1].type = 'engineer';
       G.hostageRegenT = 600;
     } else if (idx === 4) {
-      // 第 4 关：堡垒（15 血、释放技能自损血量）；小兵照常刷新；可捡道具与特殊人质；从 3 部队开始
+      // 第 4 关：堡垒（12 血、释放技能自损血量）；小兵照常刷新；可捡道具与特殊人质；从 3 部队开始
       G.mineTimer = 6000;
       G.roamerTimer = 3000;
       G.enemyTimer = 7000; // 首座塔 7 秒后才来，之后 14~18 秒 1 座
@@ -3219,7 +3305,7 @@
       G.hostageRegenT = 600;
     }
   }
-  // 弱化版堡垒：15 血、不获得护甲、火力更弱（扫射 4 发更窄更慢、炮弹 2 发更小）；释放技能仍会自损血量
+  // 弱化版堡垒：12 血、不获得护甲、火力更弱（扫射 4 发更窄更慢、炮弹 2 发更小）；释放技能仍会自损血量
   function beginMiniBoss() {
     if (G.boss || G.levelMiniSpawned) return;
     startBossEvent(1);
@@ -3387,40 +3473,112 @@
     burstCell(c.x, c.y, cols, 10, 0.85);
     return it;
   }
+  // 教学第 3 关演出专用：演示敌人（1 血巡逻兵）/ 演示塔（4 血无装甲）/ 演出后清理
+  function l3SpawnDemoEnemy() {
+    const head = G.snake[0];
+    if (!head) return null;
+    const opts = { snake: true, hostages: true, mines: true, enemies: true, roamers: true };
+    let cell = null;
+    for (let d = 6; d <= 10 && !cell; d++) {
+      const x = head.x + d, y = head.y;
+      if (x < 0 || x >= COLS || y < 0 || y >= ROWS) continue;
+      if (cellTaken(x, y, opts)) continue;
+      cell = { x, y };
+    }
+    if (!cell) {
+      for (let y = 0; y < ROWS && !cell; y++) for (let x = 0; x < COLS && !cell; x++) {
+        if (Math.abs(x - head.x) >= 4 && !cellTaken(x, y, opts)) cell = { x, y };
+      }
+    }
+    if (!cell) return null;
+    const r = { x: cell.x, y: cell.y, px: cell.x, py: cell.y, kind: 'roamer', state: 'active', armT: 0, hp: 1, moveTimer: 999999, stepMs: 99999, seed: Math.random(), demo: true };
+    G.roamers.push(r);
+    addFloater((cell.x + 0.5) * CELL, cell.y * CELL + 2, '敌军!', '#ff9a8a');
+    return r;
+  }
+  function l3SpawnDemoTower() {
+    const head = G.snake[0];
+    if (!head) return null;
+    const opts = { snake: true, hostages: true, mines: true, enemies: true, roamers: true };
+    const clear3 = (x, y) => {
+      for (let yy = 0; yy < ENEMY_SIZE; yy++) for (let xx = 0; xx < ENEMY_SIZE; xx++) {
+        const cx = x + xx, cy = y + yy;
+        if (cellTaken(cx, cy, opts)) return false;
+        if (typeof isBush === 'function' && isBush(cx, cy)) return false;
+        if (typeof isLake === 'function' && isLake(cx, cy)) return false;
+        if (typeof isLavaHazard === 'function' && isLavaHazard(cx, cy)) return false;
+      }
+      return true;
+    };
+    let spot = null;
+    for (let gap = 4; gap <= 10 && !spot; gap++) {
+      for (const dy of [0, -1, 1, -2, 2]) {
+        const tx = head.x + gap, ty = head.y + dy;
+        if (tx < 0 || ty < 0 || tx > COLS - ENEMY_SIZE || ty > ROWS - ENEMY_SIZE) continue;
+        if (!towerSpotClear(tx, ty, 1) || !clear3(tx, ty)) continue;
+        spot = { x: tx, y: ty }; break;
+      }
+    }
+    if (!spot) {
+      for (let y = 0; y <= ROWS - ENEMY_SIZE && !spot; y++) for (let x = 0; x <= COLS - ENEMY_SIZE && !spot; x++) {
+        if (towerSpotClear(x, y, 0) && clear3(x, y)) spot = { x, y };
+      }
+    }
+    if (!spot) return null;
+    const t = makeLevelTower(spot.x, spot.y, []);
+    t.demo = true; t.state = 'active'; t.armT = 0; t.shotTimer = 999999;
+    G.enemies.push(t);
+    addFloater((t.x + ENEMY_SIZE / 2) * CELL, t.y * CELL + 6, '⚠ 塔!', '#ff9a8a');
+    return t;
+  }
+  function l3CleanupDemo(c) {
+    for (const r of G.roamers.slice()) if (r.demo) G.roamers.splice(G.roamers.indexOf(r), 1);
+    for (const e of G.enemies.slice()) if (e.demo) G.enemies.splice(G.enemies.indexOf(e), 1);
+    G.items = [];
+    G.ammo = 0; G.shootTimer = 0; G.gunRecoil = null; G.pShots = [];
+    G.rocket = false; G.rocketShot = null;
+  }
   // 开始某个关卡的开场演出（进入战斗时由 onBattleStart 调用；演出不可打断，因此对白尽量简短）
   function beginLevelCutscene(level) {
     if (G.mode !== 'level') return;
     if (level === 1) {
+      // 第 1 关：失联的黎明 —— 孤军突围，先救人质壮大队伍（自动救 3 人），再交给玩家救满 10 人
       G.cutscene = {
         type: 'l1', active: true, phase: 'talk0', lineIdx: 0, t: 0, phaseT: 0,
         lines: [
-          ['报告！小队只剩我一个人了……', 1100],
-          ['去营救人质壮大部队！每救 1 人，就多 1 名新兵。', 1700],
+          ['总部来电：搜救小队遭遇伏击，只剩你一个人了……', 1500],
+          ['先去营救地图上的人质！每救 1 人，就多 1 名新兵，一起杀出重围！', 2000],
         ],
         targetRescued: LEVEL1_AUTO_RESCUE,
       };
     } else if (level === 2) {
+      // 第 2 关：增援抵达 —— 教学「如何对付高血量的敌人」（塔 4 血，需要连续强攻）
       G.cutscene = {
         type: 'l2', active: true, phase: 'talk0', lineIdx: 0, t: 0, phaseT: 0,
         lines: [
-          ['上一关的 10 名部队已就位！前方是敌方的「塔」：3×3，会开火。', 1900],
-          ['先让部队自动强攻左下角那座塔试试。', 1200],
+          ['增援已到！加上你救出的弟兄，10 名部队全员就位！', 1500],
+          ['前方是敌方的「塔」——占 3×3 格、4 点血，会向我们开火。', 1900],
+          ['高血量敌人一次强攻要连续消耗多名士兵——先让部队自动强攻左下角那座塔！', 2200],
         ],
         towerA: G.levelTowerA, towerB: G.levelTowerB,
       };
     } else if (level === 3) {
+      // 第 3 关：补给站 —— 先交代剧情与 400 分目标，再演示狙击枪（拾取→击毙敌人→讲解）与火箭筒（拾取→炸毁塔→讲解）
       G.cutscene = {
         type: 'l3', active: true, phase: 'talk0', lineIdx: 0, t: 0, phaseT: 0,
+        stage: 'gun', stageT: 0, demoEnemy: null, demoTower: null,
         lines: [
-          ['特殊人质（带光环）额外奖励：✖2 兵力翻倍 · 🔧 弹性墙 · 🛡 格挡 · 🐢 减速敌人', 2200],
-          ['特殊道具（限时）额外奖励：💣 大范围炸 · 🎯 全军射击 · 🚀 自动打大怪　拿满 500 分过关！', 2300],
+          ['穿过塔阵就是敌军补给站！救下带光环的特殊人质有额外奖励：✖2 兵力翻倍 · 🔧 弹性墙 · 🛡 格挡 · 🐢 全场减速。', 2700],
+          ['补给箱里还有特殊道具！先捡那把狙击枪试试——拿满 ' + LEVEL3_SCORE_GOAL + ' 分，补给站就归我们了！', 2300],
         ],
       };
     } else if (level === 4) {
+      // 第 4 关：要塞决战 —— 击败堡垒（12 血、释放技能自损血量）
       G.cutscene = {
         type: 'l4', active: true, phase: 'talk', lineIdx: 0, t: 0, phaseT: 0,
         lines: [
-          ['堡垒出现！小兵照常刷新——捡道具、救特殊人质，击败它！', 2000],
+          ['补给站已经拿下！前方就是敌军要塞——最后的堡垒出现了！它有 ' + MINI_BOSS_HP + ' 点血，小兵照常刷新，捡道具、救特殊人质，击败它！', 3000],
+          ['注意：堡垒每次释放技能都会自损 1 点血（血量降到 3 后不再自损）——撑住，它比你先倒下！', 2700],
         ],
       };
     }
@@ -3444,8 +3602,12 @@
       fillHostages();
       for (const e of G.enemies) if (e.levelTower) {
         e.state = 'active'; e.armT = 0; e.shotTimer = enemyFirstShot() + 800;
-        addFloater((e.x + ENEMY_SIZE / 2) * CELL, e.y * CELL + 70, '弱点：没有钢板的两侧！', '#7dffe0');
       }
+      const remT = G.enemies.filter(e => e.levelTower)[0];
+      if (remT) addFloater((remT.x + ENEMY_SIZE / 2) * CELL, remT.y * CELL + 70, '小心炮塔开火！', '#ffd166');
+    } else if (c.type === 'l3') {
+      l3CleanupDemo(c);
+      G.itemTimer = 1500 * growthItemGapScale();
     }
     runLogEvent('cutscene_end', { type: c.type, skipped: !!skipped });
     updateHUD();
@@ -3474,8 +3636,8 @@
         if (G.rescued >= c.targetRescued) {
           c.phase = 'talk1'; c.phaseT = 0; c.lineIdx = 0;
           c.lines = [
-            ['很好！现在有 ' + G.snake.length + ' 个人了。', 1000],
-            ['接下来交给你：避开地雷和巡逻兵，救满 ' + LEVEL1_RESCUE_GOAL + ' 名人质过关！', 1900],
+            ['干得漂亮！现在有 ' + G.snake.length + ' 个人了，增援部队正在赶来！', 1300],
+            ['避开地雷和巡逻兵，救满 ' + LEVEL1_RESCUE_GOAL + ' 名人质——我们在集合点汇合！', 2000],
           ];
           G.queue = [];
           return;
@@ -3507,13 +3669,13 @@
         const towerA = c.towerA;
         const aliveA = !!towerA && G.enemies.indexOf(towerA) >= 0;
         if (!aliveA) {
-          // 第一座塔已被自动强攻攻破 → 讲解弱点
+          // 第一座塔已被自动强攻攻破 → 总结「如何对付高血量的敌人」
           c.phase = 'talk1'; c.phaseT = 0; c.lineIdx = 0;
           const remainTowers = G.enemies.filter(e => e.levelTower).length;
           c.lines = [
-            ['干得漂亮！损失 4 人攻破一座塔。', 1200],
-            ['带数字的钢板是装甲墙：撞有装甲的面会多损失 3 人！', 2000],
-            ['弱点是没有钢板的两侧——用剩下的 ' + G.snake.length + ' 人击毁剩下 ' + remainTowers + ' 座塔！', 2000],
+            ['漂亮！损失 4 名士兵，攻破了一座塔！', 1300],
+            ['记住：对付高血量敌人，兵力要足够才能强攻；兵力不足时别硬撞，先救人质壮大部队！', 2300],
+            ['用剩下的 ' + G.snake.length + ' 人拆掉剩下 ' + remainTowers + ' 座塔，打开通往补给站的路！', 1900],
           ];
           G.queue = [];
           return;
@@ -3536,33 +3698,166 @@
         return;
       }
     } else if (c.type === 'l3') {
+      // 第 3 关演出：开场对白 → 走到狙击枪拾取 → 自动开枪击毙演示敌人 → 对白讲解狙击枪 →
+      // 生成火箭筒与演示塔 → 拾取火箭筒并自动发射击毁演示塔 → 对白讲解火箭筒 → 结束
       if (c.phase === 'talk0') {
-        if (advanceLines()) { c.phase = 'auto'; c.phaseT = 0; c.lineIdx = 0; c.lines = []; spawnCutsceneItem('gun'); }
+        if (advanceLines()) {
+          c.phase = 'auto'; c.stage = 'gun'; c.stageT = 0; c.phaseT = 0;
+          spawnCutsceneItem('gun');
+          c.demoEnemy = l3SpawnDemoEnemy();
+          G.queue = [];
+        }
+        return;
+      }
+      if (c.phase === 'talkGun') {
+        if (advanceLines()) {
+          c.phase = 'auto'; c.stage = 'toRocket'; c.stageT = 0; c.phaseT = 0;
+          c.demoTower = l3SpawnDemoTower();
+          spawnCutsceneItem('rocket');
+          G.queue = [];
+        }
+        return;
+      }
+      if (c.phase === 'talkRocket') {
+        if (advanceLines()) { l3CleanupDemo(c); finishCutscene(false); }
         return;
       }
       if (c.phase === 'auto') {
-        const picked = !G.items || G.items.length === 0;
-        if (picked || c.phaseT > 5000) {
-          if (!picked) G.items.length = 0; // 万一走不到：收回演示道具，继续演出
-          c.phase = 'talk1'; c.phaseT = 0; c.lineIdx = 0;
-          c.lines = [['获得 🎯！全军持枪，每人 1 发，靠近敌人自动开火！', 1800]];
-          G.queue = [];
+        c.stageT += dt;
+        if (c.stage === 'gun') {
+          const picked = !G.items || G.items.length === 0 || G.ammo > 0;
+          if (picked || c.stageT > 6000) {
+            if (!picked) { G.items = []; }
+            c.stage = 'shoot'; c.stageT = 0;
+            return;
+          }
+          if (!G.assault && G.state === 'playing') {
+            const it = G.items[0];
+            const dir = it ? autoStepToward(it.x, it.y) : null;
+            if (dir) enqueueDir(dir, true);
+          }
           return;
         }
-        if (!G.assault && G.state === 'playing') {
-          const it = G.items[0];
-          const dir = it ? autoStepToward(it.x, it.y) : null;
-          if (dir) enqueueDir(dir, true);
+        if (c.stage === 'shoot') {
+          const alive = !!c.demoEnemy && G.roamers.indexOf(c.demoEnemy) >= 0;
+          if (!alive || c.stageT > 5000) {
+            if (alive && c.demoEnemy) G.roamers.splice(G.roamers.indexOf(c.demoEnemy), 1);
+            G.pShots = []; G.ammo = 0; G.shootTimer = 0;
+            c.phase = 'talkGun'; c.phaseT = 0; c.lineIdx = 0;
+            c.lines = [['获得 🎯 狙击枪！全军持枪、每人 1 发，会自动射击最近的敌人，子弹还能打掉护甲！', 2300]];
+            G.queue = [];
+            return;
+          }
+          return;
         }
-        return;
+        if (c.stage === 'toRocket') {
+          const picked = G.rocket || !G.items || G.items.length === 0;
+          if (picked || c.stageT > 6000) {
+            if (!picked) G.items = [];
+            c.stage = 'rocket'; c.stageT = 0;
+            return;
+          }
+          if (!G.assault && G.state === 'playing') {
+            const it = G.items[0];
+            const dir = it ? autoStepToward(it.x, it.y) : null;
+            if (dir) enqueueDir(dir, true);
+          }
+          return;
+        }
+        if (c.stage === 'rocket') {
+          const alive = !!c.demoTower && G.enemies.indexOf(c.demoTower) >= 0;
+          const rocketSay = () => {
+            c.phase = 'talkRocket'; c.phaseT = 0; c.lineIdx = 0;
+            c.lines = [['获得 🚀 火箭筒！靠近塔或堡垒会自动发射，一炮炸掉 4 点血——对付大家伙就靠它！', 2300]];
+            G.queue = [];
+          };
+          if (!alive) { rocketSay(); return; }
+          if (G.rocketShot) return; // 火箭飞行中，等待命中
+          if (c.stageT > 7000) {
+            G.enemies.splice(G.enemies.indexOf(c.demoTower), 1);
+            rocketSay();
+            return;
+          }
+          if (!G.assault && G.state === 'playing') {
+            const tw = c.demoTower;
+            const tx = Math.max(0, tw.x - 1), ty = Math.min(ROWS - 1, tw.y + 1);
+            const head = G.snake[0];
+            if (head && !(head.x === tx && head.y === ty)) {
+              const dir = autoStepToward(tx, ty);
+              if (dir) enqueueDir(dir, true);
+            }
+          }
+          return;
+        }
       }
-      if (c.phase === 'talk1') {
-        if (advanceLines()) finishCutscene(false);
-        return;
-      }
+      return;
     } else if (c.type === 'l4') {
       if (advanceLines()) finishCutscene(false);
       return;
+    }
+  }
+  // 教学关剧情场景：顶部宽银幕标题卡（章节 + 关卡名）+ 场景色调晕影 + 飘浮光尘 + 开场淡入黑幕
+  function drawTutorialScene(t) {
+    const on = !!(G.state === 'playing' && G.mode === 'level' && G.level && cutsceneActive());
+    if (bodyEl && bodyEl.classList) bodyEl.classList.toggle('cs-open', on); // 演出期间隐藏战场 HUD，避免与标题卡重叠
+    if (!on) return;
+    const c = G.cutscene;
+    const lv = LEVELS[G.level - 1] || {};
+    const mood = lv.mood || [125, 255, 224];
+    const alpha = Math.max(0, Math.min(1, c.t / 420));
+    const W = VIEW_W, H = VIEW_H;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    // 1) 场景色调 + 四周暗角
+    const vg = ctx.createRadialGradient(W / 2, H * 0.46, H * 0.26, W / 2, H * 0.5, H * 0.8);
+    vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vg.addColorStop(0.72, 'rgba(' + Math.round(mood[0] * 0.22) + ',' + Math.round(mood[1] * 0.22) + ',' + Math.round(mood[2] * 0.22) + ', 0.16)');
+    vg.addColorStop(1, 'rgba(' + Math.round(mood[0] * 0.16) + ',' + Math.round(mood[1] * 0.16) + ',' + Math.round(mood[2] * 0.16) + ', 0.5)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(' + mood[0] + ',' + mood[1] + ',' + mood[2] + ', 0.07)';
+    ctx.fillRect(0, 0, W, H);
+    // 2) 随场景色调变化的飘浮光尘
+    for (let i = 0; i < 16; i++) {
+      const r1 = ((Math.sin(i * 12.9898 + G.level * 7.7) * 43758.5453) % 1 + 1) % 1;
+      const r2 = ((Math.sin(i * 78.233 + G.level * 3.1) * 12543.123) % 1 + 1) % 1;
+      const px = ((r1 * W + t * (0.006 + r2 * 0.01) * (i % 2 ? 1 : -1)) % W + W) % W;
+      const py = ((r2 * H - t * (0.004 + r1 * 0.008)) % H + H) % H;
+      const tw = 0.35 + 0.65 * Math.abs(Math.sin(t / 700 + i * 1.7));
+      ctx.fillStyle = 'rgba(' + Math.min(255, mood[0] + 90) + ',' + Math.min(255, mood[1] + 90) + ',' + Math.min(255, mood[2] + 90) + ',' + (0.28 * tw * alpha).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(px, py, 1.4 + r2 * 1.8, 0, Math.PI * 2); ctx.fill();
+    }
+    // 3) 顶部电影宽银幕黑边 + 章节/关卡标题
+    const barH = 74;
+    const bg = ctx.createLinearGradient(0, 0, 0, barH);
+    bg.addColorStop(0, 'rgba(3, 6, 12, 0.96)');
+    bg.addColorStop(0.72, 'rgba(3, 6, 12, 0.84)');
+    bg.addColorStop(1, 'rgba(3, 6, 12, 0)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, barH);
+    ctx.strokeStyle = 'rgba(255, 209, 102, ' + (0.55 * alpha).toFixed(3) + ')';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(70, barH - 20); ctx.lineTo(W - 70, barH - 20); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const chTxt = (lv.chapter || '') + (lv.scene ? '  ·  ' + lv.scene : '');
+    ctx.font = '700 13px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = 'rgba(125, 255, 224, ' + (0.92 * alpha).toFixed(3) + ')';
+    ctx.fillText(chTxt, W / 2, 18);
+    ctx.font = '900 24px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+    const titleTxt = '第 ' + G.level + ' 关 · ' + (lv.name || '');
+    ctx.strokeText(titleTxt, W / 2, 43);
+    ctx.fillStyle = 'rgba(255, 236, 180, ' + alpha.toFixed(3) + ')';
+    ctx.fillText(titleTxt, W / 2, 43);
+    ctx.restore();
+    // 4) 开场淡入：短暂黑幕渐隐
+    const fade = Math.max(0, 1 - c.t / 520);
+    if (fade > 0.01) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, ' + (0.62 * fade).toFixed(3) + ')';
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
     }
   }
   // 等待首次操作提示：演出结束、控制权交给玩家后，部队原地待命，推动摇杆 / 按方向键才开始行动
@@ -4316,7 +4611,13 @@
     const c = bossCenterPixel(b);
     if (b.hp > BOSS_FREE_SKILL_HP) {
       b.hp = Math.max(0, b.hp - BOSS_SKILL_HP_COST);
-      addFloater(c.x + 40, b.y * CELL + 44, `−${BOSS_SKILL_HP_COST} 血`, '#ffb3a0');
+      // 扣血表现：受击闪白 + 抖动（hitT）、红色粒子迸溅、飘字「技能反噬 −1 血」、震屏与音效
+      b.hitT = Math.max(b.hitT || 0, 240);
+      b.flash = Math.max(b.flash || 0, 80);
+      burstAt(c.x, c.y, ['#ff9aa8', '#ffd166', '#ffffff', '#ff5a5a'], 20, 1.2);
+      G.shake = Math.max(G.shake, 6);
+      addFloater(c.x, b.y * CELL - 14, `技能反噬 −${BOSS_SKILL_HP_COST} 血`, '#ff9a9a');
+      sfx('hurt');
     }
     // 每次释放技能：额外刷新 1 个人质（只出粒子，不显示文字）；受“最多 4 个我方有利物”总名额限制
     if (canAddBeneficial() && spawnHostage()) {
@@ -4347,8 +4648,8 @@
     }
     registerKill();
     addScore(BOSS_KILL_SCORE);
-    // 下一轮堡垒刷新门槛：击败本轮后，再获得 700 + 100 × 轮次（= 已击败堡垒数）分时刷新
-    G.nextBossScore = G.score + BOSS_SCORE + BOSS_ROUND_STEP * G.bossKills;
+    // 下一轮堡垒刷新门槛：击败本轮后，再获得 600 + 100 × 轮次（= 已击败堡垒数）分时刷新
+    G.nextBossScore = G.score + bossScoreBase() + BOSS_ROUND_STEP * G.bossKills;
     runLogEvent('boss_kill', { tier: wasTier, mode, kills: G.bossKills, score: G.score, nextBossScore: G.nextBossScore, squad: G.snake.length });
     // 每次击败堡垒：获取分数效率提高 20%（×1.2，可叠加）
     G.scoreMult = Math.round((G.scoreMult || 1) * BOSS_SCORE_MULT * 100) / 100;
@@ -4366,10 +4667,9 @@
       : `击败${bn}! +${killGain}`;
     addFloater(bcx, b.y * CELL - 8, head, '#ffd166'); // 只保留战果提示，不再用文字说明机制
     sfx('bossDie');
-    // 章节模式：击败第 1 个 Boss = 进度 50%（宝箱 1 可领取）；击败第 2 个 Boss = 100% 通关
+    // 子章节模式：击败 Boss 即通关（打完 Boss 就结束本节）；第一个宝箱在分数达到 400 分时已解锁
     if (G.mode !== 'level' && G.chapterIdx >= 0) {
       recordChapterBossKill();
-      if (G.bossKills === 1) addFloater(bcx, b.y * CELL + 26, '章节进度 50% · 宝箱可领取!', '#ffd166');
       if (G.bossKills >= CHAPTER_MIN_BOSS) { winChapter(); return; }
     }
     updateHUD();
@@ -4481,7 +4781,7 @@
       sfx('thud');
     }
   }
-  // 第一个堡垒：累计达到 700 分刷新；之后每轮：击败上一轮堡垒后再获得 700 + 100×轮次 分刷新下一个堡垒
+  // 第一个堡垒：累计达到 600 分刷新；之后每轮：击败上一轮堡垒后再获得 600 + 100×轮次 分刷新下一个堡垒
   function startBossEvent(tier) {
     tier = tier === 2 ? 2 : 1;
     if (tier === 2) volcanoMaxOut(); // 第二个堡垒出现：火山外围岩浆海涨到最大 3 圈
@@ -4535,7 +4835,7 @@
         G.hostages.splice(i, 1);
       }
     }
-    const hp = tier === 2 ? BOSS_T2_HP : BOSS_HP;
+    const hp = bossHpForTier(tier);
     // 警报结束后直接以可战斗状态登场（不再叠加第二轮红色斜纹预警框），登场带冲击波/爆闪
     G.boss = {
       x: bx, y: by, state: 'active', armT: 0, tier,
@@ -4568,7 +4868,8 @@
       if (b.kind === 'scorpion') {
         // 蝎子王进入加强版（狂暴形态）：5 颗尖刺、蓄力与冲撞更快
         b.tier = 2;
-        b.maxHp = BOSS_T2_HP; b.hp = BOSS_T2_HP;
+        const hp2 = bossHpForTier(2);
+        b.maxHp = hp2; b.hp = hp2;
         b.shells = []; b.exposed = []; b.armorDownMs = 0;
         b.scState = 'idle'; b.scTimer = 900; b.scSeq = 0; b.tailFxT = 0; b.stunT = 0; b.chargeT = 0;
         const c0 = bossCenterPixel(b);
@@ -4581,8 +4882,9 @@
         return;
       }
       b.tier = 2;
-      b.maxHp = BOSS_T2_HP;
-      b.hp = BOSS_T2_HP;
+      const hp2 = bossHpForTier(2);
+      b.maxHp = hp2;
+      b.hp = hp2;
       b.attacks = 0;
       b.windup = 0;
       b.burstLeft = 0;
@@ -5315,10 +5617,10 @@
     if (G.enemyTimer <= 0) {
       if (PHASE2_TURRETS_AS_FLAME && gamePhase() === 1) {
         // （火焰塔已废弃）阶段 2 起也照常刷常规炮塔
-        if (G.flameTowers.length < flameTowerCap() && spawnFlameTower()) sfx('alarm');
-      } else if (G.enemies.length < enemyCap() && spawnEnemy()) {
-        // 3x3 常规炮塔照常按自己的名额刷新（各阶段通用）
-        sfx('alarm');
+        if (G.flameTowers.length < flameTowerCap()) spawnFlameTower();
+      } else if (G.enemies.length < enemyCap()) {
+        // 3x3 常规炮塔照常按自己的名额刷新（各阶段通用）；敌人出生不再播放音效
+        spawnEnemy();
       }
       // 【监狱】独立判定：不占用 3x3 敌人的名额，只占用我方有利名额（特殊人质名额）
       if (!G.prison && canAddBeneficial() && Math.random() < PRISON_CHANCE && spawnPrison()) {
@@ -5342,7 +5644,6 @@
             e.shotTimer = enemyFirstShot();
             burstAt((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL,
               ['#ff5a5a', '#8a2436', '#ffb703'], 18, 1.0);
-            sfx('deploy');
           }
         }
       } else {
@@ -5360,7 +5661,7 @@
     // 定时刷出巡逻兵（预警 → 激活），直到达到上限
     G.roamerTimer -= dt;
     if (G.roamerTimer <= 0) {
-      if (G.roamers.length < roamerCap() && spawnRoamer()) sfx('alarm');
+      if (G.roamers.length < roamerCap()) spawnRoamer();
       G.roamerTimer = roamerInterval();
     }
 
@@ -5378,7 +5679,6 @@
             r.stepMs = roamerStepBase(r);
             r.moveTimer = r.stepMs;
             burstCell(r.x, r.y, (r.kind === 'hound' || r.kind === 'scorpion') ? ['#ff8a3c', '#7a4a22', '#ffb703'] : ['#ff5a5a', '#8a2436', '#ffb703'], 10, 0.8);
-            sfx('deploy');
           }
         }
         continue;
@@ -5593,7 +5893,6 @@
       G.flameTimer -= dt;
       if (G.flameTimer <= 0) {
         if (G.flameTowers.length < flameTowerCap() && spawnFlameTower()) {
-          sfx('alarm');
           G.flameTimer = FLAME_RESPAWN + Math.random() * 4000;
         } else {
           G.flameTimer = 1500;
@@ -5803,7 +6102,6 @@
       const hp = currentHeadPixel();
       addFloater(hp.x, hp.y - 30, `⚠ 巡逻增援! 额外一波巡逻兵 (${G.waveCounts[phase]}/${WAVE_MAX_PER_PHASE})`, '#ff9a8a');
       G.shake = Math.max(G.shake, 5);
-      sfx('alarm');
       updateHUD();
     }
     return spawned;
@@ -6779,7 +7077,7 @@
           else startBossEvent(w.tier);
         }
       } else if (G.mode !== 'level' && !G.boss && !G.assault && G.score >= G.nextBossScore) {
-        // 第 1 轮：700 分刷新初始堡垒；之后每轮：击败上一轮堡垒后，再获得 700 + 100 × 轮次 分时刷新更强形态（仅无尽模式）
+        // 第 1 轮：600 分刷新初始堡垒；之后每轮：击败上一轮堡垒后，再获得 600 + 100 × 轮次 分时刷新更强形态（仅无尽模式）
         const first = (G.bossKills || 0) === 0;
         G.bossWarn = { t: 0, dur: BOSS_WARN_MS, tier: first ? 1 : 2, mode: first ? 'first' : 'second' };
         runLogEvent('boss_warn', { tier: G.bossWarn.tier, round: (G.bossKills || 0) + 1, score: G.score });
@@ -6847,7 +7145,7 @@
           if (G.blocks > G.snake.length) G.blocks = G.snake.length;
           if (!cutNow) updateItems(wdt);
           if (!cutNow && G.state === 'playing') updateBombCarried(wdt);
-          if (!cutNow) updateRocket(wdt);
+          updateRocket(wdt); // 演出期间也允许火箭筒自动发射/飞行（教学 3 火箭演示）
           if (!cutNow && G.state === 'playing') updateMines(wdt);
           if (!cutNow) updateEnemies(sdt);
           if (!cutNow && G.state === 'playing') updateBoss(sdt);
@@ -11941,7 +12239,8 @@
     if (G.state === 'levelwin') drawVictoryOverlay(t);
     // 开场入场动画（飞机飞过 + 主角乘降落伞空降 + 「任务开始!」提示）
     if (G.state === 'intro') drawIntro(t);
-    // 等待首次操作提示 + 指挥官对话框（DOM，固定在屏幕底部）
+    // 教学关剧情场景（标题卡 / 色调 / 光尘） + 等待首次操作提示 + 教官对话框（DOM）
+    drawTutorialScene(t);
     drawAwaitPrompt(t);
     syncDialogueDom();
 
@@ -12198,7 +12497,7 @@
   }
 
   // ====================== HUD / 遮罩层 ======================
-  // 关卡模式不记录分数，除非目标与分数有关（第 3 关：累计 500 分）
+  // 关卡模式不记录分数，除非目标与分数有关（第 3 关：累计 400 分）
   function levelScoreHidden() { return G.mode === 'level' && G.level > 0 && G.level !== 3; }
   // 胜利条件（显示在分数栏位置）：返回 { label, val }；无尽模式返回 null
   function goalInfo() {
@@ -12317,11 +12616,11 @@
             <span><i class="dot prison"></i>监狱（小概率 · 我方 3×3 · 占人质名额不占塔名额）：碰到解救 3 名人质 +3 兵 +30 分</span>
             <span><i class="dot bomb"></i>炸药包（道具·限时 12 秒）：失去一半部队（可格挡），大范围敌人 −5 血，并炸毁范围内地雷/人质/监狱</span>
             <span><i class="dot hostage"></i>道具类（炸药包 / 狙击枪 / 火箭筒）统一为限时道具：约 12 秒消失、带倒计时环、最后 3.5 秒闪烁、场景上最多同时 1 个随机刷新<br>我方有利物（人质 / 监狱 / 道具）场上最多同时 4 个</span>
-            <span><i class="dot enemy"></i>塔（3×3 敌人这一类）：血量 2~3（❤ 图标 + 数字，最低 2 血）· 护甲 1~3 面（装甲显示抵挡值，子弹每次 −1，≤50% 出现裂纹，归零破碎；能否打掉用外框发光表示（青色=兵力足够，红色=兵力不足；撞装甲面只按该面剩余抵挡值多耗兵））；塔与塔、塔与堡垒之间至少间隔 2 格；炮塔初始射速降低，随轮次（已击败堡垒数）逐轮加快</span>
+            <span><i class="dot enemy"></i>塔（3×3 敌人这一类）：无装甲的塔血量 2~3（❤ 图标 + 数字，最低 2 血）；带装甲的塔只有 1 血 · 默认无护甲（仅月光森林 1-2 下篇的塔带 1 面装甲、血量 1；装甲显示抵挡值，子弹每次 −1，≤50% 出现裂纹，归零破碎；能否打掉用外框发光表示（青色=兵力足够，红色=兵力不足；撞装甲面只按该面剩余抵挡值多耗兵））；塔与塔、塔与堡垒之间至少间隔 2 格；炮塔初始射速降低，随轮次（已击败堡垒数）逐轮加快</span>
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
-            <span><i class="dot boss"></i>堡垒：700 分刷新（先全屏警报）· 4×4 · 20 血；击败后再获得 700+100×轮次 分刷新下一轮更强形态；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
+            <span><i class="dot boss"></i>堡垒：月光森林章节 600 分刷新（第一只 15 血、强化形态 25 血）；其他地图 600 分刷新（第一只 20 血、强化形态 30 血）；4×4 · 刷新前先全屏警报；击败后再获得 600+100×轮次 分刷新下一轮；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔护甲最多 3 面；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>堡垒 20 血：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 700 + 100 × 轮次 分</b>时刷新下一轮更强形态（30 血、9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1、护甲 +1 面（3×3 护甲最多 3 面），巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认指挥官，其余用积分解锁；每局结算的得分累加为积分）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔默认没有护甲（只有月光森林 1-2 下篇的塔带 1 面装甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认指挥官，其余用积分解锁；每局结算的得分累加为积分）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   // ====================== 主界面美术素材（内联 SVG：金币 / 钻石 / 宝箱 / 各章节浮空岛插画） ======================
@@ -12365,18 +12664,20 @@
     const best = cur ? cur.best : 0;
     const hero = heroById(heroSwitchUnlocked() ? lbCurrentHero() : 'commander');
     const myDiv = lbFindDivision(LB.div);
-    const sel = Math.max(0, Math.min(CHAPTERS.length - 1, ui.chapterSel | 0));
+    const sel = Math.max(0, Math.min(SUBS.length - 1, ui.chapterSel | 0));
     const tab = ui.tab === 'arena' ? 'arena' : 'chapter';
-    const ch = CHAPTERS[sel];
-    const rec = chapterLoad().list[sel];
+    const csAll = chapterLoad();
+    const sub = SUBS[sel];
+    const ch = CHAPTERS[sub.group];
+    const rec = csAll.list[sel];
     const unlocked = chapterUnlocked(sel);
-    const pct = rec.cleared ? 100 : (rec.boss1 ? 50 : 0);
+    const pct = rec.cleared ? 100 : (rec.s400 ? 50 : 0);
     // 宝箱镶嵌在进度条上（50% 与 100% 处）：不显示宝箱文字内容，仅图标 + 状态（锁定/可领取脉冲/已领取）
     const barChest = (slot) => {
       const sv = rec.chests[slot]; // 0 锁定 / 1 可领取 / 2 已领取
       const rw = CHAPTER_CHEST_REWARDS[slot];
       const cls = sv === 1 ? 'claimable' : (sv === 2 ? 'claimed' : 'locked');
-      const tip = sv === 1 ? ('点击领取：' + rw.gold + ' 金币 + ' + rw.diamonds + ' 钻石') : (sv === 2 ? '已领取' : ('击败' + (slot === 0 ? '第1个' : '第2个') + 'Boss 解锁'));
+      const tip = sv === 1 ? ('点击领取：' + rw.gold + ' 金币 + ' + rw.diamonds + ' 钻石') : (sv === 2 ? '已领取' : (slot === 0 ? ('分数达到 ' + CHAPTER_CHEST_SCORE + ' 分解锁') : '击败 Boss 解锁'));
       return `<button type="button" class="bar-chest ${cls} ${slot === 0 ? 'at-50' : 'at-100'}" id="ovChest_${slot}" title="${tip}" aria-label="${tip}"${sv === 1 ? '' : ' disabled'}>${chestArt(sv)}</button>`;
     };
     let content;
@@ -12394,23 +12695,31 @@
         <button type="button" class="btn-start" id="ovStartArena">开 始</button>
         <div class="chap-tip">无尽模式 · 竞技场地图 · 每局得分 ÷ 10 = 段位评分</div>`;
     } else {
+      const subTab = (sIdx) => {
+        const flat = sub.group * CHAPTER_SUB_COUNT + sIdx;
+        const sUnlocked = chapterUnlocked(flat);
+        const sRec = csAll.list[flat];
+        const on = sIdx === sub.sub;
+        return `<button type="button" class="sub-tab${on ? ' on' : ''}${sUnlocked ? '' : ' locked'}" id="ovSub_${sIdx}"${sUnlocked ? '' : ' disabled'}>${sUnlocked ? '' : '🔒 '}${CHAPTER_SUB_LABELS[sIdx]}${sRec && sRec.cleared ? ' ✓' : ''}</button>`;
+      };
       content = `
         <div class="chap-nav">
           <button type="button" class="chap-arrow" id="ovChapPrev"${sel <= 0 ? ' disabled' : ''}>‹</button>
-          <div class="chap-title"><span class="chap-num">${sel + 1}</span> ${ch.name}</div>
-          <button type="button" class="chap-arrow" id="ovChapNext"${sel >= CHAPTERS.length - 1 ? ' disabled' : ''}>›</button>
+          <div class="chap-title"><span class="chap-num">${sub.group + 1}</span> ${ch.name}</div>
+          <button type="button" class="chap-arrow" id="ovChapNext"${sel >= SUBS.length - 1 ? ' disabled' : ''}>›</button>
         </div>
+        <div class="sub-tabs">${subTab(0)}${subTab(1)}</div>
         <div class="chap-best">最高成绩 <b>${best}</b>${rec.cleared ? ' <span class="chap-cleared">🏆 已通关</span>' : ''}</div>
         <div class="chap-island theme-${ch.theme}${unlocked ? '' : ' locked'}">${homeArt(ch.theme)}</div>
         <div class="chap-prog-wrap">
-          <div class="chap-progress" title="章节进度 ${pct}%">
+          <div class="chap-progress" title="本节进度 ${pct}%">
             <i class="cp-fill" style="width:${pct}%"></i>
             <i class="cp-mid"></i>
           </div>
           ${barChest(0)}${barChest(1)}
         </div>
         <button type="button" class="btn-start" id="ovStartChapter"${unlocked ? '' : ' disabled'}>开 始</button>
-        <div class="chap-tip">第 ${sel + 1}/${CHAPTERS.length} 章 · ${ch.mapLabel} · ${escHtml(ch.desc)}</div>`;
+        <div class="chap-tip">第 ${sub.code} 节 · ${ch.mapLabel} · 达到 ${CHAPTER_CHEST_SCORE} 分得第一个宝箱，击败 Boss 通关</div>`;
     }
     return `
       <div class="home-scene">
@@ -12514,25 +12823,27 @@
         <div class="hint">${isLast ? '全部教学关卡已完成！' : '通过全部 ' + LEVEL_COUNT + ' 关教学后进入主界面'}</div>
       </div>`;
   }
-  // 章节通关结算面板（击败第 2 个 Boss）
+  // 子章节通关结算面板（击败 Boss 即通关）
   function chapterClearHtml() {
     const info = G.chapterClearInfo || { idx: Math.max(0, G.chapterIdx | 0) };
-    const idx = Math.max(0, Math.min(CHAPTERS.length - 1, info.idx | 0));
-    const ch = CHAPTERS[idx];
-    const hasNext = idx + 1 < CHAPTERS.length;
+    const idx = Math.max(0, Math.min(SUBS.length - 1, info.idx | 0));
+    const sub = SUBS[idx];
+    const ch = CHAPTERS[sub.group];
+    const hasNext = idx + 1 < SUBS.length;
     const unlockNext = hasNext && chapterUnlocked(idx + 1);
+    const nextSub = hasNext ? SUBS[idx + 1] : null;
     return `
       <div class="panel over-panel level-result chapter-clear-panel">
-        <div class="eyebrow">CHAPTER CLEAR · 第 ${idx + 1} 章</div>
+        <div class="eyebrow">STAGE CLEAR · 第 ${sub.code} 节</div>
         <h2 class="result-title win">章节通关</h2>
-        <div class="chap-clear-title">${ch.icon} ${ch.name}</div>
+        <div class="chap-clear-title">${ch.icon} ${ch.name} · ${sub.label}</div>
         <div class="over-stats">
           <div class="box"><div class="k">得分</div><div class="v" style="color:#3ef0c0">${G.score}</div></div>
-          <div class="box"><div class="k">击败Boss</div><div class="v" style="color:#ffd166">2/2</div></div>
+          <div class="box"><div class="k">击败Boss</div><div class="v" style="color:#ffd166">1/1</div></div>
           <div class="box"><div class="k">歼敌</div><div class="v" style="color:#ff8a7a">${G.kills}</div></div>
         </div>
-        <div class="chap-clear-reward">🎁 两枚宝箱已解锁（金币 + 💎 钻石），回主界面点击宝箱领取</div>
-        ${unlockNext ? `<div class="chap-clear-next">🔓 已解锁下一章：第 ${idx + 2} 章 · ${CHAPTERS[idx + 1].name}</div>` : (hasNext ? '' : '<div class="chap-clear-next">🏆 恭喜！全部章节已通关！</div>')}
+        <div class="chap-clear-reward">🎁 宝箱已解锁（金币 + 💎 钻石），回主界面点击进度条上的宝箱领取</div>
+        ${unlockNext ? `<div class="chap-clear-next">🔓 已解锁下一节：第 ${nextSub.code} 节 · ${CHAPTERS[nextSub.group].name} · ${nextSub.label}</div>` : (hasNext ? '' : '<div class="chap-clear-next">🏆 恭喜！全部章节已通关！</div>')}
         <button type="button" class="btn" id="ovChapterDone">返回主界面</button>
       </div>`;
   }
@@ -12731,14 +13042,15 @@
     }
     if (inChapter) {
       // 章节挑战失败：重来 / 返回主界面
-      const ch = CHAPTERS[G.chapterIdx] || CHAPTERS[0];
+      const subF = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
+      const ch = CHAPTERS[subF.group] || CHAPTERS[0];
       return `
         <div class="panel over-panel level-result">
-          <div class="eyebrow">CHAPTER FAILED · 第 ${G.chapterIdx + 1} 章</div>
+          <div class="eyebrow">STAGE FAILED · 第 ${subF.code} 节</div>
           <h2 class="result-title lose">挑战失败</h2>
           <div class="fail-reason">${escHtml(failReasonText())}</div>
           <div class="over-stats">
-            <div class="box"><div class="k">本章得分</div><div class="v" style="color:#3ef0c0">${G.score}</div></div>
+            <div class="box"><div class="k">本节得分</div><div class="v" style="color:#3ef0c0">${G.score}</div></div>
             <div class="box"><div class="k">击败Boss</div><div class="v" style="color:#ffd166">${Math.min(CHAPTER_MIN_BOSS, G.bossKills || 0)}/${CHAPTER_MIN_BOSS}</div></div>
             <div class="box"><div class="k">歼敌</div><div class="v" style="color:#ff8a7a">${G.kills}</div></div>
           </div>
@@ -12747,7 +13059,7 @@
             <button type="button" class="btn-ghost" id="ovBackMenu">🏠 主界面</button>
             <button type="button" class="btn-ghost" id="ovExportLog">📥 导出对局记录</button>
           </div>
-          <div class="hint">${ch.icon} 第 ${G.chapterIdx + 1} 章 · ${ch.name} · 击败 2 个 Boss 通关</div>
+          <div class="hint">${ch.icon} 第 ${subF.code} 节 · ${ch.name} · ${subF.label}</div>
         </div>`;
     }
     const causeText = {
@@ -12881,7 +13193,16 @@
       onEl('ovTabChapter', () => { ui.tab = 'chapter'; ui.toast = null; renderOverlay(); });
       onEl('ovTabArena', () => { ui.tab = 'arena'; ui.toast = null; renderOverlay(); });
       onEl('ovChapPrev', () => { if (ui.chapterSel > 0) { ui.chapterSel -= 1; ui.toast = null; renderOverlay(); } });
-      onEl('ovChapNext', () => { if (ui.chapterSel < CHAPTERS.length - 1) { ui.chapterSel += 1; ui.toast = null; renderOverlay(); } });
+      onEl('ovChapNext', () => { if (ui.chapterSel < SUBS.length - 1) { ui.chapterSel += 1; ui.toast = null; renderOverlay(); } });
+      for (let sIdx = 0; sIdx < CHAPTER_SUB_COUNT; sIdx++) {
+        onEl('ovSub_' + sIdx, (ev) => {
+          if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+          ensureAudio();
+          const cur = SUBS[Math.max(0, Math.min(SUBS.length - 1, ui.chapterSel | 0))];
+          const flat = cur.group * CHAPTER_SUB_COUNT + sIdx;
+          if (chapterUnlocked(flat)) { ui.chapterSel = flat; ui.toast = null; renderOverlay(); }
+        });
+      }
       onEl('ovStartChapter', (ev) => {
         if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
         ensureAudio();
@@ -13003,7 +13324,7 @@
       onEl('ovChapterDone', () => {
         ensureAudio();
         const info = G.chapterClearInfo || {};
-        ui.chapterSel = Math.min(CHAPTERS.length - 1, (info.idx | 0) + 1);
+        ui.chapterSel = Math.min(SUBS.length - 1, (info.idx | 0) + 1);
         backToMenu();
         ui.toast = '🎁 宝箱已解锁，点击领取奖励！';
         renderOverlay();
@@ -13283,7 +13604,7 @@
 
   // ====================== 启动 ======================
   // 调试 / 自动化测试用的小接口（不影响游戏）
-  window.__gameApi = { spawnHostage, spawnRoamer, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, shootInterval: shootIntervalMs, runLogs: runLogLoad, exportRunLogs, chapters: { load: chapterLoad, save: chapterSave, unlocked: chapterUnlocked, pct: chapterProgressPct, start: chapterStart, claim: claimChapterChest, recordBoss: recordChapterBossKill, winChapter, defs: CHAPTERS, rewards: CHAPTER_CHEST_REWARDS }, arena: { load: arenaLoad, add: arenaAddRating, tier: arenaTierOf, next: arenaNextTier, tiers: ARENA_TIERS }, heroUnlock: heroUnlockWithGems, skipTutorialAll, finishTutorialToMain, growth: { state: growthState, value: growthValue, costs: GROWTH_COSTS, track: GROWTH_TRACK, meta: GROWTH_META, buy: growthBuy, addGold: growthAddGold, goldForScore: growthGoldForScore, startSquad: growthStartSquad, elasticMs: growthElasticMs, slowMs: growthSlowMs, slowFactor: growthSlowFactor, rocketRange: growthRocketRange, ammoMul: growthAmmoMul, itemGapScale: growthItemGapScale }, volcano: { get depth() { return G.lavaDepth; }, get erupt() { return G.lavaErupt; }, maxOut: volcanoMaxOut, spawnWave: spawnLavaWave, swallowed: isSwallowedByLava, lavaCell: isEruptingLavaCell }, levels: { load: levelsLoad, cleared: levelCleared, unlockedBy: levelUnlockedBy, tutorialDone, endlessUnlocked, heroSwitchUnlocked, setProgress: setLevelsProgressForTest, unlockTutorial: unlockTutorialForTest, startLevel, startEndless: startGame, restartRun, requestEndlessStart, winLevel, advanceLevelAfterClear, cutsceneActive, finishCutscene, skipCutscene: () => finishCutscene(true) }, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
+  window.__gameApi = { spawnHostage, spawnRoamer, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, shootInterval: shootIntervalMs, runLogs: runLogLoad, exportRunLogs, chapters: { load: chapterLoad, save: chapterSave, unlocked: chapterUnlocked, pct: chapterProgressPct, start: chapterStart, claim: claimChapterChest, recordBoss: recordChapterBossKill, recordScore: recordChapterScore, winChapter, defs: CHAPTERS, subs: SUBS, rewards: CHAPTER_CHEST_REWARDS, chestScore: CHAPTER_CHEST_SCORE }, arena: { load: arenaLoad, add: arenaAddRating, tier: arenaTierOf, next: arenaNextTier, tiers: ARENA_TIERS }, heroUnlock: heroUnlockWithGems, skipTutorialAll, finishTutorialToMain, growth: { state: growthState, value: growthValue, costs: GROWTH_COSTS, track: GROWTH_TRACK, meta: GROWTH_META, buy: growthBuy, addGold: growthAddGold, goldForScore: growthGoldForScore, startSquad: growthStartSquad, elasticMs: growthElasticMs, slowMs: growthSlowMs, slowFactor: growthSlowFactor, rocketRange: growthRocketRange, ammoMul: growthAmmoMul, itemGapScale: growthItemGapScale }, volcano: { get depth() { return G.lavaDepth; }, get erupt() { return G.lavaErupt; }, maxOut: volcanoMaxOut, spawnWave: spawnLavaWave, swallowed: isSwallowedByLava, lavaCell: isEruptingLavaCell }, levels: { load: levelsLoad, cleared: levelCleared, unlockedBy: levelUnlockedBy, tutorialDone, endlessUnlocked, heroSwitchUnlocked, setProgress: setLevelsProgressForTest, unlockTutorial: unlockTutorialForTest, startLevel, startEndless: startGame, restartRun, requestEndlessStart, winLevel, advanceLevelAfterClear, cutsceneActive, finishCutscene, skipCutscene: () => finishCutscene(true) }, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
   resetBoard();
   // 新手流程：未完成全部 4 关教学的新玩家进入游戏后自动进入教学第 1 关
   // （教学期间只能：失败→重来、胜利→下一关；全部通关后进入主界面）
