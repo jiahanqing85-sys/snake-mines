@@ -739,6 +739,7 @@
   .btn-start:active { transform: translateY(2px); box-shadow: 0 3px 0 #b35d00; }
   .btn-start:disabled { filter: grayscale(.7); opacity: .6; cursor: not-allowed; }
   .chap-tip { font-size: 10.5px; color: #8fa0c8; line-height: 1.5; text-align: center; }
+  .home-ver { font-size: 9.5px; color: #6f7ea6; letter-spacing: .1em; margin-top: 2px; }
   .arena-bar { position: relative; width: 100%; max-width: 360px; height: 12px; border-radius: 999px; background: rgba(6, 12, 26, .82); border: 1px solid rgba(255, 255, 255, .2); overflow: hidden; }
   .arena-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, #6f7bff, #c58bff, #ffd166); display: block; }
   .arena-next { font-size: 10.5px; color: #b7c4e2; text-align: center; }
@@ -12347,6 +12348,7 @@
         </div>
         ${ui.toast ? `<div class="toast">${escHtml(ui.toast)}</div>` : ''}
         ${content}
+        <div class="home-ver">表情大作战 · 版本 v46</div>
       </div>`;
   }
 
@@ -13311,9 +13313,22 @@
   window.addEventListener('keydown', function (e) { if (!finished && (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape')) finish(); });
 })();
 // PWA：注册 Service Worker（仅在 http/https 下生效；离线可玩；直接双击本地文件打开时自动跳过）
+// 自动更新：每次打开都检查 sw.js；新版本 Service Worker 接管后自动刷新一次页面，避免停留在旧缓存页面
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('./sw.js').catch(function () { /* 注册失败不影响游戏 */ });
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloaded = false;
+    try {
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!hadController || reloaded) return;
+        reloaded = true;
+        location.reload();
+      });
+    } catch (e) { /* ignore */ }
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      try { reg.update(); } catch (e) { /* ignore */ }
+      if (reg && reg.waiting) { try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) { /* ignore */ } }
+    }).catch(function () { /* 注册失败不影响游戏 */ });
   });
 }
 </script>
