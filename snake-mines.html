@@ -1144,6 +1144,7 @@
   const ARMOR_CRACK_RATIO = 0.5; // 抵挡值 ≤ 50% 上限 → 裂痕装甲
   const BOSS_FREE_SKILL_HP = 3;  // 堡垒血量 ≤ 3 时，释放技能不再自损血量
   const ENEMY_ARM_MS = 1700;  // 敌军阵地生成前的预警时间
+  const TOWER_MUZZLE_DIST = 55; // 炮塔炮口到塔中心的距离（px，与绘制炮管末端 44+11=55 对齐）：子弹从炮口射出
   // 炮塔（普通塔）射击节奏：首次开火延迟较长（2.2 秒）；之后射击间隔随分数平滑加快（每 200 分 −4%，下限 1.1 秒）
   const ENEMY_FIRST_SHOT = 2200;  // 激活后首次开火延迟（基础值，随分数加快而缩短）
   const ENEMY_FIRE_MIN = 2800, ENEMY_FIRE_VAR = 900; // 射击间隔 2.8~3.7 秒（基础值）
@@ -5815,8 +5816,11 @@
     let dx = target.x - cx, dy = target.y - cy;
     const len = Math.hypot(dx, dy) || 1;
     dx /= len; dy /= len;
+    // 子弹从炮口射出（朝蛇头方向、距塔中心 TOWER_MUZZLE_DIST 的炮管末端），而不是从塔中心点射出
+    const muzzleX = cx + dx * TOWER_MUZZLE_DIST;
+    const muzzleY = cy + dy * TOWER_MUZZLE_DIST;
     G.bullets.push({
-      x: cx, y: cy,
+      x: muzzleX, y: muzzleY,
       vx: dx * BULLET_SPEED * CELL,
       vy: dy * BULLET_SPEED * CELL,
       r: 5,
@@ -9552,7 +9556,7 @@
         ctx.strokeStyle = 'rgba(8, 10, 16, 0.9)'; ctx.lineWidth = 1.2;
         roundRectPath(4, -7, 42, 14, 6); ctx.stroke();
         ctx.fillStyle = '#11141c';
-        roundRectPath(44, -9, 11, 18, 3.5); ctx.fill();
+        roundRectPath(44, -9, 11, 18, 3.5); ctx.fill(); // 炮口末端位于 x=55 = TOWER_MUZZLE_DIST（子弹从这里射出）
         if (e.flash > 0) {
           const k = e.flash / 160;
           ctx.fillStyle = `rgba(255, 210, 96, ${Math.min(1, k * 1.2)})`;
