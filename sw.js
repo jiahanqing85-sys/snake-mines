@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v58'; // v58: lower sub-chapters (下篇) fully restore the post-boss1-death state of a whole chapter (added bossSpawned so hostage cap 3 & tower interval 16s apply) and end when boss2 dies; commander skill now discovers a SPECIAL hostage (double/engineer/ironhead/slow, rotating bag without repeats) every 4 rescues
+const CACHE = 'snake-squad-pwa-v59'; // v59: fix main-menu chapter start button passing the SUBS object (coerced to 0) so every chapter upper/lower/linked start incorrectly launched 1-1; now passes numeric sub index so 2-2 desert starts as desert chapter phase 2 (boss2 berserk scorpion) etc.
 const ASSETS = [
   './snake-mines.html',
   './index.html',

@@ -13674,9 +13674,10 @@
       onEl('ovStartChapter', (ev) => {
         if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
         ensureAudio();
-        const cur = SUBS[Math.max(0, Math.min(SUBS.length - 1, ui.chapterSel | 0))];
+        const selIdx = Math.max(0, Math.min(SUBS.length - 1, ui.chapterSel | 0));
+        const cur = SUBS[selIdx];
         if (ui.linkedTab && chapterLinkedUnlocked(cur.group)) chapterStartLinked(cur.group);
-        else chapterStart(cur);
+        else chapterStart(selIdx);
       });
       onEl('ovStartArena', (ev) => {
         if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
