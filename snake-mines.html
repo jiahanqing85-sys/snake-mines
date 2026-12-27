@@ -672,9 +672,131 @@
     .btn { padding: 7px 28px; font-size: 15px; }
     .panel .desc { font-size: 13px; }
   }
+
+  /* ===== 载入界面 Loading（参考图风格：天空渐变 + 盾牌皇冠徽章 + 巨大发光字 + 角色群像 + 进度条百分比） ===== */
+  .loading-screen {
+    position: fixed; inset: 0; z-index: 9999; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center;
+    background: radial-gradient(135% 95% at 12% 12%, #ffe0a0 0%, #ffb45c 16%, #ef8a3a 30%, #9a8fd0 52%, #3d5aa8 76%, #17264f 100%);
+    transition: opacity .5s ease, transform .5s ease;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+    font-family: "Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .loading-screen.done { opacity: 0; transform: scale(1.06); pointer-events: none; }
+  .loading-screen.gone { display: none; }
+  .lds-cloud { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, .22); filter: blur(6px); pointer-events: none; }
+  .lds-rays {
+    position: absolute; left: 50%; top: 44%; width: 170vmax; height: 170vmax; transform: translate(-50%, -50%);
+    background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, .30) 0deg 5deg, rgba(255, 255, 255, 0) 5deg 19deg);
+    -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .55) 28%, transparent 60%);
+    mask-image: radial-gradient(circle, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .55) 28%, transparent 60%);
+    animation: ldsSpin 28s linear infinite; pointer-events: none; z-index: 0;
+  }
+  @keyframes ldsSpin { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
+  .lds-top {
+    position: relative; z-index: 3; display: flex; align-items: center; gap: 10px;
+    margin-top: calc(env(safe-area-inset-top, 0px) + 20px);
+    animation: ldsDrop .6s cubic-bezier(.2, 1.5, .4, 1) both;
+  }
+  @keyframes ldsDrop { from { opacity: 0; transform: translateY(-26px) scale(.8); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  .lds-shield { flex: none; }
+  .lds-shield svg { display: block; width: 52px; height: 58px; filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .45)); }
+  .lds-titles { display: flex; flex-direction: column; align-items: flex-start; line-height: 1; }
+  .lds-sub { font-size: 10.5px; font-weight: 800; letter-spacing: .3em; color: #fff2c4; text-shadow: 0 1px 3px rgba(70, 26, 0, .9), 0 0 8px rgba(255, 180, 60, .5); margin-bottom: 4px; }
+  .lds-title {
+    font-size: clamp(24px, 6.4vw, 38px); font-weight: 900; letter-spacing: .05em;
+    background: linear-gradient(180deg, #fffbe0 0%, #ffe066 38%, #ffb020 68%, #ff7a14 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 2px 0 #5a1f05) drop-shadow(0 0 1.5px #5a1f05) drop-shadow(0 5px 9px rgba(0, 0, 0, .55));
+  }
+  .lds-stage { position: relative; z-index: 2; width: 100%; flex: 1 1 auto; min-height: 0; }
+  .lds-glow {
+    position: absolute; left: 50%; top: 42%; width: min(86vw, 64vh); height: min(86vw, 64vh); transform: translate(-50%, -50%);
+    border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle, rgba(255, 250, 220, .95) 0%, rgba(255, 226, 130, .55) 32%, rgba(255, 190, 80, .15) 58%, rgba(255, 180, 60, 0) 72%);
+    animation: ldsGlow 2.2s ease-in-out infinite;
+  }
+  @keyframes ldsGlow { 0%, 100% { opacity: .85; transform: translate(-50%, -50%) scale(1); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.07); } }
+  .lds-bignum {
+    position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
+    font-size: min(40vw, 38vh); font-weight: 900; letter-spacing: -.02em; line-height: 1; font-style: italic; white-space: nowrap;
+    background: linear-gradient(180deg, #ffffff 0%, #fffad0 34%, #ffe066 62%, #ffb52e 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 14px rgba(255, 250, 220, .98)) drop-shadow(0 0 44px rgba(255, 210, 100, .9)) drop-shadow(0 0 90px rgba(255, 170, 60, .7));
+    animation: ldsPulse 2.2s ease-in-out infinite;
+  }
+  @keyframes ldsPulse { 0%, 100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.06); } }
+  .lds-ch { position: absolute; transform-origin: 50% 60%; animation: ldsPop .6s cubic-bezier(.2, 1.55, .4, 1) both; will-change: transform, opacity; filter: drop-shadow(0 7px 7px rgba(0, 0, 0, .45)); }
+  .lds-ch svg { display: block; width: 100%; height: 100%; }
+  .lds-emoji { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; line-height: 1; }
+  @keyframes ldsPop {
+    0% { opacity: 0; transform: translate(-50%, -20%) scale(.08) rotate(var(--r, 0deg)); }
+    62% { opacity: 1; transform: translate(-50%, -56%) scale(1.12) rotate(var(--r, 0deg)); }
+    100% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(var(--r, 0deg)); }
+  }
+  .lds-bottom {
+    position: relative; z-index: 4; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 0 0 calc(env(safe-area-inset-bottom, 0px) + 20px);
+  }
+  .lds-percent {
+    font-size: 23px; font-weight: 900; font-style: italic; color: #ffffff; letter-spacing: .03em; line-height: 1;
+    -webkit-text-stroke: 1.2px #23306e; paint-order: stroke fill;
+    text-shadow: 0 2px 0 #1c2558, 0 0 12px rgba(120, 160, 255, .85);
+  }
+  .lds-bar {
+    width: min(78vw, 440px); height: 15px; border-radius: 999px; padding: 2px;
+    background: rgba(12, 16, 44, .85); border: 2px solid rgba(255, 255, 255, .42);
+    box-shadow: 0 3px 0 rgba(0, 0, 0, .4), inset 0 2px 4px rgba(0, 0, 0, .55); overflow: hidden;
+  }
+  .lds-fill {
+    height: 100%; width: 0%; border-radius: 999px; position: relative; overflow: hidden;
+    background: linear-gradient(90deg, #4b86ff 0%, #6f7bff 45%, #b07bff 78%, #f2e2ff 100%);
+    box-shadow: 0 0 12px rgba(140, 150, 255, .9);
+  }
+  .lds-fill::after {
+    content: ''; position: absolute; inset: 0; border-radius: 999px;
+    background: linear-gradient(110deg, transparent 32%, rgba(255, 255, 255, .65) 48%, transparent 64%);
+    background-size: 200% 100%; animation: ldsShine 1.1s linear infinite;
+  }
+  @keyframes ldsShine { from { background-position: 200% 0; } to { background-position: -100% 0; } }
+  .lds-tip { font-size: 10.5px; color: rgba(255, 255, 255, .78); letter-spacing: .12em; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
 </style>
 </head>
 <body>
+<div id="loadingScreen" class="loading-screen">
+  <div class="lds-cloud" style="left:-6%;top:8%;width:46vw;height:16vw"></div>
+  <div class="lds-cloud" style="right:-10%;top:20%;width:52vw;height:18vw;background:rgba(255,255,255,.16)"></div>
+  <div class="lds-cloud" style="left:20%;top:52%;width:60vw;height:20vw;background:rgba(255,255,255,.12)"></div>
+  <div class="lds-rays"></div>
+  <div class="lds-top">
+    <div class="lds-shield">
+      <svg viewBox="0 0 64 72" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="ldsShieldG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f8bff"/><stop offset=".55" stop-color="#2b55c9"/><stop offset="1" stop-color="#15308a"/></linearGradient>
+          <linearGradient id="ldsGoldG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#ffc93d"/><stop offset="1" stop-color="#e0861a"/></linearGradient>
+        </defs>
+        <path d="M32 3 L60 9 V34 C60 50 47 63 32 69 C17 63 4 50 4 34 V9 Z" fill="url(#ldsShieldG)" stroke="url(#ldsGoldG)" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M32 11 L52 15.5 V34 C52 46 42 56 32 60.5 C22 56 12 46 12 34 V15.5 Z" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.5"/>
+        <path d="M17 38 L23 26 L32 33 L41 26 L47 38 L41 35.5 L41 45 L23 45 L23 35.5 Z" fill="url(#ldsGoldG)" stroke="#8a4a08" stroke-width="1.6" stroke-linejoin="round"/>
+        <circle cx="23" cy="27" r="2.2" fill="#fff6c8"/><circle cx="32" cy="33" r="2.2" fill="#fff6c8"/><circle cx="41" cy="27" r="2.2" fill="#fff6c8"/>
+      </svg>
+    </div>
+    <div class="lds-titles">
+      <div class="lds-sub">SNAKE SQUAD</div>
+      <div class="lds-title">贪吃蛇 · 地雷小队</div>
+    </div>
+  </div>
+  <div class="lds-stage">
+    <div class="lds-glow"></div>
+    <div class="lds-bignum">GO!</div>
+    <div id="ldsCrowd"></div>
+  </div>
+  <div class="lds-bottom">
+    <div class="lds-percent" id="ldsPercent">0%</div>
+    <div class="lds-bar"><div class="lds-fill" id="ldsFill"></div></div>
+    <div class="lds-tip">轻触屏幕可跳过</div>
+  </div>
+</div>
 <div class="app">
   <header class="top">
     <span class="brand-icon">🪖</span>
@@ -12454,6 +12576,123 @@
 })();
 </script>
 <script>
+// ====================== 载入界面（Loading）：角色群像 + 进度条 ======================
+(function () {
+  const scr = document.getElementById('loadingScreen');
+  if (!scr) return;
+  const fillEl = document.getElementById('ldsFill');
+  const pctEl = document.getElementById('ldsPercent');
+  const crowdEl = document.getElementById('ldsCrowd');
+
+  // —— 角色头像（SVG 手绘 QQ 表情风格：黄脸士兵 / 指挥官墨镜 / 人质 / 红脸敌人 / 紫红首领），其余用 emoji ——
+  function ldsFace(kind, uid) {
+    if (kind === 'scorpion' || kind === 'crown' || kind === 'bomb' || kind === 'rocket' || kind === 'target' || kind === 'castle' || kind === 'fire') {
+      const em = { scorpion: '🦂', crown: '👑', bomb: '💣', rocket: '🚀', target: '🎯', castle: '🏰', fire: '🔥' }[kind];
+      return '<div class="lds-emoji">' + em + '</div>';
+    }
+    const yel = '<defs><radialGradient id="fy' + uid + '" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fff6b0"/><stop offset=".55" stop-color="#ffd43b"/><stop offset="1" stop-color="#e39a1a"/></radialGradient></defs>';
+    if (kind === 'commander') {
+      return '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">' + yel +
+        '<circle cx="32" cy="35" r="23" fill="url(#fy' + uid + ')" stroke="#7a4a10" stroke-width="1.6"/>' +
+        '<path d="M9 30 C9 11 55 11 55 30 Z" fill="#d7a52e" stroke="#5a3c0a" stroke-width="1.6"/>' +
+        '<rect x="6" y="28" width="52" height="6.5" rx="3.2" fill="#9a6f18" stroke="#5a3c0a" stroke-width="1.3"/>' +
+        '<circle cx="32" cy="18" r="2.6" fill="#fff3b0"/>' +
+        '<rect x="14" y="34.5" width="17" height="7.6" rx="3.2" fill="#14161c"/><rect x="33" y="34.5" width="17" height="7.6" rx="3.2" fill="#14161c"/>' +
+        '<rect x="30" y="37" width="4" height="2.2" fill="#14161c"/>' +
+        '<path d="M22 47 Q32 53 42 47" stroke="#201406" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
+    }
+    if (kind === 'soldier') {
+      return '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">' + yel +
+        '<circle cx="32" cy="35" r="23" fill="url(#fy' + uid + ')" stroke="#7a4a10" stroke-width="1.6"/>' +
+        '<path d="M9 30 C9 11 55 11 55 30 Z" fill="#3f8a2f" stroke="#1f4a16" stroke-width="1.6"/>' +
+        '<rect x="6" y="28" width="52" height="6.5" rx="3.2" fill="#2e6b22" stroke="#1f4a16" stroke-width="1.3"/>' +
+        '<circle cx="32" cy="18" r="2.4" fill="rgba(255,255,255,.45)"/>' +
+        '<circle cx="22" cy="38" r="3.1" fill="#201406"/><circle cx="42" cy="38" r="3.1" fill="#201406"/>' +
+        '<circle cx="23" cy="37" r="1" fill="#fff"/><circle cx="43" cy="37" r="1" fill="#fff"/>' +
+        '<path d="M22 46 Q32 53 42 46" stroke="#201406" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
+    }
+    if (kind === 'hostage') {
+      return '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">' + yel +
+        '<circle cx="32" cy="34" r="23" fill="url(#fy' + uid + ')" stroke="#7a4a10" stroke-width="1.6"/>' +
+        '<path d="M13 25 Q19 12 32 12 Q45 12 51 25 Q42 19 32 19 Q22 19 13 25 Z" fill="#7a4a2a"/>' +
+        '<circle cx="23" cy="36" r="3" fill="#201406"/><circle cx="41" cy="36" r="3" fill="#201406"/>' +
+        '<path d="M24 45 Q32 50 40 45" stroke="#201406" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+        '<circle cx="16" cy="42" r="3.4" fill="rgba(255,120,120,.55)"/><circle cx="48" cy="42" r="3.4" fill="rgba(255,120,120,.55)"/></svg>';
+    }
+    if (kind === 'enemy') {
+      return '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="fr' + uid + '" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffc9a0"/><stop offset=".55" stop-color="#ff8e5e"/><stop offset="1" stop-color="#c9452b"/></radialGradient></defs>' +
+        '<circle cx="32" cy="36" r="23" fill="url(#fr' + uid + ')" stroke="#6a1c0c" stroke-width="1.6"/>' +
+        '<path d="M12 30 Q32 6 52 30 L46 24 L42 30 L36 22 L30 30 L24 22 L20 30 L14 26 Z" fill="#3a1e1a"/>' +
+        '<circle cx="22" cy="38" r="3.2" fill="#1a0a06"/><circle cx="42" cy="38" r="3.2" fill="#1a0a06"/>' +
+        '<path d="M15 31 L28 36" stroke="#1a0a06" stroke-width="3.2" stroke-linecap="round"/><path d="M49 31 L36 36" stroke="#1a0a06" stroke-width="3.2" stroke-linecap="round"/>' +
+        '<path d="M23 50 Q32 44 41 50" stroke="#1a0a06" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
+    }
+    // boss：紫红首领（双角 + 坏笑）
+    return '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="fp' + uid + '" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffe0ef"/><stop offset=".55" stop-color="#ff62a4"/><stop offset="1" stop-color="#a3145a"/></radialGradient></defs>' +
+      '<path d="M10 24 L5 3 L21 15 Z" fill="#7a1a46"/><path d="M54 24 L59 3 L43 15 Z" fill="#7a1a46"/>' +
+      '<circle cx="32" cy="37" r="23" fill="url(#fp' + uid + ')" stroke="#5a0c30" stroke-width="1.6"/>' +
+      '<circle cx="22" cy="37" r="3.4" fill="#2a0614"/><circle cx="42" cy="37" r="3.4" fill="#2a0614"/>' +
+      '<path d="M15 31 L28 35" stroke="#2a0614" stroke-width="3.2" stroke-linecap="round"/><path d="M49 31 L36 35" stroke="#2a0614" stroke-width="3.2" stroke-linecap="round"/>' +
+      '<path d="M21 47 Q32 56 43 47" stroke="#2a0614" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
+  }
+
+  // —— 角色群像位置（x/y 为舞台百分比，s 为缩放，r 为旋转角，d 为弹出延迟 ms） ——
+  const crowd = [
+    { k: 'crown', x: 50, y: 21, s: 0.72, r: -10, d: 30 },
+    { k: 'enemy', x: 9, y: 62, s: 0.92, r: -16, d: 70 },
+    { k: 'soldier', x: 25, y: 47, s: 1.12, r: -10, d: 130 },
+    { k: 'commander', x: 41, y: 40, s: 1.42, r: -4, d: 190 },
+    { k: 'hostage', x: 57, y: 50, s: 1.08, r: 8, d: 230 },
+    { k: 'boss', x: 76, y: 54, s: 1.22, r: 12, d: 150 },
+    { k: 'soldier', x: 91, y: 68, s: 0.86, r: 16, d: 270 },
+    { k: 'bomb', x: 30, y: 73, s: 0.6, r: -14, d: 310 },
+    { k: 'scorpion', x: 12, y: 83, s: 0.9, r: -18, d: 330 },
+    { k: 'soldier', x: 49, y: 71, s: 1.0, r: 2, d: 360 },
+    { k: 'target', x: 64, y: 77, s: 0.58, r: 10, d: 390 },
+    { k: 'enemy', x: 83, y: 85, s: 0.86, r: 14, d: 350 },
+    { k: 'rocket', x: 93, y: 80, s: 0.56, r: 26, d: 420 },
+    { k: 'fire', x: 70, y: 68, s: 0.42, r: 0, d: 440 }
+  ];
+  if (crowdEl) {
+    crowdEl.innerHTML = crowd.map((c, i) => {
+      const size = Math.round(78 * c.s);
+      return '<div class="lds-ch" style="left:' + c.x + '%;top:' + c.y + '%;width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size * 0.86) + 'px;--r:' + c.r + 'deg;animation-delay:' + c.d + 'ms">' + ldsFace(c.k, i) + '</div>';
+    }).join('');
+  }
+
+  // —— 进度条动画：约 1.5 秒从 0% 涨到 100%（先快后慢），到达 100% 后稍作停顿再淡出 ——
+  let pct = 0, finished = false, rafId = null, t0 = null;
+  const DUR = 1500;
+  function paint() {
+    if (fillEl) fillEl.style.width = pct.toFixed(1) + '%';
+    if (pctEl) pctEl.textContent = Math.round(pct) + '%';
+  }
+  function finish() {
+    if (finished) return;
+    finished = true;
+    if (rafId) cancelAnimationFrame(rafId);
+    pct = 100; paint();
+    setTimeout(function () {
+      scr.classList.add('done');
+      setTimeout(function () { scr.classList.add('gone'); }, 560);
+    }, 160);
+  }
+  function step(now) {
+    if (finished) return;
+    if (t0 === null) t0 = now;
+    const t = Math.min(1, (now - t0) / DUR);
+    const target = (1 - Math.pow(1 - t, 2.1)) * 100; // 先快后慢
+    if (target > pct) pct = target;
+    paint();
+    if (t < 1) rafId = requestAnimationFrame(step);
+    else finish();
+  }
+  paint();
+  rafId = requestAnimationFrame(step);
+  // 轻触 / 点击跳过
+  scr.addEventListener('pointerdown', function () { finish(); });
+  window.addEventListener('keydown', function (e) { if (!finished && (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape')) finish(); });
+})();
 // PWA：注册 Service Worker（仅在 http/https 下生效；离线可玩；直接双击本地文件打开时自动跳过）
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener('load', function () {

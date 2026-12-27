@@ -1,5 +1,5 @@
 // 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v41'; // v41: slow hostage timed slow now slows all enemies & enemy bullets only (our squad/shots unaffected) + expanding frost ripple VFX on pickup
+const CACHE = 'snake-squad-pwa-v42'; // v42: add Clash-Royale-style loading screen (sky gradient, shield+crown logo, glowing GO!, popping character crowd, progress bar with %)
 const ASSETS = [
   './snake-mines.html',
   './index.html',
