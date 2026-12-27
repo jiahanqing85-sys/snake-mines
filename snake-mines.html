@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>贪吃蛇 · 地雷小队</title>
+<title>表情大作战</title>
 <!-- PWA：可添加到主屏幕作为全屏手机应用（详见 手机应用-部署说明.txt） -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="favicon-64.png">
@@ -12,8 +12,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="地雷小队">
-<meta name="application-name" content="地雷小队">
+<meta name="apple-mobile-web-app-title" content="表情大作战">
+<meta name="application-name" content="表情大作战">
 <meta name="format-detection" content="telephone=no">
 <style>
   * { box-sizing: border-box; }
@@ -777,13 +777,17 @@
         </defs>
         <path d="M32 3 L60 9 V34 C60 50 47 63 32 69 C17 63 4 50 4 34 V9 Z" fill="url(#ldsShieldG)" stroke="url(#ldsGoldG)" stroke-width="5" stroke-linejoin="round"/>
         <path d="M32 11 L52 15.5 V34 C52 46 42 56 32 60.5 C22 56 12 46 12 34 V15.5 Z" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.5"/>
-        <path d="M17 38 L23 26 L32 33 L41 26 L47 38 L41 35.5 L41 45 L23 45 L23 35.5 Z" fill="url(#ldsGoldG)" stroke="#8a4a08" stroke-width="1.6" stroke-linejoin="round"/>
-        <circle cx="23" cy="27" r="2.2" fill="#fff6c8"/><circle cx="32" cy="33" r="2.2" fill="#fff6c8"/><circle cx="41" cy="27" r="2.2" fill="#fff6c8"/>
+        <circle cx="32" cy="35" r="13.5" fill="url(#ldsGoldG)" stroke="#7a4a10" stroke-width="1.8"/>
+        <circle cx="26.6" cy="32" r="2.1" fill="#201406"/><circle cx="37.4" cy="32" r="2.1" fill="#201406"/>
+        <circle cx="27.3" cy="31.3" r="0.7" fill="#ffffff"/><circle cx="38.1" cy="31.3" r="0.7" fill="#ffffff"/>
+        <path d="M26.2 39 Q32 44 37.8 39" stroke="#201406" stroke-width="2.1" fill="none" stroke-linecap="round"/>
+        <circle cx="23.2" cy="37.8" r="1.9" fill="rgba(255,110,110,.55)"/><circle cx="40.8" cy="37.8" r="1.9" fill="rgba(255,110,110,.55)"/>
+        <path d="M22 21 L25 14 L29.5 19 L32 13 L34.5 19 L39 14 L42 21 Z" fill="url(#ldsGoldG)" stroke="#8a4a08" stroke-width="1.2" stroke-linejoin="round"/>
       </svg>
     </div>
     <div class="lds-titles">
-      <div class="lds-sub">SNAKE SQUAD</div>
-      <div class="lds-title">贪吃蛇 · 地雷小队</div>
+      <div class="lds-sub">EMOJI BATTLE</div>
+      <div class="lds-title">表情大作战</div>
     </div>
   </div>
   <div class="lds-stage">
@@ -799,10 +803,10 @@
 </div>
 <div class="app">
   <header class="top">
-    <span class="brand-icon">🪖</span>
+    <span class="brand-icon">😎</span>
     <div>
-      <h1>贪吃蛇 · 地雷小队</h1>
-      <p class="sub">带一队士兵解救人质、强攻敌军——还有最多 3 颗地雷</p>
+      <h1>表情大作战</h1>
+      <p class="sub">带一队表情包士兵解救人质、强攻敌军——还有最多 3 颗地雷</p>
     </div>
   </header>
 
@@ -826,7 +830,7 @@
   <div class="buffs" id="buffs"></div>
 
   <div class="stage">
-    <canvas id="game" width="720" height="972" aria-label="贪吃蛇游戏区域"></canvas>
+    <canvas id="game" width="720" height="972" aria-label="表情大作战游戏区域"></canvas>
     <div class="battle-hud" id="battleHud" aria-hidden="true">
       <div class="bh bh-score" id="mScoreWrap"><span class="bh-label" id="mScoreLabel">分数</span><b id="mScore">0</b></div>
       <div class="bh bh-troops" id="mTroopsWrap"><span class="bh-label">兵力</span><b id="mTroops">3</b></div>
@@ -11803,8 +11807,8 @@
     const clearedCount = levelsLoad().cleared.filter(Boolean).length;
     return `
       <div class="panel menu-panel">
-        <div class="eyebrow">SNAKE SQUAD · MINES &amp; ENEMIES</div>
-        <h2 class="menu-title">贪吃蛇 · 地雷小队</h2>
+        <div class="eyebrow">EMOJI BATTLE · SQUAD &amp; MINES</div>
+        <h2 class="menu-title">表情大作战</h2>
         <div class="player-card">
           <div class="avatar">🪖</div>
           <div class="pinfo">

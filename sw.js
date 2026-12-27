@@ -1,5 +1,5 @@
-// 贪吃蛇 · 地雷小队 —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
-const CACHE = 'snake-squad-pwa-v42'; // v42: add Clash-Royale-style loading screen (sky gradient, shield+crown logo, glowing GO!, popping character crowd, progress bar with %)
+// 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
+const CACHE = 'snake-squad-pwa-v43'; // v43: rename to 表情大作战 + new emoji logo & app icons
 const ASSETS = [
   './snake-mines.html',
   './index.html',
@@ -8,6 +8,8 @@ const ASSETS = [
   './icon-512.png',
   './apple-touch-icon.png',
   './favicon-64.png',
+  './logo.svg',
+  './logo.png',
 ];
 
 self.addEventListener('install', (e) => {

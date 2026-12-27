@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300">
+  <defs>
+    <radialGradient id="lgBadgeBg" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#3aa45c"/>
+      <stop offset="0.5" stop-color="#17603a"/>
+      <stop offset="1" stop-color="#06190f"/>
+    </radialGradient>
+    <linearGradient id="lgGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffbe0"/>
+      <stop offset="0.36" stop-color="#ffe066"/>
+      <stop offset="0.68" stop-color="#ffb020"/>
+      <stop offset="1" stop-color="#f07a14"/>
+    </linearGradient>
+    <linearGradient id="lgGoldRing" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff3b0"/>
+      <stop offset="0.5" stop-color="#ffc93d"/>
+      <stop offset="1" stop-color="#d97a12"/>
+    </linearGradient>
+    <radialGradient id="lgYellow" cx="35%" cy="30%" r="78%">
+      <stop offset="0" stop-color="#fff8bc"/>
+      <stop offset="0.55" stop-color="#ffd43b"/>
+      <stop offset="1" stop-color="#e39a1a"/>
+    </radialGradient>
+    <radialGradient id="lgRed" cx="35%" cy="30%" r="78%">
+      <stop offset="0" stop-color="#ffc9a0"/>
+      <stop offset="0.55" stop-color="#ff8e5e"/>
+      <stop offset="1" stop-color="#c9452b"/>
+    </radialGradient>
+    <radialGradient id="lgPurple" cx="35%" cy="30%" r="78%">
+      <stop offset="0" stop-color="#ffe0ef"/>
+      <stop offset="0.55" stop-color="#ff62a4"/>
+      <stop offset="1" stop-color="#a3145a"/>
+    </radialGradient>
+    <linearGradient id="lgHelmet" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5cbc40"/>
+      <stop offset="1" stop-color="#2a6a20"/>
+    </linearGradient>
+    <filter id="lgShadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#000000" flood-opacity="0.42"/>
+    </filter>
+  </defs>
+
+  <!-- ===== 左侧圆形徽章：表情包小队（绿底金边 + 头盔笑脸 + 红脸敌人 + 紫红首领） ===== -->
+  <g filter="url(#lgShadow)">
+    <circle cx="142" cy="150" r="128" fill="url(#lgBadgeBg)" stroke="url(#lgGoldRing)" stroke-width="11"/>
+    <circle cx="142" cy="150" r="113" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round"/>
+    <!-- 放射光线 -->
+    <g opacity="0.12" fill="#d6ffd0">
+      <path d="M142 150 L70 18 L104 8 Z"/>
+      <path d="M142 150 L190 4 L226 16 Z"/>
+      <path d="M142 150 L268 70 L280 104 Z"/>
+      <path d="M142 150 L36 78 L20 112 Z"/>
+    </g>
+
+    <!-- 主角：戴绿盔的 QQ 笑脸 -->
+    <g>
+      <circle cx="142" cy="156" r="70" fill="url(#lgYellow)" stroke="#6e420c" stroke-width="5"/>
+      <clipPath id="lgClip">
+        <circle cx="142" cy="156" r="66"/>
+      </clipPath>
+      <g clip-path="url(#lgClip)">
+        <!-- 钢盔 -->
+        <path d="M62 146 L62 121 A82 82 0 0 1 222 121 L222 146 Z" fill="url(#lgHelmet)" stroke="#1f4a16" stroke-width="4"/>
+        <rect x="58" y="138" width="168" height="20" rx="9" fill="#2e6b22" stroke="#1f4a16" stroke-width="4"/>
+        <ellipse cx="116" cy="92" rx="34" ry="12" fill="rgba(255,255,255,0.32)" transform="rotate(-22 116 92)"/>
+        <!-- 高光 -->
+        <ellipse cx="104" cy="176" rx="28" ry="12" fill="rgba(255,255,255,0.35)" transform="rotate(-28 104 176)"/>
+      </g>
+      <circle cx="142" cy="127" r="7" fill="#ffe9a0" stroke="#7a5a10" stroke-width="2"/>
+      <!-- 眼睛 -->
+      <circle cx="116" cy="172" r="10.5" fill="#201406"/>
+      <circle cx="168" cy="172" r="10.5" fill="#201406"/>
+      <circle cx="119.5" cy="168.5" r="3.4" fill="#ffffff"/>
+      <circle cx="171.5" cy="168.5" r="3.4" fill="#ffffff"/>
+      <!-- 腮红 -->
+      <ellipse cx="96" cy="190" rx="11" ry="7" fill="rgba(255,110,110,0.5)"/>
+      <ellipse cx="188" cy="190" rx="11" ry="7" fill="rgba(255,110,110,0.5)"/>
+      <!-- 微笑 -->
+      <path d="M112 198 Q142 222 172 198" fill="none" stroke="#201406" stroke-width="8" stroke-linecap="round"/>
+    </g>
+
+    <!-- 左下：红脸愤怒敌人 -->
+    <g>
+      <circle cx="72" cy="236" r="32" fill="url(#lgRed)" stroke="#6a1c0c" stroke-width="4"/>
+      <path d="M52 222 L66 228 M92 222 L78 228" stroke="#1a0a06" stroke-width="4.4" stroke-linecap="round"/>
+      <circle cx="64" cy="236" r="4" fill="#1a0a06"/>
+      <circle cx="80" cy="236" r="4" fill="#1a0a06"/>
+      <path d="M63 251 Q72 243 81 251" fill="none" stroke="#1a0a06" stroke-width="4" stroke-linecap="round"/>
+    </g>
+
+    <!-- 右上：紫红双角首领 -->
+    <g>
+      <path d="M210 56 L202 28 L224 46 Z" fill="#7a1a46"/>
+      <path d="M250 62 L260 34 L236 50 Z" fill="#7a1a46"/>
+      <circle cx="232" cy="82" r="30" fill="url(#lgPurple)" stroke="#5a0c30" stroke-width="4"/>
+      <path d="M216 74 L228 79 M248 74 L236 79" stroke="#2a0614" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="222" cy="82" r="3.8" fill="#2a0614"/>
+      <circle cx="242" cy="82" r="3.8" fill="#2a0614"/>
+      <path d="M222 93 Q232 101 242 93" fill="none" stroke="#2a0614" stroke-width="3.8" stroke-linecap="round"/>
+    </g>
+
+    <!-- 金色小星光 -->
+    <path d="M52 78 L56 88 L66 92 L56 96 L52 106 L48 96 L38 92 L48 88 Z" fill="#ffe066"/>
+    <path d="M206 208 L209 216 L217 219 L209 222 L206 230 L203 222 L195 219 L203 216 Z" fill="#ffe066"/>
+  </g>
+
+  <!-- ===== 右侧标题文字：表情大作战 ===== -->
+  <g filter="url(#lgShadow)" font-family="'PingFang SC','Microsoft YaHei','Noto Sans SC','Segoe UI',sans-serif" font-weight="900">
+    <text x="304" y="168" font-size="106" letter-spacing="4" fill="url(#lgGold)" stroke="#3a1704" stroke-width="16" stroke-linejoin="round" paint-order="stroke fill" stroke-linecap="round">表情大作战</text>
+  </g>
+  <g font-family="'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-weight="800">
+    <text x="318" y="224" font-size="30" letter-spacing="10" fill="#ffe9a8" stroke="#3a1704" stroke-width="6" stroke-linejoin="round" paint-order="stroke fill">EMOJI BATTLE</text>
+    <text x="318" y="260" font-size="21" letter-spacing="4" fill="#ffe9b8" stroke="#2e1204" stroke-width="5" stroke-linejoin="round" paint-order="stroke fill">表情包小队 · 趣味策略闯关</text>
+  </g>
+</svg>
