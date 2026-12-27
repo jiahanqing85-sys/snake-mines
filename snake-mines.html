@@ -793,7 +793,7 @@
   const ROAMER_FIRST_SPAWN = 2400;
   const ROAMER_SPAWN_INTERVAL = 5000; // 之后每隔 5~6.5 秒刷一个（未达上限时）
   const MAX_HOSTAGES = 2;     // 场上同时存在的待救援人质数
-  const SLOW_BASE_MS = 3500;      // 减速人质临时全场减速的初始时长（未养成，降低）
+  const SLOW_BASE_MS = 3500;      // 减速人质限时减速敌人与敌方子弹的初始时长（未养成，降低）
   const SLOW_MAX_MS = 8000;       // 金币养成点满后的临时减速时长
   const SLOW_BASE_FACTOR = 1.10;  // 临时减速初始幅度：行动间隔倍率（原 1.25 降低）
   const SLOW_MAX_FACTOR = 1.32;   // 金币养成点满后的减速幅度倍率
@@ -1306,7 +1306,7 @@
     squad:   { name: '初始部队数',     icon: '🪖', big: true,  desc: '开局上阵的士兵数量',                 base: 2,      max: 3,     fmt: v => v.toFixed(1) + ' 人' },
     item:    { name: '道具发现速度',   icon: '🎁', big: false, desc: '道具刷新间隔更短',                   base: 0.8333, max: 1.25,  fmt: v => '×' + v.toFixed(2) },
     elastic: { name: '工程兵持续时间', icon: '🔧', big: false, desc: '工程师人质的弹性墙持续时间',         base: 7.5,    max: 11.25, fmt: v => v.toFixed(1) + ' 秒' },
-    slow:    { name: '减速幅度与时长', icon: '🐢', big: false, desc: '被减速人质拖慢的幅度与持续时间（全场生效，越升越慢越久）', base: 3.5, max: 8.0, fmt: v => { const p = Math.max(0, Math.min(1, (v - 3.5) / (8.0 - 3.5))); const f = 1.10 + (1.32 - 1.10) * p; return '×' + f.toFixed(2) + ' · ' + v.toFixed(1) + ' 秒'; } },
+    slow:    { name: '减速幅度与时长', icon: '🐢', big: false, desc: '减速所有敌人与敌方子弹的幅度与持续时间（越升越慢越久）', base: 3.5, max: 8.0, fmt: v => { const p = Math.max(0, Math.min(1, (v - 3.5) / (8.0 - 3.5))); const f = 1.10 + (1.32 - 1.10) * p; return '×' + f.toFixed(2) + ' · ' + v.toFixed(1) + ' 秒'; } },
     rocket:  { name: '火箭筒射程',     icon: '🚀', big: false, desc: '靠近敌人自动发射的距离',             base: 4,      max: 6,     fmt: v => v.toFixed(1) + ' 格' },
     ammo:    { name: '吃枪子弹增加',   icon: '🎯', big: false, desc: '拾取狙击枪后获得子弹的倍率',         base: 0.8333, max: 1.25,  fmt: v => '×' + v.toFixed(2) },
   };
@@ -1622,7 +1622,8 @@
     victoryBurstN: 0,     // 过关喝彩：已绽放的礼花次数
     controlAt: 0,         // 玩家真正拿到操作权的时刻（开场演出结束），用于计算关卡有效用时
     eatFlash: 0,
-    slowMs: 0,        // 减速人质的定时减速剩余时间
+    slowMs: 0,        // 减速人质的限时减速剩余时间（只减速敌人与敌方子弹）
+    slowWaves: [],    // 获得减速人质时的扩散特效：{ x, y, t, dur, maxR, seed }
     permSlow: 0,      // 永久减速档数（每救一个减速人质 +1 档）
     elasticMs: 0,     // 弹性墙剩余时间（期间地雷可拆除）
     ammo: 0,          // 狙击枪可发射数（打一发少一发）：吃枪时 = 当时部队人数；最靠前的 ammo 名士兵持枪（有枪形态），由队尾向队首每人从自己头上发 1 弹；始终 ≤ 部队人数
@@ -2537,6 +2538,7 @@
     G.controlAt = 0;
     G.eatFlash = 0;
     G.slowMs = 0;
+    G.slowWaves = [];
     G.permSlow = 0;
     G.elasticMs = 0;
     G.ammo = 0;
@@ -2901,7 +2903,7 @@
       G.cutscene = {
         type: 'l3', active: true, phase: 'talk0', lineIdx: 0, t: 0, phaseT: 0,
         lines: [
-          ['特殊人质（带光环）额外奖励：✖2 兵力翻倍 · 🔧 弹性墙 · 🛡 格挡 · 🐢 全场减速', 2200],
+          ['特殊人质（带光环）额外奖励：✖2 兵力翻倍 · 🔧 弹性墙 · 🛡 格挡 · 🐢 减速敌人', 2200],
           ['特殊道具（限时）额外奖励：💣 大范围炸 · 🎯 全军射击 · 🚀 自动打大怪　拿满 500 分过关！', 2300],
         ],
       };
@@ -4134,13 +4136,12 @@
   }
 
   // ====================== 单步移动 ======================
-  // 减速人质临时效果：全场时间流速（1 = 正常；减速期间我方与敌方所有单位/子弹同步变慢）
+  // 减速人质限时效果：敌方时间流速（1 = 正常；减速期间所有敌人 / 炮塔射速 / 堡垒·蝎王技能 / 敌方子弹同步变慢，我方不受影响）
   function slowTimeScale() { return G.slowMs > 0 ? 1 / growthSlowFactor() : 1; }
-  // 当前实际移动间隔：永久减速按档数累加（每档 +10%），定时全场减速期间再乘减速倍率；蛇头在湖泊里持续减速
+  // 当前实际移动间隔：永久减速按档数累加（每档 +10%）；限时减速只减速敌人与敌方子弹，不再拖慢我方；蛇头在湖泊里持续减速
   function effStepMs() {
     if (G.cutscene && G.cutscene.active && G.cutscene.phase === 'auto') return 105; // 演出自动演示：加速行进，尽量简短
     let ms = G.stepMs * (1 + PERM_SLOW_PER_TIER * G.permSlow);
-    if (G.slowMs > 0) ms *= growthSlowFactor();
     const h = G.snake[0];
     if (h && isLake(h.x, h.y)) ms *= LAKE_SLOW_FACTOR;
     return ms;
@@ -4461,11 +4462,14 @@
       const fx = (nx + 0.5) * CELL, fy = ny * CELL + 6;
 
       if (htype === 'slow') {
-        // 减速人质：全场短暂减速（我方与敌方所有单位、子弹一起变慢；金币养成可提升幅度与时长）+ 永久减速 1 档
+        // 减速人质：限时减速所有敌人与敌方子弹（金币养成可提升幅度与时长）+ 永久减速 1 档（自身每档 +10%）
         G.slowMs = growthSlowMs();
         if (G.permSlow < PERM_SLOW_MAX) G.permSlow += 1;
         burstCell(nx, ny, ['#6fb7ff', '#b9e0ff', '#ffffff'], 12, 0.9);
-        addFloater(fx, fy, '全场减速' + (growthSlowMs() / 1000).toFixed(1) + '秒 · 永久+1档', '#8fc7ff');
+        // 获得时的扩散特效：从拾取点向外扩散的寒冰冲击波
+        if (!G.slowWaves) G.slowWaves = [];
+        G.slowWaves.push({ x: fx, y: fy - 6, t: 0, dur: 1050, maxR: Math.hypot(SIZE_W, SIZE_H) + 20, seed: Math.random() });
+        addFloater(fx, fy, '减速敌人 ' + (growthSlowMs() / 1000).toFixed(1) + '秒 · 永久+1档', '#8fc7ff');
         sfx('slow');
       } else if (htype === 'double') {
         // 兵力×2 人质：不再额外 +1 兵（抵消这次的生长），直接把当前部队翻倍（n → 2n）
@@ -6132,6 +6136,14 @@
       fx.t += dt;
       if (fx.t >= fx.dur) G.shotFx.splice(i, 1);
     }
+    // 减速道具扩散特效计时
+    if (G.slowWaves && G.slowWaves.length) {
+      for (let i = G.slowWaves.length - 1; i >= 0; i--) {
+        const w = G.slowWaves[i];
+        w.t += dt;
+        if (w.t >= w.dur) G.slowWaves.splice(i, 1);
+      }
+    }
     // 同归于尽冲锋兵：飞抵目标时补一圈撞击火花
     if (G.strikers && G.strikers.length) {
       for (let i = G.strikers.length - 1; i >= 0; i--) {
@@ -6263,7 +6275,7 @@
         if (G.state === 'playing') {
           // 其它实体：强攻逐个结算期间以半速继续推进（子弹 / 炮塔 / 堡垒 / 巡逻兵 / 道具计时等）
           const wdt = G.assault ? dt * 0.5 : dt;
-          const sdt = wdt * slowTimeScale(); // 减速人质临时效果：全场所有单位/子弹一起变慢
+          const sdt = wdt * slowTimeScale(); // 减速人质限时效果：所有敌人 / 敌方子弹变慢（我方单位与子弹仍用 wdt 正常速度）
           const cutNow = cutsceneActive() || G.awaitInput; // 开场演出 / 等待玩家首次操作期间：其它刷新与敌人暂停
           // 铁头格挡次数不超过当前部队人数（减员后超出部分作废）
           if (G.blocks > G.snake.length) G.blocks = G.snake.length;
@@ -6280,8 +6292,8 @@
           if (!cutNow && G.state === 'playing') updateRoamerWaves(wdt);
           if (!cutNow && G.state === 'playing') updateSandstorm(wdt);
           if (!cutNow && G.state === 'playing') updateVolcano(wdt);
-          if (G.state === 'playing') updateBullets(sdt);
-          if (G.state === 'playing') updateShooting(sdt);
+          if (G.state === 'playing') updateBullets(sdt);   // 敌方子弹（含蝎王尖刺）被减速
+          if (G.state === 'playing') updateShooting(wdt);  // 我方射击与狙击弹不受减速影响
         }
       }
       if (G.state === 'playing' && G.mode === 'level') checkLevelWin();
@@ -9728,6 +9740,79 @@
       ctx.restore();
     }
   }
+  // 减速道具扩散特效：获得减速人质时从拾取点向外扩散的寒冰冲击波；减速期间战场四周浮现淡蓝寒气边框与冰晶
+  function drawSlowWaves(t) {
+    if (G.slowWaves && G.slowWaves.length) {
+      for (const w of G.slowWaves) {
+        const k = Math.max(0, Math.min(1, w.t / w.dur));
+        const a = 1 - k;
+        const rr = w.maxR * (1 - Math.pow(1 - k, 2.2));
+        ctx.save();
+        // 扩散前沿的蓝白光环带
+        const band = 46 + 70 * (1 - k);
+        const gg = ctx.createRadialGradient(w.x, w.y, Math.max(0, rr - band), w.x, w.y, rr + 8);
+        gg.addColorStop(0, 'rgba(110, 190, 255, 0)');
+        gg.addColorStop(0.72, `rgba(120, 200, 255, ${(0.30 * a).toFixed(3)})`);
+        gg.addColorStop(0.92, `rgba(190, 235, 255, ${(0.55 * a).toFixed(3)})`);
+        gg.addColorStop(1, 'rgba(140, 210, 255, 0)');
+        ctx.fillStyle = gg;
+        ctx.beginPath(); ctx.arc(w.x, w.y, rr + 8, 0, Math.PI * 2); ctx.fill();
+        // 两条明亮的扩散环
+        ctx.strokeStyle = `rgba(180, 230, 255, ${(0.85 * a).toFixed(3)})`;
+        ctx.lineWidth = 3.2 * a + 0.8;
+        ctx.shadowColor = 'rgba(110, 190, 255, 0.95)';
+        ctx.shadowBlur = 14;
+        ctx.beginPath(); ctx.arc(w.x, w.y, Math.max(1, rr), 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = `rgba(120, 200, 255, ${(0.45 * a).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(w.x, w.y, Math.max(1, rr * 0.86), 0, Math.PI * 2); ctx.stroke();
+        ctx.shadowBlur = 0;
+        // 环上的冰晶光点
+        const cnt = 14;
+        for (let i = 0; i < cnt; i++) {
+          const ang = i / cnt * Math.PI * 2 + w.seed * 6.28 + k * 1.2;
+          const px = w.x + Math.cos(ang) * rr, py = w.y + Math.sin(ang) * rr;
+          ctx.fillStyle = `rgba(230, 246, 255, ${(0.85 * a).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(px, py, 2.2 + 1.6 * a, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+    // 减速生效期间：战场四周的淡蓝寒气边框 + 飘落冰晶（提示敌人正在变慢）
+    if (G.slowMs > 0 && G.state === 'playing') {
+      const pul = 0.5 + 0.5 * Math.sin(t / 260);
+      const fade = Math.min(1, G.slowMs / 400);
+      ctx.save();
+      const h = 34;
+      const eg = (x0, y0, x1, y1, rx, ry, rw, rh) => {
+        const g = ctx.createLinearGradient(x0, y0, x1, y1);
+        g.addColorStop(0, `rgba(120, 200, 255, ${((0.26 + 0.12 * pul) * fade).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(120, 200, 255, 0)');
+        ctx.fillStyle = g; ctx.fillRect(rx, ry, rw, rh);
+      };
+      eg(0, 0, 0, h, 0, 0, SIZE_W, h);
+      eg(0, SIZE_H, 0, SIZE_H - h, 0, SIZE_H - h, SIZE_W, h);
+      eg(0, 0, h, 0, 0, 0, h, SIZE_H);
+      eg(SIZE_W, 0, SIZE_W - h, 0, SIZE_W - h, 0, h, SIZE_H);
+      ctx.strokeStyle = `rgba(170, 225, 255, ${((0.5 + 0.3 * pul) * fade).toFixed(3)})`;
+      ctx.lineWidth = 2.4;
+      ctx.shadowColor = 'rgba(110, 190, 255, 0.9)'; ctx.shadowBlur = 12;
+      ctx.strokeRect(1.5, 1.5, SIZE_W - 3, SIZE_H - 3);
+      ctx.shadowBlur = 0;
+      for (let i = 0; i < 16; i++) {
+        const s1 = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+        const s2 = Math.abs(Math.sin(i * 78.233 + 1.7) * 12543.21) % 1;
+        const life = ((t / 1600) * (0.5 + s2 * 0.5) + s1) % 1;
+        const px = s1 * SIZE_W + Math.sin(t / 500 + i) * 12;
+        const py = life * SIZE_H;
+        ctx.fillStyle = `rgba(200, 238, 255, ${(0.55 * Math.sin(life * Math.PI) * fade).toFixed(3)})`;
+        ctx.save(); ctx.translate(px, py); ctx.rotate(life * 6 + i);
+        ctx.fillRect(-1, -3.5, 2, 7); ctx.fillRect(-3.5, -1, 7, 2);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
   // 刺客斩杀刀光：两道交叉的新月斩痕快速划出、扩张并淡出，中心带十字闪光
   // 敌方大型单位（3x3 塔 / 4x4 堡垒）死亡特效：冲击波环 + 爆闪 + 碎块 + 烟团
   function spawnUnitDeathFx(kind, cx, cy) {
@@ -11166,6 +11251,7 @@
     drawBushes(t);
     drawRocketPreview(t);
     drawRocketBadge(t);
+    drawSlowWaves(t);
     drawFloaters();
     drawSandstorm(t);
     ctx.restore();
@@ -11519,7 +11605,7 @@
     if (G.hero === 'assassin' && G.chain > 0) parts.push(`<span class="buff chain" title="刺客连斩层数">🗡️ ×${G.chain}</span>`);
     if (G.carriedBomb) parts.push(`<span class="buff bombdelay" title="身上的炸弹倒计时">💣 ${(Math.max(0, G.carriedBomb.t) / 1000).toFixed(1)}s</span>`);
     if (G.permSlow > 0) parts.push(`<span class="buff perm" title="永久减速层数">🐌 ×${G.permSlow}</span>`);
-    if (G.slowMs > 0) parts.push(`<span class="buff slow" title="全场减速剩余时间（我方与敌军一起变慢）">🐢 ${(Math.ceil(G.slowMs / 100) / 10).toFixed(1)}s</span>`);
+    if (G.slowMs > 0) parts.push(`<span class="buff slow" title="减速敌人剩余时间（敌方单位/炮塔射速/堡垒技能/敌方子弹变慢，我方不受影响）">🐢 ${(Math.ceil(G.slowMs / 100) / 10).toFixed(1)}s</span>`);
     if (G.elasticMs > 0) parts.push(`<span class="buff elastic" title="弹性墙剩余时间（可拆雷）">🧱 ${(Math.ceil(G.elasticMs / 100) / 10).toFixed(1)}s</span>`);
     if (G.ammo > 0) parts.push(`<span class="buff shoot${G.hero === 'sharpshooter' ? ' ice' : ''}" title="狙击枪可发射次数${G.hero === 'sharpshooter' ? ' / 射击间隔' : ''}">🎯 ×${G.ammo}${G.hero === 'sharpshooter' ? ` ${(shootIntervalMs() / 1000).toFixed(1)}s` : ''}</span>`);
     if (G.rocket) parts.push(`<span class="buff rocket" title="火箭筒存量">🚀 ×1</span>`);
@@ -11566,7 +11652,7 @@
     else { el.textContent = plain; el.innerHTML = rich; }
   }
   const HELP_LEGEND_HTML = `            <span><i class="dot hostage"></i>人质：+1 兵 +10 分</span>
-            <span><i class="dot slow"></i>减速人质：全场短暂减速（我方与敌方所有单位/子弹一起变慢；初始约 3.5 秒、幅度 ×1.10，金币养成可提升幅度与时长）+ 永久减速 1 档</span>
+            <span><i class="dot slow"></i>减速人质：限时减速所有敌人与敌方子弹（敌方单位、炮塔射速、堡垒/蝎王技能、敌方子弹全部变慢，我方不受影响；初始约 3.5 秒、幅度 ×1.10，金币养成可提升幅度与时长）+ 永久减速 1 档（自身每档 +10%）</span>
             <span><i class="dot double"></i>×2 人质：当前兵力直接翻倍（不再额外 +1 兵）</span>
             <span><i class="dot engineer"></i>工程师：弹性墙 9 秒（撞墙转向 + 可拆雷 +30）</span>
             <span><i class="dot gunner"></i>狙击枪（道具·限时 12 秒）：不占兵力、不加兵；全军持枪，每人从自己头上发 1 弹（≤部队数），钢板可挡</span>
