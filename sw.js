@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v54'; // v54: chapter sub-level 2 (下篇) is treated as phase 2 of the whole chapter (starts with bossKills=1/bossDefeated/scoreMult 1.2, boss2 threshold 700, phase-2 tower/hound rules); clearing both subs unlocks per-chapter linked challenge (⚔ 连战) that runs boss1 then directly continues into boss2 in one run for a 全章通关 panel
+const CACHE = 'snake-squad-pwa-v55'; // v55: from chapter 2 onward both armored and unarmored towers spawn (~45% armored: 2hp, 2~3 armor faces); desert sandstorm visibility raised 22% -> 36%; scorpion spikes larger/brighter with orange halo & white core; scorpion can charge diagonally (8-dir with diagonal warning band); wall crash self-damages 3 hp until hp < 5; charge & wall impact dust effects
 const ASSETS = [
   './snake-mines.html',
   './index.html',

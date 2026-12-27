@@ -1134,8 +1134,9 @@
   const ENEMY_HP_MAX = 3;     // 敌人血量随机 2 ~ 3（最低 2 血）
   const ENEMY_HP_MIN = 2;     // 敌方塔最低血量
   const FIRST_CHAP_PLAIN_HP = 3;   // 第一章（月光森林）：没有护甲的塔固定 3 血
-  const FIRST_CHAP_ARMORED_HP = 2; // 第一章（月光森林）：有护甲的塔固定 2 血（护甲至少 2 面）
-  const FIRST_CHAP_ARMOR_MIN = 2;  // 第一章带甲塔的最少护甲面数（2~3 面）
+  const FIRST_CHAP_ARMORED_HP = 2; // 有护甲的塔固定 2 血（护甲至少 2 面）
+  const CH2_ARMOR_CHANCE = 0.45;   // 第二章起（黄沙荒漠 / 熔岩火山）：每次刷塔约 45% 概率带护甲，其余无护甲（两种都会出现）
+  const FIRST_CHAP_ARMOR_MIN = 2;  // 带甲塔的最少护甲面数（2~3 面）
   const FIRST_CHAP_ARMOR_MAX = 3;
   const ARMOR_EXTRA = 3;      // 从带护甲的一面撞击，额外消耗最多 3 名士兵（按该面剩余装甲抵挡值）
   const ARMOR_DURA = 3;       // 普通塔：每面装甲的「抵挡值」（被子弹命中每次 −1，不掉血；≤50% 时出现裂痕；归零破碎）
@@ -1316,12 +1317,12 @@
   const MAX_BENEFICIAL = 4;       // 场上最多同时 4 个我方有利的东西：人质（含特殊人质）+ 监狱 + 道具（炸药包/狙击枪/火箭筒）
   const BOSS_WARN_MS = 1800;      // 堡垒刷新前的全屏警报时长
   const BOSS_SPAWN_SKILL_DELAY = 1400; // 堡垒登场后的首次技能延迟（登场瞬间不再立刻起手）
-  // ---- 沙漠沙尘暴（无尽模式沙漠地图）：间歇在局部范围刮起，区域内能见度约 22% ----
+  // ---- 沙漠沙尘暴（无尽模式沙漠地图）：间歇在局部范围刮起，区域内能见度约 36% ----
   const SAND_FIRST_DELAY = 9000;      // 开局后第一场沙尘暴的最早时间
   const SAND_GAP_MIN = 11000, SAND_GAP_VAR = 8000; // 两场沙尘暴之间的间隔 11~19 秒
   const SAND_DUR_MIN = 9000, SAND_DUR_VAR = 5000;  // 每场持续 9~14 秒
   const SAND_RADIUS_MIN = 3.2, SAND_RADIUS_VAR = 1.8; // 局部范围半径（格）
-  const SAND_VISIBILITY = 0.22;       // 沙尘暴区域内能见度（22%，比原来的 30% 略微降低）
+  const SAND_VISIBILITY = 0.36;       // 沙尘暴区域内能见度（36%：比 22% 略微提高，沙幕更薄一些、区域内目标更容易看清）
   // ---- 火山地图（无尽模式）：间歇性局部岩浆喷发 + 外围岩浆海逐渐吞噬战场 ----
   const VOLCANO_ERUPT_FIRST = 4200;      // 开局后第一波岩浆喷发的时间（ms）
   const VOLCANO_ERUPT_GAP_MIN = 5200, VOLCANO_ERUPT_GAP_VAR = 2600; // 两波喷发间隔 5.2~7.8 秒
@@ -1347,6 +1348,8 @@
   const SCORP_T2_CHARGE_STEP_MS = 30;
   const SCORP_STUN_MS = 2000;            // 撞墙反弹后的眩晕时长
   const SCORP_MINE_DMG = 2;              // 冲撞撞到地雷额外扣 2 血
+  const SCORP_WALL_DMG = 3;              // 冲撞撞墙自损 3 血（血量低于 5 后不再因撞墙掉血）
+  const SCORP_WALL_DMG_MIN_HP = 5;       // 血量低于该值后撞墙不再扣血
   const SCORP_SKILL_GAP = 2600;          // 两个技能之间的间隔
   const SCORP_T2_SKILL_GAP = 1900;
   const BOSS_EXPOSE_MS = 4000;    // 每次扫射/炮击后，朝向玩家的半边护甲失效时间
@@ -2055,7 +2058,7 @@
     lakes: [],        // 湖泊地形：{ x, y, seed }（进入后持续减速）
     blocks: 0,        // 铁头格挡次数：吃铁头时 = 当时部队人数；每抵挡 1 点伤害消耗 1 次后失效；始终不超过当前兵力
     bushes: [],       // 丛林草丛 / 沙漠仙人掌：{ x, y, seed }（丛林里隐蔽；沙漠里像墙一样阻挡并持续扣兵，可被炸药炸毁）
-    sandstorm: null,  // 沙漠沙尘暴：{ x, y, r, t, dur, vx, vy, dir, seed }（局部区域能见度 22%）
+    sandstorm: null,  // 沙漠沙尘暴：{ x, y, r, t, dur, vx, vy, dir, seed }（局部区域能见度 36%）
     sandTimer: 0,     // 下一场沙尘暴倒计时
     lavaErupt: [],    // 火山地图：正在预警/喷发的岩浆块 { cells:[{x,y}], t, warnMs, durMs, seed }
     lavaDepth: { top: 0, bottom: 0, left: 0, right: 0 }, // 火山地图：外围岩浆海吞噬深度（格，0~3 浮点，平滑增长）
@@ -2521,9 +2524,13 @@
     if (G.enemies.length >= enemyCap()) return false;
     const spot = pickEnemySpot();
     if (!spot) return false;
-    // 护甲：所有塔默认没有装甲；只有「月光森林 1-2 下篇」（SUBS[1]，chapterIdx === 1）以及第一章连战进入下篇（第 2 阶段）后刷出的塔带甲，且至少 2 面（随机 2~3 面）
-    const forest12 = G.chapterIdx === 1 || !!(G.chapterLinked && G.chapterIdx === 0 && (G.bossKills || 0) >= 1); // 1-2 下篇：塔带护甲（最少 2 面）
-    const firstChapter = G.mode !== 'level' && G.chapterIdx >= 0 && Math.floor(G.chapterIdx / CHAPTER_SUB_COUNT) === 0; // 第一章 = 月光森林（1-1 / 1-2）
+    // 护甲：
+    //  · 第一章（月光森林）：只有 1-2 下篇（及第一章连战进入下篇阶段后）的塔带甲，且至少 2 面（随机 2~3 面）
+    //  · 第二章起（黄沙荒漠 / 熔岩火山）：无护甲的塔与有护甲的塔都会出现（每次刷塔约 45% 概率带甲，护甲同样 2~3 面）
+    const chapterGroup = (G.mode !== 'level' && G.chapterIdx >= 0) ? Math.floor(G.chapterIdx / CHAPTER_SUB_COUNT) : -1;
+    const firstChapter = chapterGroup === 0; // 第一章 = 月光森林（1-1 / 1-2）
+    const forest12 = G.chapterIdx === 1 || !!(G.chapterLinked && G.chapterIdx === 0 && (G.bossKills || 0) >= 1); // 1-2 下篇：带护甲（最少 2 面）
+    const laterArmored = chapterGroup >= 1 && Math.random() < CH2_ARMOR_CHANCE; // 第二章起：随机带甲 / 不带甲
     const sides = ['top', 'bottom', 'left', 'right'];
     for (let i = sides.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -2531,13 +2538,14 @@
     }
     const armor = { top: false, bottom: false, left: false, right: false };
     const armorHp = { top: 0, bottom: 0, left: 0, right: 0 };
-    const nArmor = forest12 ? (FIRST_CHAP_ARMOR_MIN + Math.floor(Math.random() * (FIRST_CHAP_ARMOR_MAX - FIRST_CHAP_ARMOR_MIN + 1))) : 0;
-    // 血量：第一章的塔血量固定 —— 没有护甲的塔固定 3 血；有护甲的塔固定 2 血（靠护甲挡伤害）。
-    // 其他章节保持原规则：最低 2 血，随机 2 ~ 3（击败 BOSS 后全体 +1 → 3 ~ 4）
+    const armoredTower = forest12 || laterArmored;
+    const nArmor = armoredTower ? (FIRST_CHAP_ARMOR_MIN + Math.floor(Math.random() * (FIRST_CHAP_ARMOR_MAX - FIRST_CHAP_ARMOR_MIN + 1))) : 0;
+    // 血量：有护甲的塔固定 2 血（靠护甲挡伤害）；第一章无护甲塔固定 3 血；
+    // 其他章节无护甲塔保持原规则：最低 2 血，随机 2 ~ 3（击败 BOSS 后全体 +1 → 3 ~ 4）
     const hpBonus = G.bossDefeated ? 1 : 0;
-    const hp = firstChapter
-      ? (nArmor > 0 ? FIRST_CHAP_ARMORED_HP : FIRST_CHAP_PLAIN_HP)
-      : (ENEMY_HP_MIN + Math.floor(Math.random() * (ENEMY_HP_MAX - ENEMY_HP_MIN + 1)) + hpBonus);
+    const hp = nArmor > 0
+      ? FIRST_CHAP_ARMORED_HP
+      : (firstChapter ? FIRST_CHAP_PLAIN_HP : (ENEMY_HP_MIN + Math.floor(Math.random() * (ENEMY_HP_MAX - ENEMY_HP_MIN + 1)) + hpBonus));
     for (let i = 0; i < nArmor; i++) { armor[sides[i]] = true; armorHp[sides[i]] = ARMOR_DURA; }
     G.enemies.push({
       x: spot.x, y: spot.y,
@@ -4218,8 +4226,8 @@
 
   // ====================== 蝎子王（沙漠地图 Boss，代替堡垒 1；Boss2 为加强版） ======================
   // 技能 1：间歇抖动尾巴——每次抖动向玩家方向扇形发射 3 颗尖刺（加强版 5 颗、更快）；
-  // 技能 2：蓄力后朝玩家直线冲撞——破坏路径上的一切（地雷会炸掉并让蝎王额外 −2 血；人质/道具/仙人掌/小怪/塔/监狱全被摧毁；
-  //          撞到墙则往回反弹并被眩晕 2 秒）；冲撞途中撞到我方士兵会减员。
+  // 技能 2：蓄力后朝玩家直线 / 斜线冲撞——破坏路径上的一切（地雷会炸掉并让蝎王额外 −2 血；人质/道具/仙人掌/小怪/塔/监狱全被摧毁；
+  //          撞到墙则往回反弹、被眩晕 2 秒，并自损 3 血（血量低于 5 后不再因撞墙掉血）；冲撞途中撞到我方士兵会减员，且沿途扬起沙尘。
   function isScorpionBoss(b) { return !!(b && b.kind === 'scorpion'); }
   function updateScorpionBoss(b, dt) {
     const t2 = b.tier === 2;
@@ -4240,12 +4248,16 @@
           b.scWindMax = t2 ? SCORP_T2_CHARGE_WIND_MS : SCORP_CHARGE_WIND_MS;
           b.scWind = b.scWindMax;
           b.scSeq = (b.scSeq || 0) + 1;
-          // 锁定冲撞方向：沿蛇头相对蝎王中心的主轴（水平 / 垂直）
+          // 锁定冲撞方向：朝蛇头方向（支持 8 方向：斜线冲撞；明显偏移主轴时仍走水平 / 垂直）
           const head = G.snake[0];
           const dx = head ? head.x - (b.x + (BOSS_SIZE - 1) / 2) : 1;
           const dy = head ? head.y - (b.y + (BOSS_SIZE - 1) / 2) : 0;
-          if (Math.abs(dx) >= Math.abs(dy)) b.scDir = { x: dx >= 0 ? 1 : -1, y: 0 };
+          const adx = Math.abs(dx), ady = Math.abs(dy);
+          const diag = adx >= 1 && ady >= 1 && Math.max(adx, ady) <= Math.min(adx, ady) * 2;
+          if (diag) b.scDir = { x: dx >= 0 ? 1 : -1, y: dy >= 0 ? 1 : -1 };
+          else if (adx >= ady) b.scDir = { x: dx >= 0 ? 1 : -1, y: 0 };
           else b.scDir = { x: 0, y: dy >= 0 ? 1 : -1 };
+          b.dustT = 0;
           sfx('shellCharge');
         }
       }
@@ -4285,7 +4297,13 @@
         b.chargeT = 0;
       }
     } else if (b.scState === 'charging') {
-      // 冲撞：每 stepMs 向前移动 1 格，碾压路径上的一切
+      // 冲撞：每 stepMs 向前移动 1 格，碾压路径上的一切；沿途持续扬起沙尘
+      b.dustT = (b.dustT || 0) - dt;
+      let dustGuard = 0;
+      while (b.dustT <= 0 && dustGuard++ < 4) {
+        b.dustT += 55;
+        scorpionChargeDust(b, b.scDir || { x: 1, y: 0 }, false);
+      }
       b.chargeT -= dt;
       let guard = 0;
       while (b.scState === 'charging' && b.chargeT <= 0 && guard++ < 8) {
@@ -4302,12 +4320,40 @@
       }
     }
   }
-  // 蝎王冲撞走 1 格：撞墙反弹 + 眩晕 2 秒；路上摧毁地雷(−2 血)/人质/道具/仙人掌/小怪/塔/监狱，并撞伤我方士兵
+  // 蝎王冲撞扬尘：在身后与两侧喷出沙尘团（低速度、寿命较长、逐渐扩散的沙尘）
+  function scorpionChargeDust(b, dir, strong) {
+    const W = BOSS_SIZE * CELL;
+    const cx = (b.x + BOSS_SIZE / 2) * CELL, cy = (b.y + BOSS_SIZE / 2) * CELL;
+    const dl = Math.hypot(dir.x, dir.y) || 1;
+    const ux = dir.x / dl, uy = dir.y / dl;
+    const px = -uy, py = ux;
+    const n = strong ? 18 : 4;
+    const dustCols = ['#ead9b6', '#d8c39c', '#c6b085', '#f4e8cc'];
+    for (let i = 0; i < n; i++) {
+      const side = (Math.random() - 0.5) * W * 1.1;
+      const back = W * (0.15 + Math.random() * 0.42);
+      const x = cx - ux * back + px * side + (Math.random() - 0.5) * 14;
+      const y = cy - uy * back + py * side + (Math.random() - 0.5) * 14;
+      const spd = 16 + Math.random() * 48;
+      const life = 420 + Math.random() * 430;
+      G.particles.push({
+        x, y,
+        vx: -ux * spd + px * (Math.random() - 0.5) * 44,
+        vy: -uy * spd + py * (Math.random() - 0.5) * 44 - 14,
+        life, max: life,
+        r: (strong ? 8 : 5) + Math.random() * (strong ? 8 : 5),
+        color: dustCols[(Math.random() * dustCols.length) | 0],
+      });
+    }
+  }
+  // 蝎王冲撞走 1 格（8 方向，含斜线）：撞墙反弹 + 眩晕 2 秒 + 自损 3 血（血量低于 5 后不再掉血）；
+  // 路上摧毁地雷(−2 血)/人质/道具/仙人掌/小怪/塔/监狱，并撞伤我方士兵；沿途扬起沙尘
   function scorpionChargeStep(b) {
     const dir = b.scDir || { x: 1, y: 0 };
+    const diag = dir.x !== 0 && dir.y !== 0;
     const nx = b.x + dir.x, ny = b.y + dir.y;
     const c0 = bossCenterPixel(b);
-    // 撞墙：往回反弹一下，然后眩晕 2 秒
+    // 撞墙（斜线冲撞时任一轴越界即撞墙）：往回反弹一下、扬起大团沙尘、眩晕 2 秒，并自损 3 血（直到血量小于 5）
     if (nx < 0 || ny < 0 || nx > COLS - BOSS_SIZE || ny > ROWS - BOSS_SIZE) {
       b.scDir = { x: -dir.x, y: -dir.y };
       b.scState = 'stun';
@@ -4317,7 +4363,16 @@
       G.shake = Math.max(G.shake, 14);
       G.shock = { x: c0.x, y: c0.y, t: 0 };
       burstAt(c0.x, c0.y, ['#ffd166', '#ffb37a', '#ffffff', '#8a7f86'], 30, 1.3);
+      burstAt(c0.x, c0.y, ['#ead9b6', '#d8c39c', '#c6b085', '#f4e8cc'], 26, 1.05);
+      scorpionChargeDust(b, dir, true);
       addFloater(c0.x, b.y * CELL - 14, '撞墙反弹 · 眩晕 2 秒!', '#ffd166');
+      // 撞墙自损：每次 −3 血；血量小于 5 后撞墙不再扣血
+      if (b.hp >= SCORP_WALL_DMG_MIN_HP) {
+        b.hp = Math.max(1, b.hp - SCORP_WALL_DMG);
+        b.hitT = Math.max(b.hitT || 0, 240);
+        addFloater(c0.x, b.y * CELL - 38, `撞墙! 蝎王 −${SCORP_WALL_DMG} 血`, '#ff9a8f');
+        if (b.hp <= 0) { defeatBoss(b, 'skill'); return; }
+      }
       sfx('thud');
       sfx('armorBreak');
       updateHUD();
@@ -4326,9 +4381,14 @@
     b.x = nx; b.y = ny;
     const bc = bossCenterPixel(b);
     G.shake = Math.max(G.shake, 5);
-    // 本次冲进的新进入的一行/列（4 格）上的东西全部撞毁
+    // 本次冲进的新进入的一行/列（4 格）上的东西全部撞毁；斜线冲撞时为前导列 + 前导行（L 形 7 格）
     const cells = [];
-    if (dir.x !== 0) {
+    if (diag) {
+      const colX = dir.x > 0 ? nx + BOSS_SIZE - 1 : nx;
+      const rowY = dir.y > 0 ? ny + BOSS_SIZE - 1 : ny;
+      for (let y = b.y; y < b.y + BOSS_SIZE; y++) cells.push({ x: colX, y });
+      for (let x = b.x; x < b.x + BOSS_SIZE; x++) cells.push({ x, y: rowY });
+    } else if (dir.x !== 0) {
       const colX = dir.x > 0 ? nx + BOSS_SIZE - 1 : nx;
       for (let y = b.y; y < b.y + BOSS_SIZE; y++) cells.push({ x: colX, y });
     } else {
@@ -4336,8 +4396,9 @@
       for (let x = b.x; x < b.x + BOSS_SIZE; x++) cells.push({ x, y: rowY });
     }
     const setC = new Set(cells.map(c => keyOf(c.x, c.y)));
-    // 积灰扬尘（冲撞尾迹）
-    for (const c of cells) burstCell(c.x, c.y, ['#c9b89a', '#9a8c76', '#ffb37a'], 4, 0.6);
+    // 积灰扬尘（冲撞尾迹）：每格扬起沙尘 + 身体周围持续沙尘
+    for (const c of cells) burstCell(c.x, c.y, ['#e6d6b4', '#cdb88f', '#b8a176', '#ffb37a'], 6, 0.65);
+    scorpionChargeDust(b, dir, false);
     // 地雷：炸掉并额外扣 2 血
     for (let i = G.mines.length - 1; i >= 0; i--) {
       const m = G.mines[i];
@@ -4434,21 +4495,43 @@
       const k = 1 - Math.max(0, b.scWind) / (b.scWindMax || 1);
       const pulse = 0.5 + 0.5 * Math.sin(t / 60);
       ctx.save();
-      ctx.globalAlpha = 0.12 + 0.18 * k + 0.08 * pulse;
-      ctx.fillStyle = t2 ? '#ff4a8a' : '#ff5a3c';
-      let lx0, ly0, lw, lh;
-      if (dir.x > 0) { lx0 = x0 + W; ly0 = y0; lw = SIZE_W - lx0; lh = W; }
-      else if (dir.x < 0) { lx0 = 0; ly0 = y0; lw = x0; lh = W; }
-      else if (dir.y > 0) { lx0 = x0; ly0 = y0 + W; lw = W; lh = SIZE_H - ly0; }
-      else { lx0 = x0; ly0 = 0; lw = W; lh = y0; }
-      if (lw > 0 && lh > 0) ctx.fillRect(lx0, ly0, lw, lh);
-      ctx.globalAlpha = 0.75;
-      ctx.strokeStyle = t2 ? 'rgba(255, 150, 200, 0.9)' : 'rgba(255, 190, 110, 0.9)';
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([12, 9]);
-      ctx.lineDashOffset = -(t / 28) % 21;
-      ctx.strokeRect(lx0 + 2, ly0 + 2, Math.max(0, lw - 4), Math.max(0, lh - 4));
-      ctx.restore();
+      if (dir.x !== 0 && dir.y !== 0) {
+        // 斜线冲撞：沿对角线方向绘制预警带（从蝎王当前位置一直铺到撞墙处）
+        const steps = Math.min(
+          dir.x > 0 ? COLS - BOSS_SIZE - b.x : b.x,
+          dir.y > 0 ? ROWS - BOSS_SIZE - b.y : b.y
+        );
+        const L = steps * CELL * Math.SQRT2 + W; // 中心可走距离 + 身体长度
+        ctx.translate(cx, cy);
+        ctx.rotate(Math.atan2(dir.y, dir.x));
+        ctx.globalAlpha = 0.12 + 0.18 * k + 0.08 * pulse;
+        ctx.fillStyle = t2 ? '#ff4a8a' : '#ff5a3c';
+        const bw = W * 1.02;
+        ctx.fillRect(-W * 0.5, -bw / 2, L, bw);
+        ctx.globalAlpha = 0.75;
+        ctx.strokeStyle = t2 ? 'rgba(255, 150, 200, 0.9)' : 'rgba(255, 190, 110, 0.9)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([12, 9]);
+        ctx.lineDashOffset = -(t / 28) % 21;
+        ctx.strokeRect(-W * 0.5 + 2, -bw / 2 + 2, Math.max(0, L - 4), Math.max(0, bw - 4));
+        ctx.restore();
+      } else {
+        ctx.globalAlpha = 0.12 + 0.18 * k + 0.08 * pulse;
+        ctx.fillStyle = t2 ? '#ff4a8a' : '#ff5a3c';
+        let lx0, ly0, lw, lh;
+        if (dir.x > 0) { lx0 = x0 + W; ly0 = y0; lw = SIZE_W - lx0; lh = W; }
+        else if (dir.x < 0) { lx0 = 0; ly0 = y0; lw = x0; lh = W; }
+        else if (dir.y > 0) { lx0 = x0; ly0 = y0 + W; lw = W; lh = SIZE_H - ly0; }
+        else { lx0 = x0; ly0 = 0; lw = W; lh = y0; }
+        if (lw > 0 && lh > 0) ctx.fillRect(lx0, ly0, lw, lh);
+        ctx.globalAlpha = 0.75;
+        ctx.strokeStyle = t2 ? 'rgba(255, 150, 200, 0.9)' : 'rgba(255, 190, 110, 0.9)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([12, 9]);
+        ctx.lineDashOffset = -(t / 28) % 21;
+        ctx.strokeRect(lx0 + 2, ly0 + 2, Math.max(0, lw - 4), Math.max(0, lh - 4));
+        ctx.restore();
+      }
     }
     if (b.scState === 'charging') {
       // 速度线拖影
@@ -10623,23 +10706,37 @@
       const sp = Math.hypot(b.vx, b.vy) || 1;
       const bossGun = !!b.bossGun;
       if (b.bossSpike) {
-        // 蝎王尖刺：细长骨刺 + 暗红拖影
+        // 蝎王尖刺：更大更醒目的毒刺——橙白高亮光晕 + 粗亮拖尾 + 白芯（远远就能看清）
         const ux = b.vx / sp, uy = b.vy / sp;
         ctx.save();
         ctx.translate(b.x, b.y);
         ctx.rotate(Math.atan2(uy, ux));
-        ctx.shadowColor = 'rgba(255, 140, 60, 0.9)';
-        ctx.shadowBlur = 8;
-        ctx.strokeStyle = 'rgba(255, 150, 70, 0.35)';
-        ctx.lineWidth = 3; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(-22, 0); ctx.lineTo(-4, 0); ctx.stroke();
-        const sg = ctx.createLinearGradient(-10, 0, 11, 0);
-        sg.addColorStop(0, '#5a3a1c'); sg.addColorStop(0.6, '#e0b070'); sg.addColorStop(1, '#fff3d0');
+        // 外圈大范围橙色光晕（高亮提示）
+        const halo = ctx.createRadialGradient(0, 0, 1, 0, 0, 24);
+        halo.addColorStop(0, 'rgba(255, 246, 190, 0.85)');
+        halo.addColorStop(0.35, 'rgba(255, 160, 60, 0.55)');
+        halo.addColorStop(0.7, 'rgba(255, 110, 40, 0.22)');
+        halo.addColorStop(1, 'rgba(255, 90, 30, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.fill();
+        // 拖尾（更粗更亮）
+        ctx.shadowColor = 'rgba(255, 150, 50, 0.95)';
+        ctx.shadowBlur = 14;
+        ctx.strokeStyle = 'rgba(255, 205, 110, 0.8)';
+        ctx.lineWidth = 5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(-6, 0); ctx.stroke();
+        // 尖刺主体（放大 + 亮橙渐变 + 深色描边）
+        const sg = ctx.createLinearGradient(-14, 0, 17, 0);
+        sg.addColorStop(0, '#7a3a10'); sg.addColorStop(0.45, '#ff9a2e'); sg.addColorStop(0.8, '#ffe27a'); sg.addColorStop(1, '#ffffff');
         ctx.fillStyle = sg;
         ctx.beginPath();
-        ctx.moveTo(11, 0); ctx.lineTo(-2, -3.4); ctx.lineTo(-8, 0); ctx.lineTo(-2, 3.4);
+        ctx.moveTo(17, 0); ctx.lineTo(-3, -5.6); ctx.lineTo(-12, 0); ctx.lineTo(-3, 5.6);
         ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(40, 20, 8, 0.85)'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#3a1804'; ctx.lineWidth = 1.8; ctx.stroke();
+        // 白色高光芯
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.beginPath(); ctx.arc(1, 0, 2.6, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
         continue;
       }
@@ -11025,7 +11122,7 @@
 
   // 丛林高草丛：画在所有角色之上，把草丛格子里的东西全部遮住（无法看见）
   // ====================== 沙漠沙尘暴（无尽模式沙漠地图） ======================
-  // 间歇在地图局部范围刮起沙尘暴并缓慢漂移：区域内能见度约 30%（覆盖约 70% 黄沙），不影响移动与伤害
+  // 间歇在地图局部范围刮起沙尘暴并缓慢漂移：区域内能见度约 36%（覆盖约 64% 黄沙），不影响移动与伤害
   function updateSandstorm(dt) {
     if (G.mapTheme !== 'desert') { G.sandstorm = null; return; }
     const s = G.sandstorm;
@@ -11067,7 +11164,7 @@
     }
   }
   // 沙尘暴绘制（棋盘坐标）：风沙表现优化——蓬松外晕 + 三团不规则沙幕 + 旋转沙弧 + 弯曲沙流 + 飞沙颗粒 + 翻滚沙团 + 双层旋转虚线沙墙
-  // 核心区域黄沙覆盖约 78%（能见度约 22%），边缘柔和过渡
+  // 核心区域黄沙覆盖约 64%（能见度约 36%），边缘柔和过渡
   function drawSandstorm(t) {
     const s = G.sandstorm;
     if (!s) return;
@@ -12880,15 +12977,15 @@
             <span><i class="dot gunner"></i>狙击枪（道具·限时 12 秒）：不占兵力、不加兵；全军持枪，每人从自己头上发 1 弹（≤部队数），钢板可挡</span>
             <span><i class="dot rocket"></i>火箭筒（道具·限时 12 秒）：不占兵力、不加兵；存 1 发，靠近 3×3 及以上敌人 5 格内自动发射 −4 血</span>
             <span><i class="dot ironhead"></i>铁头：按当前兵力获得等量格挡（挡 1 次即失效）</span>
-            <span><i class="dot bush"></i>草丛（丛林）：里面的东西看不见；沙漠仙人掌：像墙一样阻挡，撞上持续 −1 兵，可被炸药包炸毁；沙漠会间歇刮起局部沙尘暴（区域内能见度约 22%）；火山会间歇喷发几块小区域岩浆（先预警再喷发，踩上去持续扣兵），战场最外围会被岩浆海随时间向内吞噬（纵向先涨、横向随后，最多 3 圈；第二个堡垒出现时达到最大），被吞噬的区域不再喷发岩浆</span>
+            <span><i class="dot bush"></i>草丛（丛林）：里面的东西看不见；沙漠仙人掌：像墙一样阻挡，撞上持续 −1 兵，可被炸药包炸毁；沙漠会间歇刮起局部沙尘暴（区域内能见度约 36%）；火山会间歇喷发几块小区域岩浆（先预警再喷发，踩上去持续扣兵），战场最外围会被岩浆海随时间向内吞噬（纵向先涨、横向随后，最多 3 圈；第二个堡垒出现时达到最大），被吞噬的区域不再喷发岩浆</span>
             <span><i class="dot prison"></i>监狱（小概率 · 我方 3×3 · 占人质名额不占塔名额）：碰到解救 3 名人质 +3 兵 +30 分</span>
             <span><i class="dot bomb"></i>炸药包（道具·限时 12 秒）：失去一半部队（可格挡），大范围敌人 −5 血，并炸毁范围内地雷/人质/监狱</span>
             <span><i class="dot hostage"></i>道具类（炸药包 / 狙击枪 / 火箭筒）统一为限时道具：约 12 秒消失、带倒计时环、最后 3.5 秒闪烁、场景上最多同时 1 个随机刷新<br>我方有利物（人质 / 监狱 / 道具）场上最多同时 4 个</span>
-            <span><i class="dot enemy"></i>塔（3×3 敌人这一类）：第一章（月光森林）的塔血量固定 —— 没有护甲的塔 3 血，有护甲的塔 2 血；其他章节无装甲的塔血量 2~3（❤ 图标 + 数字，最低 2 血）。默认无护甲（仅月光森林 1-2 下篇的塔带护甲，且护甲最少 2 面、随机 2~3 面；装甲显示抵挡值，子弹每次 −1，≤50% 出现裂纹，归零破碎；能否打掉用外框发光表示（青色=兵力足够，红色=兵力不足；撞装甲面只按该面剩余抵挡值多耗兵））；塔与塔、塔与堡垒之间至少间隔 2 格；炮塔初始射速降低，随轮次（已击败堡垒数）逐轮加快</span>
+            <span><i class="dot enemy"></i>塔（3×3 敌人这一类）：有护甲的塔固定 2 血；没有护甲的塔在第一章（月光森林）固定 3 血，其他章节 2~3 血（击败 Boss 后 +1，❤ 图标 + 数字）。第一章只有月光森林 1-2 下篇的塔带护甲；第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；带甲塔护甲最少 2 面、随机 2~3 面（装甲显示抵挡值，子弹每次 −1，≤50% 出现裂纹，归零破碎；能否打掉用外框发光表示（青色=兵力足够，红色=兵力不足；撞装甲面只按该面剩余抵挡值多耗兵））；塔与塔、塔与堡垒之间至少间隔 2 格；炮塔初始射速降低，随轮次（已击败堡垒数）逐轮加快</span>
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：月光森林章节 600 分刷新（第一只 15 血、强化形态 25 血）；其他地图 600 分刷新（第一只 20 血、强化形态 30 血）；4×4 · 刷新前先全屏警报；击败后再获得 600+100×轮次 分刷新下一轮；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔默认没有护甲，第一章（月光森林）里没有护甲的塔固定 3 血、有护甲的塔固定 2 血（只有月光森林 1-2 下篇的塔带护甲，且护甲最少 2 面、随机 2~3 面）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认刺客，其余英雄用钻石解锁）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认刺客，其余英雄用钻石解锁）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   // ====================== 主界面美术素材（内联 SVG：金币 / 钻石 / 宝箱 / 各章节浮空岛插画） ======================
