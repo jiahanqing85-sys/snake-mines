@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v52'; // v52: enemy bullets expire when their owner is defeated; default hero assassin (commander now gem-unlock, old saves migrate); chapter victory plays clear FX and result panel hides chest info; chest preview (icon x qty) for locked/claimed chests and reward-fly-to-currency animation on claim
+const CACHE = 'snake-squad-pwa-v53'; // v53: chapter second sub-levels (1-2 / 2-2 / 3-2) spawn that chapter's boss2 (tier-2 stronger form) directly; first chapter towers: unarmored fixed 3hp, armored fixed 2hp with at least 2 armor faces (2~3 random); help text updated
 const ASSETS = [
   './snake-mines.html',
   './index.html',
