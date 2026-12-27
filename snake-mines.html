@@ -1703,11 +1703,13 @@
 
   // ====================== 成长系统（金币 + 节点养成） ======================
   // 每局按得分获得金币：1000 分 = 100 金币（即 得分 ÷ 10），存本地。
-  // 节点轨道：每个【大节点·初始部队数】后面跟着 4 个【小节点】，共 4 组 20 个节点，每个节点可重复升级 5 次。
-  // 初始值整体下调（约为原值的 5/6）；全部养成满每项 +50%（约原值的 1.25 倍）。
-  // 全部点满（100 次升级）恰好花费 1,000,000 金币：第一次 100 金币，最后一次约 6 万金币。
+  // 节点轨道：每个【大节点·初始部队数】后面跟着 4 个【小节点】，共 4 组 20 个节点；小节点每个可重复升级 5 次。
+  // 【初始部队数】大节点：每次升级直接 +1 名初始士兵（每个大节点 1 级，共 4 个 → 初始部队 3 → 7 人），升级后立即在开局生效。
+  // 全部小节点点满花费约 1,000,000 金币：第一次 100 金币，最后一次约 6 万金币。
   const GROWTH_KEY = 'snake-squad-growth-v1';
-  const GROWTH_SLOT_LEVELS = 5;       // 每个节点可升级次数（相同词条可重复养成）
+  const GROWTH_SLOT_LEVELS = 5;       // 小节点可升级次数（相同词条可重复养成）
+  // 每个节点的最大等级：【初始部队数】大节点固定 1 级（每级 +1 人），其余小节点 5 级
+  function growthSlotMax(kind) { return kind === 'squad' ? 1 : GROWTH_SLOT_LEVELS; }
   const GROWTH_TRACK = [
     'squad', 'item', 'elastic', 'slow', 'rocket',
     'squad', 'ammo', 'item', 'elastic', 'slow',
@@ -1715,7 +1717,7 @@
     'squad', 'slow', 'rocket', 'ammo', 'item',
   ];
   const GROWTH_META = {
-    squad:   { name: '初始部队数',     icon: '🪖', big: true,  desc: '开局上阵的士兵数量',                 base: 3,      max: 4,     fmt: v => v.toFixed(1) + ' 人' },
+    squad:   { name: '初始部队数',     icon: '🪖', big: true,  desc: '开局上阵的士兵数量（每升 1 级直接 +1 人）', base: 3,      max: 7,     fmt: v => Math.round(v) + ' 人' },
     item:    { name: '道具发现速度',   icon: '🎁', big: false, desc: '道具刷新间隔更短',                   base: 0.8333, max: 1.25,  fmt: v => '×' + v.toFixed(2) },
     elastic: { name: '工程兵持续时间', icon: '🔧', big: false, desc: '工程师人质的弹性墙持续时间',         base: 7.5,    max: 11.25, fmt: v => v.toFixed(1) + ' 秒' },
     slow:    { name: '减速幅度与时长', icon: '🐢', big: false, desc: '减速所有敌人与敌方子弹的幅度与持续时间（越升越慢越久）', base: 3.5, max: 8.0, fmt: v => { const p = Math.max(0, Math.min(1, (v - 3.5) / (8.0 - 3.5))); const f = 1.10 + (1.32 - 1.10) * p; return '×' + f.toFixed(2) + ' · ' + v.toFixed(1) + ' 秒'; } },
@@ -1744,7 +1746,13 @@
         GROWTH_STATE = {
           gold: Math.max(0, Math.floor((v && v.gold) || 0)),
           diamonds: Math.max(0, Math.floor((v && v.diamonds) || 0)),
-          levels: GROWTH_TRACK.map((_, i) => Math.max(0, Math.min(GROWTH_SLOT_LEVELS, lv[i] | 0))),
+          levels: GROWTH_TRACK.map((k, i) => {
+            const mx = growthSlotMax(k);
+            let v = Math.max(0, Math.min(mx, lv[i] | 0));
+            // 旧存档兼容：初始部队数大节点旧版最多可升 5 级（每级仅 +0.05 人，四舍五入后经常不变）——有升级记录就视为已升 1 级（+1 人）
+            if (k === 'squad' && (lv[i] | 0) > 0) v = 1;
+            return v;
+          }),
         };
       } catch (e) {
         GROWTH_STATE = { gold: 0, diamonds: 0, levels: GROWTH_TRACK.map(() => 0) };
@@ -1754,14 +1762,14 @@
   }
   function growthSave() { try { localStorage.setItem(GROWTH_KEY, JSON.stringify(growthState())); } catch (e) { /* ignore */ } }
   function growthDiamonds() { return growthState().diamonds || 0; }
-  function growthKindTotal(kind) { let n = 0; for (const k of GROWTH_TRACK) if (k === kind) n += GROWTH_SLOT_LEVELS; return n; }
+  function growthKindTotal(kind) { let n = 0; for (const k of GROWTH_TRACK) if (k === kind) n += growthSlotMax(k); return n; }
   function growthKindLevel(kind) { const g = growthState(); let n = 0; for (let i = 0; i < GROWTH_TRACK.length; i++) if (GROWTH_TRACK[i] === kind) n += g.levels[i]; return n; }
   function growthValue(kind) {
     const m = GROWTH_META[kind];
     const tot = growthKindTotal(kind) || 1;
     return m.base + (m.max - m.base) * (growthKindLevel(kind) / tot);
   }
-  function growthStartSquad() { return Math.max(1, Math.round(growthValue('squad'))); }
+  function growthStartSquad() { return Math.max(1, Math.round(growthValue('squad'))); } // 初始部队数：3 + 已升级的大节点数（每级 +1 人，3~7 人）
   function growthElasticMs() { return Math.round(growthValue('elastic') * 1000); }
   function growthSlowMs() { return Math.round(growthValue('slow') * 1000); }
   function growthSlowProgress() { const tot = growthKindTotal('slow') || 1; return Math.max(0, Math.min(1, growthKindLevel('slow') / tot)); }
@@ -1779,7 +1787,8 @@
   function growthBuy(slotIdx) {
     const g = growthState();
     const cur = g.levels[slotIdx] | 0;
-    if (cur >= GROWTH_SLOT_LEVELS) return { ok: false, msg: '已升至满级' };
+    const maxLv = growthSlotMax(GROWTH_TRACK[slotIdx]);
+    if (cur >= maxLv) return { ok: false, msg: '已升至满级' };
     const cost = growthCostOf(slotIdx, cur);
     if (g.gold < cost) return { ok: false, msg: '金币不足' };
     g.gold -= cost;
@@ -13266,14 +13275,15 @@
       const kind = GROWTH_TRACK[idx];
       const m = GROWTH_META[kind];
       const lv = g.levels[idx] | 0;
-      const maxed = lv >= GROWTH_SLOT_LEVELS;
+      const maxLv = growthSlotMax(kind);
+      const maxed = lv >= maxLv;
       const cost = growthCostOf(idx, lv);
       const curV = m.fmt(growthValue(kind));
       const can = !maxed && gold >= cost;
       return `<div class="gnode${m.big ? ' big' : ''}${maxed ? ' maxed' : ''}">
         <div class="gicon">${m.icon}</div>
         <div class="gmain">
-          <div class="gname">${m.name}<span class="glv">Lv ${lv}/${GROWTH_SLOT_LEVELS}</span></div>
+          <div class="gname">${m.name}<span class="glv">Lv ${lv}/${maxLv}</span></div>
           <div class="gsub">${escHtml(m.desc)} · 当前 <b>${curV}</b></div>
         </div>
         <button type="button" class="gbuy" id="ovGBuy_${idx}"${can ? '' : ' disabled'}>${maxed ? '已满级' : '💰 ' + cost}</button>
@@ -13295,7 +13305,7 @@
           <span class="lb-count">💰 ${gold} · 💎 ${g.diamonds || 0}</span>
         </div>
         ${ui.toast ? `<div class="toast">${escHtml(ui.toast)}</div>` : ''}
-        <div class="hint" style="display:block">每局按得分获得金币（1000 分 = 100 金币）· 大节点【初始部队数】后跟 4 个小节点，同一节点可重复升级</div>
+        <div class="hint" style="display:block">每局按得分获得金币（1000 分 = 100 金币）· 大节点【初始部队数】每升 1 级直接 +1 名初始士兵（4 个大节点各 1 级，开局 3 → 7 人）；小节点可重复升级 5 次</div>
         <div class="growth-list">${groups}</div>
         <button type="button" class="btn btn-sm" id="ovGrowthBack2">返回</button>
       </div>`;
