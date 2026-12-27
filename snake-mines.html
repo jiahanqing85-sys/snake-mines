@@ -861,6 +861,14 @@
     background: rgba(8, 14, 36, .68); border: 1.5px solid rgba(150, 180, 255, .4); box-shadow: 0 2px 0 rgba(0, 0, 0, .35); }
   .sub-tab.on { color: #3a1c00; background: linear-gradient(180deg, #ffe877, #ffb020); border-color: #fff3b0; box-shadow: 0 2px 0 #a35a00, 0 4px 8px -3px rgba(255, 170, 40, .7); text-shadow: 0 1px 0 rgba(255, 255, 255, .55); }
   .sub-tab.locked { opacity: .55; cursor: not-allowed; }
+  .sub-tab.linked { border-color: rgba(255, 209, 102, .55); color: #ffe6a8; }
+  .linked-stages { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; max-width: 344px; }
+  .lk-stage { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 6px; border-radius: 12px; background: rgba(8, 14, 36, .74); border: 1.5px solid rgba(150, 180, 255, .4); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .45); }
+  .lk-stage b { font-size: 12px; font-weight: 900; color: #fff; letter-spacing: .04em; white-space: nowrap; }
+  .lk-stage span { font-size: 10px; font-weight: 700; color: #9dffb8; white-space: nowrap; }
+  .lk-stage.boss { border-color: rgba(255, 170, 60, .6); }
+  .lk-stage.boss span { color: #ffd166; }
+  .lk-arrow { font-size: 16px; font-weight: 900; color: #ffd166; flex: none; }
   /* ===== 载入界面 Loading（参考图风格：天空渐变 + 盾牌皇冠徽章 + 巨大发光字 + 角色群像 + 进度条百分比） ===== */
   .loading-screen {
     position: fixed; inset: 0; z-index: 9999; overflow: hidden;
@@ -1990,8 +1998,9 @@
     kills: 0,
     mode: 'endless',  // 游玩模式：endless 无尽模式 | level 教学关卡
     mapTheme: 'jungle', // 地图主题：jungle 丛林 | desert 沙漠 | volcano 火山 | arena 竞技场（无尽模式）
-    chapterIdx: -1,   // 章节模式：0~2 对应三张地图；-1 = 非章节（教学 / 竞技场无尽）
-    chapterClearInfo: null, // 章节通关信息：{ idx }
+    chapterIdx: -1,   // 章节模式：0~5 对应 3 章 × 上下篇（SUBS 扁平下标）；-1 = 非章节（教学 / 竞技场无尽）
+    chapterLinked: false, // 章节连战模式：上下篇连在一起的一局（上篇第 1 阶段 → 击败 boss1 → 下篇第 2 阶段 → 击败 boss2 全章通关）
+    chapterClearInfo: null, // 章节通关信息：{ idx, linked, group }
     arenaResult: null, // 竞技场段位结算：{ before, after, gain, best }
     level: 0,         // 教学关卡序号（1~3，0=非关卡模式）
     levelTowerTotal: 0,   // 第 2 关：需要击毁的塔总数
@@ -2512,8 +2521,8 @@
     if (G.enemies.length >= enemyCap()) return false;
     const spot = pickEnemySpot();
     if (!spot) return false;
-    // 护甲：所有塔默认没有装甲；只有「月光森林 1-2 下篇」（SUBS[1]，chapterIdx === 1）的塔带甲，且至少 2 面（随机 2~3 面）
-    const forest12 = G.chapterIdx === 1; // 1-2 下篇：塔带护甲（最少 2 面）
+    // 护甲：所有塔默认没有装甲；只有「月光森林 1-2 下篇」（SUBS[1]，chapterIdx === 1）以及第一章连战进入下篇（第 2 阶段）后刷出的塔带甲，且至少 2 面（随机 2~3 面）
+    const forest12 = G.chapterIdx === 1 || !!(G.chapterLinked && G.chapterIdx === 0 && (G.bossKills || 0) >= 1); // 1-2 下篇：塔带护甲（最少 2 面）
     const firstChapter = G.mode !== 'level' && G.chapterIdx >= 0 && Math.floor(G.chapterIdx / CHAPTER_SUB_COUNT) === 0; // 第一章 = 月光森林（1-1 / 1-2）
     const sides = ['top', 'bottom', 'left', 'right'];
     for (let i = sides.length - 1; i > 0; i--) {
@@ -2813,8 +2822,23 @@
   const CHAPTER_CHEST_REWARDS = [ { gold: 300, diamonds: 1 }, { gold: 600, diamonds: 1 } ]; // 50%(400分) / 100%(击败Boss) 宝箱
   const CHAPTER_CHEST_SCORE = 400; // 分数达到 400 → 进度 50%，第一个宝箱可领取
   const CHAPTER_MIN_BOSS = 1;      // 击败 1 个 Boss 即通关本节
-  // 每个章节的第 2 节（下篇，如 1-2 / 2-2 / 3-2）：Boss 直接以本章节的 boss2（强化形态）登场
-  function chapterBossIsTier2() { return G.mode !== 'level' && G.chapterIdx >= 0 && (G.chapterIdx % CHAPTER_SUB_COUNT) === (CHAPTER_SUB_COUNT - 1); }
+  const CHAPTER_LINKED_BOSS_COUNT = 2; // 全章连战（上下篇合并）：击败 boss1 + boss2 共 2 个 Boss 才全章通关
+  // 每个章节的第 2 节（下篇，如 1-2 / 2-2 / 3-2）视为「原来一整章的第二阶段」；其 Boss 直接以本章节的 boss2（强化形态）登场
+  // （全章连战模式下开局是第 1 阶段，所以首只 Boss 仍为 boss1，击败后自然进入第 2 阶段再出 boss2）
+  function chapterBossIsTier2() { return !G.chapterLinked && G.mode !== 'level' && G.chapterIdx >= 0 && (G.chapterIdx % CHAPTER_SUB_COUNT) === (CHAPTER_SUB_COUNT - 1); }
+  // 本章上下篇是否都已通关（解锁「全章连战」）
+  function chapterLinkedUnlocked(group) {
+    if (!(group >= 0 && group < CHAPTERS.length)) return false;
+    const cs = chapterLoad();
+    const a = cs.list[group * CHAPTER_SUB_COUNT], b = cs.list[group * CHAPTER_SUB_COUNT + 1];
+    return !!(a && a.cleared && b && b.cleared);
+  }
+  function chapterLinkedCleared(group) { const cs = chapterLoad(); return !!(cs.linked && cs.linked[group]); }
+  function markChapterLinkedCleared(group) {
+    const cs = chapterLoad();
+    if (!cs.linked) cs.linked = CHAPTERS.map(() => false);
+    if (!cs.linked[group]) { cs.linked[group] = true; chapterSave(cs); }
+  }
   function chapterNewRecord() { return { s400: false, cleared: false, chests: [0, 0] }; }
   function chapterNormRecord(r) {
     const c = Array.isArray(r && r.chests) ? r.chests : [];
@@ -2829,7 +2853,8 @@
       const v = JSON.parse(localStorage.getItem(CHAPTER_KEY) || 'null');
       if (v && v.v === 2 && Array.isArray(v.list)) {
         const list = SUBS.map((_, i) => chapterNormRecord(v.list[i]));
-        return { list };
+        const linked = CHAPTERS.map((_, g) => !!(Array.isArray(v.linked) && v.linked[g]));
+        return { list, linked };
       }
       // 旧版数据迁移：旧版 3 章（每章 2 Boss 通关）→ 新 6 节（旧进度归入各章「上篇」，下篇未解锁）
       const list = SUBS.map(() => chapterNewRecord());
@@ -2845,13 +2870,17 @@
           rec.chests = [Math.max(0, Math.min(2, c[0] | 0)), cleared ? Math.max(0, Math.min(2, c[1] | 0)) : 0];
         }
       }
-      return { list };
+      return { list, linked: CHAPTERS.map(() => false) };
     } catch (e) {
-      return { list: SUBS.map(() => chapterNewRecord()) };
+      return { list: SUBS.map(() => chapterNewRecord()), linked: CHAPTERS.map(() => false) };
     }
   }
   function chapterSave(cs) {
-    try { localStorage.setItem(CHAPTER_KEY, JSON.stringify({ v: 2, list: cs && cs.list ? cs.list : cs })); } catch (e) { /* ignore */ }
+    try {
+      const list = cs && cs.list ? cs.list : cs;
+      const linked = CHAPTERS.map((_, g) => !!(cs && cs.linked && cs.linked[g]));
+      localStorage.setItem(CHAPTER_KEY, JSON.stringify({ v: 2, list, linked }));
+    } catch (e) { /* ignore */ }
   }
   function chapterUnlocked(i) { return i <= 0 || !!chapterLoad().list[i - 1].cleared; }
   function chapterProgressPct(i) {
@@ -2859,18 +2888,54 @@
     if (!r) return 0;
     return r.cleared ? 100 : (r.s400 ? 50 : 0);
   }
+  // 下篇（每章第 2 节）视为「原来一整章的第二阶段」：开局即处于击败 boss1 之后的状态
+  function applyChapterPhase2Start() {
+    G.bossKills = 1;                 // 已击败 1 个 Boss → 阶段 2（gamePhase() === 1）
+    G.bossDefeated = true;           // 阶段 2 规则生效：塔血 +1、地雷上限 +1、猎犬怪开始出现 等
+    G.bossStage = 1;
+    G.t2Defeated = false;
+    G.scoreMult = BOSS_SCORE_MULT;   // 击败 boss1 后的得分效率 ×1.2
+    G.nextBossScore = bossScoreBase() + BOSS_ROUND_STEP * 1; // 下一个 Boss（boss2）门槛：再获得 600 + 100×1 = 700 分
+  }
   // 开始某一子章节：使用所属章节的地图；达到 400 分得宝箱 1，击败 Boss 即通关本节
+  // （下篇 = 原整章第二阶段：开局直接处于击败 boss1 之后的状态，Boss 为本章 boss2）
   function chapterStart(i) {
     i = Math.max(0, Math.min(SUBS.length - 1, i | 0));
     if (!chapterUnlocked(i)) { setMenuToast('🔒 先通关上一节才能解锁本节'); return false; }
     const sub = SUBS[i];
     const ch = CHAPTERS[sub.group];
     ensureAudio();
-    ui.view = 'main'; ui.tab = 'chapter'; ui.chapterSel = i; ui.toast = null;
+    ui.view = 'main'; ui.tab = 'chapter'; ui.chapterSel = i; ui.linkedTab = false; ui.toast = null;
     G.best = lbMyBest();
     resetBoard(ch.theme);
     G.mode = 'endless'; G.level = 0;
     G.chapterIdx = i;
+    G.chapterLinked = false;
+    if (sub.sub === CHAPTER_SUB_COUNT - 1) applyChapterPhase2Start(); // 下篇 = 原来一整章的第二阶段
+    G.sandTimer = SAND_FIRST_DELAY + Math.random() * 4000;
+    G.lavaTimer = VOLCANO_ERUPT_FIRST + Math.random() * 1800;
+    runLogStart();
+    G.state = 'intro';
+    G.introT = 0;
+    G.introDur = INTRO_DUR_MS;
+    G.introLanded = false;
+    renderOverlay();
+    updateHUD();
+    return true;
+  }
+  // 全章连战：通关本章上篇 + 下篇后解锁；同一局从第 1 阶段开局（上篇）→ 击败 boss1 后直接进入下篇（第 2 阶段）→ 击败 boss2 全章通关
+  function chapterStartLinked(group) {
+    group = Math.max(0, Math.min(CHAPTERS.length - 1, group | 0));
+    if (!chapterLinkedUnlocked(group)) { setMenuToast('🔒 先通关本章的上篇和下篇，才能挑战全章连战'); return false; }
+    const flat = group * CHAPTER_SUB_COUNT;
+    const ch = CHAPTERS[group];
+    ensureAudio();
+    ui.view = 'main'; ui.tab = 'chapter'; ui.chapterSel = flat; ui.linkedTab = true; ui.toast = null;
+    G.best = lbMyBest();
+    resetBoard(ch.theme);
+    G.mode = 'endless'; G.level = 0;
+    G.chapterIdx = flat;         // 连战以本章上篇为起点（同一局连续打上篇 → 下篇）
+    G.chapterLinked = true;
     G.sandTimer = SAND_FIRST_DELAY + Math.random() * 4000;
     G.lavaTimer = VOLCANO_ERUPT_FIRST + Math.random() * 1800;
     runLogStart();
@@ -2898,7 +2963,7 @@
   }
   // 子章节模式：分数达到 400 → 进度 50%，宝箱 1 变为可领取（每帧加分时检查，达到一次即记录）
   function recordChapterScore() {
-    if (!(G.chapterIdx >= 0) || G.mode === 'level') return;
+    if (!(G.chapterIdx >= 0) || G.mode === 'level' || G.chapterLinked) return; // 连战不修改上下篇各自的进度 / 宝箱
     const cs = chapterLoad();
     const rec = cs.list[G.chapterIdx];
     if (!rec || rec.cleared) return;
@@ -2926,15 +2991,17 @@
     if (rec.chests[1] < 1) { rec.chests[1] = 1; changed = true; }
     if (changed) chapterSave(cs);
   }
-  // 子章节通关（击败 Boss1 即结束）
+  // 子章节通关（击败 Boss1 即结束）；全章连战：击败 boss2 后全章通关
   function winChapter() {
     if (G.state !== 'playing') return;
+    const linked = !!G.chapterLinked;
     const idx = Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0));
-    recordChapterBossKill();
+    const group = SUBS[idx].group;
+    if (linked) markChapterLinkedCleared(group); else recordChapterBossKill();
     G.assault = null; G.cam = null; G.boss = null; G.bossWarn = null;
     G.cutscene = null; G.dialogue = null; G.awaitInput = false;
-    G.chapterClearInfo = { idx };
-    runLogEvent('chapter_clear', { chapter: idx, score: G.score, bossKills: G.bossKills, squad: G.snake.length });
+    G.chapterClearInfo = { idx, linked, group };
+    runLogEvent('chapter_clear', { chapter: idx, linked, group, score: G.score, bossKills: G.bossKills, squad: G.snake.length });
     runLogFinalize();
     // 先进入过关喝彩演出状态（与关卡通关同一套礼花 + 喝彩特效），演完再切到 chapterclear 弹出结算面板
     G.state = 'levelwin';
@@ -3097,6 +3164,7 @@
     G.mode = 'endless';
     G.mapTheme = theme || 'jungle'; // 无参调用默认丛林；章节模式传入对应章节地图，无尽模式传入 arena
     G.chapterIdx = -1;
+    G.chapterLinked = false;
     G.chapterClearInfo = null;
     G.arenaResult = null;
     G.sandstorm = null;
@@ -3243,7 +3311,9 @@
       let mtext = mlabel;
       if (G.chapterIdx >= 0) {
         const sub = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
-        mtext = '第 ' + sub.code + ' 节 · ' + CHAPTERS[sub.group].name + ' · ' + sub.label;
+        if (G.chapterLinked) mtext = '第 ' + (sub.group + 1) + ' 章 · ' + CHAPTERS[sub.group].name + ' · 全章连战（上篇 → 下篇）';
+        else if (sub.sub === CHAPTER_SUB_COUNT - 1) mtext = '第 ' + sub.code + ' 节 · ' + CHAPTERS[sub.group].name + ' · ' + sub.label + '（第 2 阶段）';
+        else mtext = '第 ' + sub.code + ' 节 · ' + CHAPTERS[sub.group].name + ' · ' + sub.label;
       }
       addFloater(SIZE_W / 2, SIZE_H * 0.3, mtext, mcol);
       spawnInitialEnemies();
@@ -3979,7 +4049,7 @@
   function restartRun() {
     ensureAudio();
     if (G.mode === 'level' && G.level) return startLevel(G.level);
-    if (G.chapterIdx >= 0) return chapterStart(G.chapterIdx);
+    if (G.chapterIdx >= 0) return G.chapterLinked ? chapterStartLinked(Math.floor(G.chapterIdx / CHAPTER_SUB_COUNT)) : chapterStart(G.chapterIdx);
     return requestEndlessStart();
   }
   function advanceLevelAfterClear() {
@@ -4719,8 +4789,17 @@
     sfx('bossDie');
     // 子章节模式：击败 Boss 即通关（打完 Boss 就结束本节）；第一个宝箱在分数达到 400 分时已解锁
     if (G.mode !== 'level' && G.chapterIdx >= 0) {
-      recordChapterBossKill();
-      if (G.bossKills >= CHAPTER_MIN_BOSS) { winChapter(); return; }
+      if (G.chapterLinked) {
+        // 全章连战：击败 boss1（上篇通关）后不结算，直接继续进入下篇（第 2 阶段）；击败 boss2 才全章通关
+        if (G.bossKills >= CHAPTER_LINKED_BOSS_COUNT) { winChapter(); return; }
+        addFloater(SIZE_W / 2, SIZE_H * 0.36, '上篇通关! 直接进入下篇 · 第 2 阶段', '#ffd166');
+        burstAt(SIZE_W / 2, SIZE_H * 0.42, ['#ffd166', '#7dffe0', '#ff8a3c', '#ffffff'], 36, 1.4);
+        addFloater(SIZE_W / 2, SIZE_H * 0.36 + 30, '再击败强化形态 Boss，即可全章通关', '#9dffe6');
+        sfx('double');
+      } else {
+        recordChapterBossKill();
+        if (G.bossKills >= CHAPTER_MIN_BOSS) { winChapter(); return; }
+      }
     }
     updateHUD();
   }
@@ -12548,7 +12627,8 @@
       ctx.globalAlpha = subA;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const isChap = G.victoryNext === 'chapterclear' && !!G.chapterClearInfo;
-      const subTitle = isChap ? 'STAGE CLEAR · 章节通关!' : 'VICTORY · 全员喝彩!';
+      const isLinked = isChap && !!G.chapterClearInfo.linked;
+      const subTitle = isChap ? (isLinked ? 'STAGE CLEAR · 全章连战通关!' : 'STAGE CLEAR · 章节通关!') : 'VICTORY · 全员喝彩!';
       ctx.font = 'bold 21px system-ui, "Microsoft YaHei", sans-serif';
       ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(10, 20, 30, 0.88)';
       ctx.strokeText(subTitle, cx, cy + 64);
@@ -12558,7 +12638,7 @@
       if (isChap) {
         const cIdx = Math.max(0, Math.min(SUBS.length - 1, G.chapterClearInfo.idx | 0));
         const cs = SUBS[cIdx], cch = CHAPTERS[cs.group];
-        subLine = cch.icon + ' ' + cch.name + ' · ' + cs.label + ' · 通关';
+        subLine = cch.icon + ' ' + cch.name + (isLinked ? ' · 上篇 + 下篇 连战' : (' · ' + cs.label)) + ' · 通关';
       } else if (G.levelClearInfo) {
         subLine = '第 ' + G.levelClearInfo.idx + ' 关 · 通关';
       }
@@ -12654,7 +12734,7 @@
   }
 
   // ====================== 界面：主菜单 / 排行榜 / 改名 / 玩法说明 / 暂停 / 结算 ======================
-  const ui = { view: 'main', lbTab: null, editDiv: 'east', toast: null, tab: 'chapter', chapterSel: 0 };
+  const ui = { view: 'main', lbTab: null, editDiv: 'east', toast: null, tab: 'chapter', chapterSel: 0, linkedTab: false };
   let menuToastTimer = null;
   // 主界面顶部提示（改名成功 / 切换英雄等），2.6 秒后自动消失
   function setMenuToast(msg) {
@@ -12808,7 +12888,7 @@
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：月光森林章节 600 分刷新（第一只 15 血、强化形态 25 血）；其他地图 600 分刷新（第一只 20 血、强化形态 30 血）；4×4 · 刷新前先全屏警报；击败后再获得 600+100×轮次 分刷新下一轮；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔默认没有护甲，第一章（月光森林）里没有护甲的塔固定 3 血、有护甲的塔固定 2 血（只有月光森林 1-2 下篇的塔带护甲，且护甲最少 2 面、随机 2~3 面）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>章节下篇（每章第 2 节）的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认刺客，其余英雄用钻石解锁）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔默认没有护甲，第一章（月光森林）里没有护甲的塔固定 3 血、有护甲的塔固定 2 血（只有月光森林 1-2 下篇的塔带护甲，且护甲最少 2 面、随机 2~3 面）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认刺客，其余英雄用钻石解锁）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   // ====================== 主界面美术素材（内联 SVG：金币 / 钻石 / 宝箱 / 各章节浮空岛插画） ======================
@@ -12860,6 +12940,9 @@
     const rec = csAll.list[sel];
     const unlocked = chapterUnlocked(sel);
     const pct = rec.cleared ? 100 : (rec.s400 ? 50 : 0);
+    const linkedOk = chapterLinkedUnlocked(sub.group);
+    const linkedMode = tab !== 'arena' && !!ui.linkedTab && linkedOk;
+    const linkedCleared = chapterLinkedCleared(sub.group);
     // 宝箱镶嵌在进度条上（50% 与 100% 处）：不显示宝箱文字内容，仅图标 + 状态（锁定/可领取脉冲/已领取）
     const barChest = (slot) => {
       const sv = rec.chests[slot]; // 0 锁定 / 1 可领取 / 2 已领取
@@ -12889,16 +12972,36 @@
         const flat = sub.group * CHAPTER_SUB_COUNT + sIdx;
         const sUnlocked = chapterUnlocked(flat);
         const sRec = csAll.list[flat];
-        const on = sIdx === sub.sub;
+        const on = !linkedMode && sIdx === sub.sub;
         return `<button type="button" class="sub-tab${on ? ' on' : ''}${sUnlocked ? '' : ' locked'}" id="ovSub_${sIdx}"${sUnlocked ? '' : ' disabled'}>${sUnlocked ? '' : '🔒 '}${CHAPTER_SUB_LABELS[sIdx]}${sRec && sRec.cleared ? ' ✓' : ''}</button>`;
       };
-      content = `
+      // 连战标签：本章上篇 + 下篇都通关后解锁
+      const linkTab = `<button type="button" class="sub-tab linked${linkedMode ? ' on' : ''}${linkedOk ? '' : ' locked'}" id="ovSubLinked"${linkedOk ? '' : ' disabled'}>${linkedOk ? '' : '🔒 '}⚔ 连战${linkedCleared ? ' ✓' : ''}</button>`;
+      if (linkedMode) {
+        content = `
+        <div class="chap-nav">
+          <button type="button" class="chap-arrow" id="ovChapPrev"${sub.group <= 0 ? ' disabled' : ''}>‹</button>
+          <div class="chap-title"><span class="chap-num">${sub.group + 1}</span> ${ch.name}</div>
+          <button type="button" class="chap-arrow" id="ovChapNext"${sub.group >= CHAPTERS.length - 1 ? ' disabled' : ''}>›</button>
+        </div>
+        <div class="sub-tabs">${subTab(0)}${subTab(1)}${linkTab}</div>
+        <div class="chap-best">最高成绩 <b>${best}</b>${linkedCleared ? ' <span class="chap-cleared">🏆 连战已通关</span>' : ''}</div>
+        <div class="chap-island theme-${ch.theme}">${homeArt(ch.theme)}</div>
+        <div class="linked-stages">
+          <div class="lk-stage done"><b>上篇 · 第 1 阶段</b><span>✓ 已通关</span></div>
+          <div class="lk-arrow">→</div>
+          <div class="lk-stage boss"><b>下篇 · 第 2 阶段</b><span>✓ 已通关 · Boss2</span></div>
+        </div>
+        <button type="button" class="btn-start" id="ovStartChapter">开 始</button>
+        <div class="chap-tip">全章连战：一局连打上下篇 —— 击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关</div>`;
+      } else {
+        content = `
         <div class="chap-nav">
           <button type="button" class="chap-arrow" id="ovChapPrev"${sel <= 0 ? ' disabled' : ''}>‹</button>
           <div class="chap-title"><span class="chap-num">${sub.group + 1}</span> ${ch.name}</div>
           <button type="button" class="chap-arrow" id="ovChapNext"${sel >= SUBS.length - 1 ? ' disabled' : ''}>›</button>
         </div>
-        <div class="sub-tabs">${subTab(0)}${subTab(1)}</div>
+        <div class="sub-tabs">${subTab(0)}${subTab(1)}${linkTab}</div>
         <div class="chap-best">最高成绩 <b>${best}</b>${rec.cleared ? ' <span class="chap-cleared">🏆 已通关</span>' : ''}</div>
         <div class="chap-island theme-${ch.theme}${unlocked ? '' : ' locked'}">${homeArt(ch.theme)}</div>
         <div class="chap-prog-wrap">
@@ -12909,7 +13012,8 @@
           ${barChest(0)}${barChest(1)}
         </div>
         <button type="button" class="btn-start" id="ovStartChapter"${unlocked ? '' : ' disabled'}>开 始</button>
-        <div class="chap-tip">第 ${sub.code} 节 · ${ch.mapLabel} · 达到 ${CHAPTER_CHEST_SCORE} 分得第一个宝箱，击败 Boss 通关</div>`;
+        <div class="chap-tip">第 ${sub.code} 节 · ${ch.mapLabel} · 达到 ${CHAPTER_CHEST_SCORE} 分得第一个宝箱，击败 Boss 通关${sub.sub === CHAPTER_SUB_COUNT - 1 ? '（下篇 = 原整章第 2 阶段，Boss 为强化形态）' : ''}</div>`;
+      }
     }
     return `
       <div class="home-scene">
@@ -13013,12 +13117,27 @@
         <div class="hint">${isLast ? '全部教学关卡已完成！' : '通过全部 ' + LEVEL_COUNT + ' 关教学后进入主界面'}</div>
       </div>`;
   }
-  // 子章节通关结算面板（击败 Boss 即通关）
+  // 子章节通关结算面板（击败 Boss 即通关）；全章连战：击败 boss1 + boss2 后全章通关
   function chapterClearHtml() {
     const info = G.chapterClearInfo || { idx: Math.max(0, G.chapterIdx | 0) };
     const idx = Math.max(0, Math.min(SUBS.length - 1, info.idx | 0));
     const sub = SUBS[idx];
     const ch = CHAPTERS[sub.group];
+    if (info.linked) {
+      return `
+      <div class="panel over-panel level-result chapter-clear-panel">
+        <div class="eyebrow">STAGE CLEAR · 第 ${sub.group + 1} 章 · 全章连战</div>
+        <h2 class="result-title win">全章通关</h2>
+        <div class="chap-clear-title">${ch.icon} ${ch.name} · 上篇 + 下篇 连战</div>
+        <div class="over-stats">
+          <div class="box"><div class="k">得分</div><div class="v" style="color:#3ef0c0">${G.score}</div></div>
+          <div class="box"><div class="k">击败Boss</div><div class="v" style="color:#ffd166">${Math.min(CHAPTER_LINKED_BOSS_COUNT, G.bossKills || 0)}/${CHAPTER_LINKED_BOSS_COUNT}</div></div>
+          <div class="box"><div class="k">歼敌</div><div class="v" style="color:#ff8a7a">${G.kills}</div></div>
+        </div>
+        <div class="chap-clear-next">🏆 恭喜！第 ${sub.group + 1} 章「${ch.name}」上下篇连战通关！</div>
+        <button type="button" class="btn" id="ovChapterDone">返回主界面</button>
+      </div>`;
+    }
     const hasNext = idx + 1 < SUBS.length;
     const unlockNext = hasNext && chapterUnlocked(idx + 1);
     const nextSub = hasNext ? SUBS[idx + 1] : null;
@@ -13230,17 +13349,19 @@
         </div>`;
     }
     if (inChapter) {
-      // 章节挑战失败：重来 / 返回主界面
+      // 章节挑战失败：重来 / 返回主界面（全章连战：一局连打上下篇）
       const subF = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
       const ch = CHAPTERS[subF.group] || CHAPTERS[0];
+      const linkedF = !!G.chapterLinked;
+      const bossTotalF = linkedF ? CHAPTER_LINKED_BOSS_COUNT : CHAPTER_MIN_BOSS;
       return `
         <div class="panel over-panel level-result">
-          <div class="eyebrow">STAGE FAILED · 第 ${subF.code} 节</div>
+          <div class="eyebrow">${linkedF ? ('STAGE FAILED · 第 ' + (subF.group + 1) + ' 章 · 全章连战') : ('STAGE FAILED · 第 ' + subF.code + ' 节')}</div>
           <h2 class="result-title lose">挑战失败</h2>
           <div class="fail-reason">${escHtml(failReasonText())}</div>
           <div class="over-stats">
-            <div class="box"><div class="k">本节得分</div><div class="v" style="color:#3ef0c0">${G.score}</div></div>
-            <div class="box"><div class="k">击败Boss</div><div class="v" style="color:#ffd166">${Math.min(CHAPTER_MIN_BOSS, G.bossKills || 0)}/${CHAPTER_MIN_BOSS}</div></div>
+            <div class="box"><div class="k">${linkedF ? '本局得分' : '本节得分'}</div><div class="v" style="color:#3ef0c0">${G.score}</div></div>
+            <div class="box"><div class="k">击败Boss</div><div class="v" style="color:#ffd166">${Math.min(bossTotalF, G.bossKills || 0)}/${bossTotalF}</div></div>
             <div class="box"><div class="k">歼敌</div><div class="v" style="color:#ff8a7a">${G.kills}</div></div>
           </div>
           <button type="button" class="btn" id="ovBtn">↻ 再次挑战</button>
@@ -13248,7 +13369,7 @@
             <button type="button" class="btn-ghost" id="ovBackMenu">🏠 主界面</button>
             <button type="button" class="btn-ghost" id="ovExportLog">📥 导出对局记录</button>
           </div>
-          <div class="hint">${ch.icon} 第 ${subF.code} 节 · ${ch.name} · ${subF.label}</div>
+          <div class="hint">${ch.icon} ${linkedF ? ('第 ' + (subF.group + 1) + ' 章 · ' + ch.name + ' · 全章连战') : ('第 ' + subF.code + ' 节 · ' + ch.name + ' · ' + subF.label)}</div>
         </div>`;
     }
     const causeText = {
@@ -13382,21 +13503,45 @@
       onEl('ovHelp', () => { ui.view = 'help'; renderOverlay(); });
       onEl('ovTabChapter', () => { ui.tab = 'chapter'; ui.toast = null; renderOverlay(); });
       onEl('ovTabArena', () => { ui.tab = 'arena'; ui.toast = null; renderOverlay(); });
-      onEl('ovChapPrev', () => { if (ui.chapterSel > 0) { ui.chapterSel -= 1; ui.toast = null; renderOverlay(); } });
-      onEl('ovChapNext', () => { if (ui.chapterSel < SUBS.length - 1) { ui.chapterSel += 1; ui.toast = null; renderOverlay(); } });
+      const stepChapter = (dir) => {
+        const cur = Math.max(0, Math.min(SUBS.length - 1, ui.chapterSel | 0));
+        const g = SUBS[cur].group;
+        if (ui.linkedTab && chapterLinkedUnlocked(g)) {
+          // 连战视图：按「章」翻页
+          const ng = Math.max(0, Math.min(CHAPTERS.length - 1, g + dir));
+          if (ng === g) return;
+          ui.chapterSel = ng * CHAPTER_SUB_COUNT;
+          if (!chapterLinkedUnlocked(ng)) ui.linkedTab = false;
+          ui.toast = null; renderOverlay();
+          return;
+        }
+        const ns = Math.max(0, Math.min(SUBS.length - 1, cur + dir));
+        if (ns === cur) return;
+        ui.chapterSel = ns; ui.toast = null; renderOverlay();
+      };
+      onEl('ovChapPrev', () => stepChapter(-1));
+      onEl('ovChapNext', () => stepChapter(1));
       for (let sIdx = 0; sIdx < CHAPTER_SUB_COUNT; sIdx++) {
         onEl('ovSub_' + sIdx, (ev) => {
           if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
           ensureAudio();
           const cur = SUBS[Math.max(0, Math.min(SUBS.length - 1, ui.chapterSel | 0))];
           const flat = cur.group * CHAPTER_SUB_COUNT + sIdx;
-          if (chapterUnlocked(flat)) { ui.chapterSel = flat; ui.toast = null; renderOverlay(); }
+          if (chapterUnlocked(flat)) { ui.chapterSel = flat; ui.linkedTab = false; ui.toast = null; renderOverlay(); }
         });
       }
+      onEl('ovSubLinked', (ev) => {
+        if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+        ensureAudio();
+        const cur = SUBS[Math.max(0, Math.min(SUBS.length - 1, ui.chapterSel | 0))];
+        if (chapterLinkedUnlocked(cur.group)) { ui.linkedTab = true; ui.toast = null; renderOverlay(); }
+      });
       onEl('ovStartChapter', (ev) => {
         if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
         ensureAudio();
-        chapterStart(ui.chapterSel | 0);
+        const cur = SUBS[Math.max(0, Math.min(SUBS.length - 1, ui.chapterSel | 0))];
+        if (ui.linkedTab && chapterLinkedUnlocked(cur.group)) chapterStartLinked(cur.group);
+        else chapterStart(cur);
       });
       onEl('ovStartArena', (ev) => {
         if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
@@ -13529,10 +13674,20 @@
       onEl('ovChapterDone', () => {
         ensureAudio();
         const info = G.chapterClearInfo || {};
-        ui.chapterSel = Math.min(SUBS.length - 1, (info.idx | 0) + 1);
-        backToMenu();
-        ui.toast = '🎁 宝箱已解锁，点击领取奖励！';
-        renderOverlay();
+        if (info.linked) {
+          const g = SUBS[Math.max(0, Math.min(SUBS.length - 1, info.idx | 0))].group;
+          ui.chapterSel = g * CHAPTER_SUB_COUNT + CHAPTER_SUB_COUNT - 1;
+          ui.linkedTab = true;
+          backToMenu();
+          ui.toast = '🏆 全章连战通关！可再次挑战刷新成绩';
+          renderOverlay();
+        } else {
+          ui.chapterSel = Math.min(SUBS.length - 1, (info.idx | 0) + 1);
+          ui.linkedTab = false;
+          backToMenu();
+          ui.toast = '🎁 宝箱已解锁，点击领取奖励！';
+          renderOverlay();
+        }
       });
     }
   }
@@ -13809,7 +13964,7 @@
 
   // ====================== 启动 ======================
   // 调试 / 自动化测试用的小接口（不影响游戏）
-  window.__gameApi = { spawnHostage, spawnRoamer, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, shootInterval: shootIntervalMs, runLogs: runLogLoad, exportRunLogs, chapters: { load: chapterLoad, save: chapterSave, unlocked: chapterUnlocked, pct: chapterProgressPct, start: chapterStart, claim: claimChapterChest, recordBoss: recordChapterBossKill, recordScore: recordChapterScore, winChapter, defs: CHAPTERS, subs: SUBS, rewards: CHAPTER_CHEST_REWARDS, chestScore: CHAPTER_CHEST_SCORE }, arena: { load: arenaLoad, add: arenaAddRating, tier: arenaTierOf, next: arenaNextTier, tiers: ARENA_TIERS }, heroUnlock: heroUnlockWithGems, skipTutorialAll, finishTutorialToMain, growth: { state: growthState, value: growthValue, costs: GROWTH_COSTS, track: GROWTH_TRACK, meta: GROWTH_META, buy: growthBuy, addGold: growthAddGold, goldForScore: growthGoldForScore, startSquad: growthStartSquad, elasticMs: growthElasticMs, slowMs: growthSlowMs, slowFactor: growthSlowFactor, rocketRange: growthRocketRange, ammoMul: growthAmmoMul, itemGapScale: growthItemGapScale }, volcano: { get depth() { return G.lavaDepth; }, get erupt() { return G.lavaErupt; }, maxOut: volcanoMaxOut, spawnWave: spawnLavaWave, swallowed: isSwallowedByLava, lavaCell: isEruptingLavaCell }, levels: { load: levelsLoad, cleared: levelCleared, unlockedBy: levelUnlockedBy, tutorialDone, endlessUnlocked, heroSwitchUnlocked, setProgress: setLevelsProgressForTest, unlockTutorial: unlockTutorialForTest, startLevel, startEndless: startGame, restartRun, requestEndlessStart, winLevel, advanceLevelAfterClear, cutsceneActive, finishCutscene, skipCutscene: () => finishCutscene(true) }, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
+  window.__gameApi = { spawnHostage, spawnRoamer, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, killBoss: () => { const kb = G.boss; if (!kb) return false; kb.hp = 0; defeatBoss(kb, 'skill'); return true; }, shootInterval: shootIntervalMs, runLogs: runLogLoad, exportRunLogs, chapters: { load: chapterLoad, save: chapterSave, unlocked: chapterUnlocked, pct: chapterProgressPct, start: chapterStart, startLinked: chapterStartLinked, linkedUnlocked: chapterLinkedUnlocked, claim: claimChapterChest, recordBoss: recordChapterBossKill, recordScore: recordChapterScore, winChapter, defs: CHAPTERS, subs: SUBS, rewards: CHAPTER_CHEST_REWARDS, chestScore: CHAPTER_CHEST_SCORE }, arena: { load: arenaLoad, add: arenaAddRating, tier: arenaTierOf, next: arenaNextTier, tiers: ARENA_TIERS }, heroUnlock: heroUnlockWithGems, skipTutorialAll, finishTutorialToMain, growth: { state: growthState, value: growthValue, costs: GROWTH_COSTS, track: GROWTH_TRACK, meta: GROWTH_META, buy: growthBuy, addGold: growthAddGold, goldForScore: growthGoldForScore, startSquad: growthStartSquad, elasticMs: growthElasticMs, slowMs: growthSlowMs, slowFactor: growthSlowFactor, rocketRange: growthRocketRange, ammoMul: growthAmmoMul, itemGapScale: growthItemGapScale }, volcano: { get depth() { return G.lavaDepth; }, get erupt() { return G.lavaErupt; }, maxOut: volcanoMaxOut, spawnWave: spawnLavaWave, swallowed: isSwallowedByLava, lavaCell: isEruptingLavaCell }, levels: { load: levelsLoad, cleared: levelCleared, unlockedBy: levelUnlockedBy, tutorialDone, endlessUnlocked, heroSwitchUnlocked, setProgress: setLevelsProgressForTest, unlockTutorial: unlockTutorialForTest, startLevel, startEndless: startGame, restartRun, requestEndlessStart, winLevel, advanceLevelAfterClear, cutsceneActive, finishCutscene, skipCutscene: () => finishCutscene(true) }, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
   resetBoard();
   // 新手流程：未完成全部 4 关教学的新玩家进入游戏后自动进入教学第 1 关
   // （教学期间只能：失败→重来、胜利→下一关；全部通关后进入主界面）
