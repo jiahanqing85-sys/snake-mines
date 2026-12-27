@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v57'; // v57: fix growth 初始部队数 not taking effect when entering chapter stages — squad big nodes now give +1 starting soldier per level immediately (4 nodes x 1 level, 3 -> 7 soldiers, integer display); old saves with any squad upgrades migrate to +1 per upgraded node; growth applied in resetBoard for chapter upper/lower/linked starts
+const CACHE = 'snake-squad-pwa-v58'; // v58: lower sub-chapters (下篇) fully restore the post-boss1-death state of a whole chapter (added bossSpawned so hostage cap 3 & tower interval 16s apply) and end when boss2 dies; commander skill now discovers a SPECIAL hostage (double/engineer/ironhead/slow, rotating bag without repeats) every 4 rescues
 const ASSETS = [
   './snake-mines.html',
   './index.html',
