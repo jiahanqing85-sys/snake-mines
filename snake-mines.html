@@ -817,16 +817,37 @@
   .chap-prog-wrap .chap-progress { width: 100%; height: 18px; margin: 0; overflow: visible; }
   .chap-prog-wrap .chap-progress .cp-fill { overflow: hidden; }
   .chap-prog-wrap .chap-progress .cp-fill::after { border-radius: 999px; }
-  .bar-chest { position: absolute; top: 50%; width: 40px; height: 40px; padding: 3px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: default; z-index: 2; transform: translate(-50%, -50%);
+  .bar-chest { position: absolute; top: 50%; width: 40px; height: 40px; padding: 3px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 2; transform: translate(-50%, -50%); -webkit-tap-highlight-color: transparent;
     background: radial-gradient(circle at 35% 28%, #3a4f96, #14204a 72%); border: 2px solid rgba(150, 180, 255, .55);
     box-shadow: 0 2px 4px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .25); }
   .bar-chest svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .5)); }
   .bar-chest.at-50 { left: 50%; }
   .bar-chest.at-100 { left: 100%; }
-  .bar-chest.locked { filter: saturate(.55) brightness(.85); cursor: not-allowed; }
+  .bar-chest.locked { filter: saturate(.55) brightness(.85); cursor: pointer; }
   .bar-chest.claimed { border-color: rgba(125, 255, 160, .6); background: radial-gradient(circle at 35% 28%, #3f8a64, #143c28 72%); }
   .bar-chest.claimed svg { filter: drop-shadow(0 0 5px rgba(255, 224, 120, .8)); }
   .bar-chest.claimable { border-color: #ffd166; background: radial-gradient(circle at 35% 28%, #ffd166, #a05c0c 72%); animation: chestPulse 1.05s ease-in-out infinite; cursor: pointer; }
+  /* 宝箱奖品预览气泡（点击未解锁 / 已领取的宝箱时出现：图标 × 数量） */
+  .chest-preview { position: fixed; z-index: 9999; padding: 8px 12px 7px; border-radius: 13px; text-align: center; pointer-events: none;
+    background: linear-gradient(180deg, #2a3866, #101a3a); border: 2px solid #ffd166; color: #fff;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .25); animation: cpPop .16s ease-out; }
+  .chest-preview .cp-items { display: flex; align-items: center; justify-content: center; gap: 12px; }
+  .chest-preview .cp-item { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; font-weight: 900; line-height: 1; white-space: nowrap; }
+  .chest-preview .cp-item svg { display: block; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .5)); }
+  .chest-preview .cp-item i { font-style: normal; font-size: 12px; font-weight: 800; opacity: .85; margin: 0 1px; }
+  .chest-preview .cp-item.gold b { color: #ffe066; } .chest-preview .cp-item.gem b { color: #9fe6ff; }
+  .chest-preview .cp-state { margin-top: 4px; font-size: 10.5px; font-weight: 700; color: #ffd9a0; white-space: nowrap; }
+  .chest-preview.claimed .cp-state { color: #9dffb8; }
+  .chest-preview .cp-arrow { position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; transform: translateX(-50%) rotate(45deg); background: #101a3a; border-right: 2px solid #ffd166; border-bottom: 2px solid #ffd166; }
+  .chest-preview.below .cp-arrow { bottom: auto; top: -7px; border: 0; border-left: 2px solid #ffd166; border-top: 2px solid #ffd166; }
+  /* 领取宝箱：奖励图标飞向顶部货币栏 */
+  .fly-reward { position: fixed; z-index: 10000; display: flex; align-items: center; gap: 3px; pointer-events: none; white-space: nowrap;
+    font: 900 13px/1 system-ui, "Microsoft YaHei", sans-serif; color: #ffe066; text-shadow: 0 1px 2px rgba(0, 0, 0, .85); will-change: transform, opacity; }
+  .fly-reward.fx-gem { color: #9fe6ff; }
+  .fly-reward svg { display: block; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .55)); }
+  .pill.bump { animation: pillBump .4s ease-out; }
+  @keyframes pillBump { 0% { transform: scale(1); } 35% { transform: scale(1.3); } 100% { transform: scale(1); } }
+  @keyframes cpPop { 0% { opacity: 0; transform: translateY(5px) scale(.88); } 100% { opacity: 1; transform: none; } }
   .arena-bar-wrap { width: calc(100% - 36px); max-width: 344px; }
   .arena-bar-wrap .arena-bar { width: 100%; max-width: none; height: 18px; }
   @media (max-width: 460px) {
@@ -1162,16 +1183,17 @@
   const BOMB_ENEMY_DMG = 5;       // 冲击波对范围内所有敌人造成 5 点伤害
   // ---- 英雄系统 ----
   const HERO_GEM_COST = 5; // 解锁新英雄需要的钻石数量
+  const DEFAULT_HERO = 'assassin'; // 初始（默认）出战英雄：刺客
   const HEROES = [
     {
-      id: 'commander', name: '指挥官', icon: '🪖', cost: 0,
-      short: '每营救 4 个人质，额外发现 1 个人质',
-      skill: '每营救 4 个人质，额外在地图上发现 1 个人质（受“最多 4 个我方有利物”名额限制）',
-    },
-    {
-      id: 'assassin', name: '刺客', icon: '🗡️', cost: HERO_GEM_COST,
+      id: 'assassin', name: '刺客', icon: '🗡️', cost: 0,
       short: '兜帽蒙面；接近巡逻兵自动刺杀，斩杀 1 血敌人连斩加分',
       skill: '头部接近已激活的巡逻兵/猎犬（约 1.8 格内）自动挥刀刺杀，造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵）；4 秒内连续斩杀触发连斩，第 2 连斩起每次额外 +15 分',
+    },
+    {
+      id: 'commander', name: '指挥官', icon: '🪖', cost: HERO_GEM_COST,
+      short: '每营救 4 个人质，额外发现 1 个人质',
+      skill: '每营救 4 个人质，额外在地图上发现 1 个人质（受“最多 4 个我方有利物”名额限制）',
     },
     {
       id: 'demolition', name: '爆破鬼才', icon: '💣', cost: HERO_GEM_COST,
@@ -1437,7 +1459,8 @@
   const LB = {
     me: LB_DEFAULT_NAME, // 当前玩家名字
     div: 'east',         // 当前所在分区
-    hero: 'commander',   // 当前选择的出战英雄 id（见 HEROES）
+    hero: DEFAULT_HERO,  // 当前选择的出战英雄 id（见 HEROES），默认刺客
+    heroPicked: false,   // 玩家是否手动选择过英雄（用于旧存档从默认指挥官迁移为刺客）
     humans: [],          // 本机真实玩家记录：{ name, division, best, last, games, points }
     virtuals: [],        // 虚拟玩家：{ name, division, score }
   };
@@ -1453,7 +1476,7 @@
   }
   function lbSave() {
     try {
-      localStorage.setItem(LB_KEY, JSON.stringify({ v: 1, me: LB.me, div: LB.div, hero: LB.hero, humans: LB.humans, virtuals: LB.virtuals }));
+      localStorage.setItem(LB_KEY, JSON.stringify({ v: 1, me: LB.me, div: LB.div, hero: LB.hero, heroPicked: !!LB.heroPicked, humans: LB.humans, virtuals: LB.virtuals }));
     } catch (e) { /* ignore */ }
   }
   function lbLoad() {
@@ -1465,9 +1488,12 @@
         if (obj && typeof obj === 'object') {
           LB.me = (typeof obj.me === 'string' && obj.me.trim()) ? obj.me.trim() : LB_DEFAULT_NAME;
           LB.div = lbFindDivision(obj.div).id;
-          LB.hero = (typeof obj.hero === 'string') ? obj.hero : 'commander';
-          if (LB.hero === 'snake_uncle') LB.hero = 'assassin'; // 旧存档：蛇叔 → 刺客
-          if (!HEROES.some(h => h.id === LB.hero)) LB.hero = 'commander';
+          LB.heroPicked = obj.heroPicked === true;
+          LB.hero = (typeof obj.hero === 'string') ? obj.hero : DEFAULT_HERO;
+          if (LB.hero === 'snake_uncle') { LB.hero = 'assassin'; LB.heroPicked = true; } // 旧存档：蛇叔 → 刺客
+          if (!HEROES.some(h => h.id === LB.hero)) LB.hero = DEFAULT_HERO;
+          // 旧版本默认英雄是指挥官（老存档没有 heroPicked 标记）：未手动选择过的老玩家统一换成新的默认英雄刺客
+          if (!LB.heroPicked && LB.hero === 'commander') LB.hero = DEFAULT_HERO;
           LB.humans = Array.isArray(obj.humans) ? obj.humans.filter(h => h && typeof h.name === 'string' && h.name.trim()).map(h => {
             const best = Math.max(0, Math.floor(+h.best || 0));
             return {
@@ -1493,7 +1519,8 @@
       // 没有存档 / 数据损坏：恢复默认玩家并重新播种虚拟玩家
       LB.me = LB_DEFAULT_NAME;
       LB.div = 'east';
-      LB.hero = 'commander';
+      LB.hero = DEFAULT_HERO;
+      LB.heroPicked = false;
       LB.humans = [];
       LB.virtuals = lbSeedVirtuals();
       // 兼容旧版本的单机最高分：迁移为默认玩家的一条记录
@@ -1502,7 +1529,7 @@
     } else if (!LB.virtuals.length) {
       LB.virtuals = lbSeedVirtuals();
     }
-    LB.hero = lbCurrentHero(); // 当前玩家积分不够时回退为指挥官
+    LB.hero = lbCurrentHero(); // 所选英雄未解锁时回退为默认英雄（刺客）
     lbSave();
   }
   // 某个分区的榜单（虚拟玩家 + 本机真实玩家），按最高分从高到低；同分时真人排在虚拟玩家前面
@@ -1533,7 +1560,7 @@
     const r = lbMyRecord();
     return r ? (r.points || 0) : 0;
   }
-  // 已解锁的英雄列表（钻石解锁，存本地）：指挥官默认解锁，其余英雄需要 5 钻石
+  // 已解锁的英雄列表（钻石解锁，存本地）：默认英雄（刺客）始终解锁，其余英雄需要 5 钻石
   const HEROES_KEY = 'snake-squad-heroes-v1';
   function heroesUnlockedList() {
     try { const v = JSON.parse(localStorage.getItem(HEROES_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
@@ -1558,7 +1585,7 @@
   }
   // 当前有效的出战英雄：若所选英雄尚未解锁（例如切换到了积分不足的玩家），回退为指挥官
   function lbCurrentHero() {
-    return heroUnlocked(LB.hero) ? heroById(LB.hero).id : HEROES[0].id;
+    return heroUnlocked(LB.hero) ? heroById(LB.hero).id : DEFAULT_HERO;
   }
   // 选择出战英雄（未解锁的不能选）
   function lbSelectHero(id) {
@@ -1566,6 +1593,7 @@
     if (!h) return { ok: false, err: '没有这个英雄' };
     if (!heroUnlocked(h.id)) return { ok: false, err: `需要 ${h.cost} 💎 钻石解锁（当前 ${growthDiamonds()} 💎）` };
     LB.hero = h.id;
+    LB.heroPicked = true;
     lbSave();
     return { ok: true, hero: h.id };
   }
@@ -1989,6 +2017,7 @@
     dyingT: 0,
     dyingMax: 2000,
     victoryT: 0,          // 过关喝彩演出剩余毫秒
+    victoryNext: 'levelclear', // 过关演出结束后进入的状态：levelclear（关卡）/ chapterclear（章节）
     victoryMax: 2600,
     victorySpawnT: 0,     // 过关喝彩：下一次礼花绽放的间隔计时
     victoryCheerT: 0,     // 过关喝彩：下一次喝彩文字的间隔计时
@@ -2026,7 +2055,7 @@
     newBest: false,
     runResult: null,  // 本局结算的排名变化信息（lbRecordRun 的返回值）
     // ---- 英雄系统 ----
-    hero: 'commander',   // 本局出战英雄 id：commander / assassin / demolition / sharpshooter
+    hero: DEFAULT_HERO,  // 本局出战英雄 id：assassin（默认）/ commander / demolition / sharpshooter
     rescueProgress: 0,   // 指挥官技能计数：本局营救的人质数（每 4 个额外发现 1 个人质）
     chain: 0,            // 刺客：当前连斩数
     chainT: 0,           // 刺客：连斩剩余时间（ms）
@@ -2897,10 +2926,18 @@
     G.chapterClearInfo = { idx };
     runLogEvent('chapter_clear', { chapter: idx, score: G.score, bossKills: G.bossKills, squad: G.snake.length });
     runLogFinalize();
+    // 先进入过关喝彩演出状态（与关卡通关同一套礼花 + 喝彩特效），演完再切到 chapterclear 弹出结算面板
+    G.state = 'levelwin';
+    G.victoryNext = 'chapterclear';
+    G.victoryT = VICTORY_ANIM_MS;
+    G.victoryMax = VICTORY_ANIM_MS;
+    G.victorySpawnT = 0;
+    G.victoryCheerT = 140;
+    G.victoryBurstN = 0;
     G.shake = Math.max(G.shake, 10);
-    sfx('bossDie');
-    G.state = 'chapterclear';
-    renderOverlay();
+    burstAt(SIZE_W / 2, SIZE_H * 0.4, ['#ffd166', '#7dffe0', '#ffffff', '#ff8a3c'], 40, 1.5);
+    sfx('victory');
+    renderOverlay(); // 演出期间隐藏结算遮罩
     updateHUD();
   }
   // ---- 无尽模式 = 竞技场地图：按分数获得段位评分 ----
@@ -3116,8 +3153,8 @@
     G.gunRecoil = null;
     G.pShots = [];
     G.shotFx = [];
-    // 英雄系统：读取当前选择的出战英雄（通关教学关卡前固定为默认指挥官）并重置相关状态
-    G.hero = heroSwitchUnlocked() ? lbCurrentHero() : 'commander';
+    // 英雄系统：读取当前选择的出战英雄（通关教学关卡前固定为默认英雄刺客）并重置相关状态
+    G.hero = heroSwitchUnlocked() ? lbCurrentHero() : DEFAULT_HERO;
     G.rescueProgress = 0;
     G.chain = 0;
     G.chainT = 0;
@@ -3338,6 +3375,7 @@
   function winLevel(idx) {
     if (G.state !== 'playing') return;
     G.state = 'levelwin'; // 先进入过关喝彩演出状态，演完再切到 levelclear 弹出结算面板
+    G.victoryNext = 'levelclear';
     G.assault = null;
     G.cam = null;
     G.bossWarn = null;
@@ -4150,6 +4188,8 @@
             r: 4.5,
             bossGun: true,
             bossSpike: true,
+            owner: b,        // 发射者（堡垒）：堡垒被击败后这些尖刺立即失效
+            ownerKind: 'boss',
           });
         }
         b.tailFxT = 260;
@@ -4694,6 +4734,8 @@
       vy: Math.sin(a) * v,
       r: 4.5,
       bossGun: true,
+      owner: b,          // 发射者（堡垒）：堡垒被击败后子弹立即失效
+      ownerKind: 'boss',
     });
     b.flash = 90;
     sfx('shot');
@@ -5606,6 +5648,8 @@
       vx: dx * BULLET_SPEED * CELL,
       vy: dy * BULLET_SPEED * CELL,
       r: 5,
+      owner: e,          // 发射者（炮塔）：炮塔被摧毁后子弹立即失效
+      ownerKind: 'enemy',
     });
     e.flash = 160;
     sfx('shot');
@@ -6310,6 +6354,18 @@
     let pts = snakePoints();
     for (let i = G.bullets.length - 1; i >= 0; i--) {
       const b = G.bullets[i];
+      // 发射者已被击败：它射出的子弹立刻失效、直接消失，不再造成伤害
+      if (b.owner) {
+        const o = b.owner;
+        const alive = b.ownerKind === 'boss'
+          ? (G.boss === o && (o.hp == null || o.hp > 0))
+          : (G.enemies.indexOf(o) >= 0 && (o.hp == null || o.hp > 0));
+        if (!alive) {
+          burstAt(b.x, b.y, ['#c9d3e6', '#ffffff'], 5, 0.5);
+          G.bullets.splice(i, 1);
+          continue;
+        }
+      }
       b.x += b.vx * dt / 1000;
       b.y += b.vy * dt / 1000;
       if (b.x < -20 || b.y < -20 || b.x > SIZE_W + 20 || b.y > SIZE_H + 20) {
@@ -7203,7 +7259,8 @@
       }
       if (G.victoryT <= 0) {
         G.victoryT = 0;
-        G.state = 'levelclear';
+        G.state = G.victoryNext === 'chapterclear' ? 'chapterclear' : 'levelclear';
+        G.victoryNext = null;
         renderOverlay();
         updateHUD();
       }
@@ -12478,18 +12535,27 @@
       ctx.save();
       ctx.globalAlpha = subA;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const isChap = G.victoryNext === 'chapterclear' && !!G.chapterClearInfo;
+      const subTitle = isChap ? 'STAGE CLEAR · 章节通关!' : 'VICTORY · 全员喝彩!';
       ctx.font = 'bold 21px system-ui, "Microsoft YaHei", sans-serif';
       ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(10, 20, 30, 0.88)';
-      ctx.strokeText('VICTORY · 全员喝彩!', cx, cy + 64);
+      ctx.strokeText(subTitle, cx, cy + 64);
       ctx.fillStyle = '#d6fff4';
-      ctx.fillText('VICTORY · 全员喝彩!', cx, cy + 64);
-      const info = G.levelClearInfo;
-      if (info) {
+      ctx.fillText(subTitle, cx, cy + 64);
+      let subLine = '';
+      if (isChap) {
+        const cIdx = Math.max(0, Math.min(SUBS.length - 1, G.chapterClearInfo.idx | 0));
+        const cs = SUBS[cIdx], cch = CHAPTERS[cs.group];
+        subLine = cch.icon + ' ' + cch.name + ' · ' + cs.label + ' · 通关';
+      } else if (G.levelClearInfo) {
+        subLine = '第 ' + G.levelClearInfo.idx + ' 关 · 通关';
+      }
+      if (subLine) {
         ctx.font = 'bold 15px system-ui, "Microsoft YaHei", sans-serif';
         ctx.lineWidth = 5;
-        ctx.strokeText('第 ' + info.idx + ' 关 · 通关', cx, cy + 96);
+        ctx.strokeText(subLine, cx, cy + 96);
         ctx.fillStyle = 'rgba(255, 236, 190, 0.95)';
-        ctx.fillText('第 ' + info.idx + ' 关 · 通关', cx, cy + 96);
+        ctx.fillText(subLine, cx, cy + 96);
       }
       ctx.restore();
     }
@@ -12590,6 +12656,116 @@
       }
     }, 2600);
   }
+  // ---- 宝箱预览气泡（不可领取 / 已领取时点击：用「图标 × 数量」预览奖品） ----
+  let chestPreviewEl = null;
+  let chestPreviewKey = '';
+  function hideChestPreview() {
+    if (chestPreviewEl && chestPreviewEl.parentNode) chestPreviewEl.parentNode.removeChild(chestPreviewEl);
+    chestPreviewEl = null;
+    chestPreviewKey = '';
+  }
+  function toggleChestPreview(anchor, subIdx, slot, sv) {
+    const key = subIdx + ':' + slot;
+    if (chestPreviewKey === key && chestPreviewEl) { hideChestPreview(); return; } // 再次点击同一个宝箱：收起预览
+    hideChestPreview();
+    if (typeof document === 'undefined' || !document.body || typeof document.body.appendChild !== 'function' || typeof document.createElement !== 'function') return;
+    const rw = CHAPTER_CHEST_REWARDS[slot] || { gold: 0, diamonds: 0 };
+    const stateTxt = sv === 2 ? '✅ 已领取' : (slot === 0 ? ('🔒 未解锁 · 分数达到 ' + CHAPTER_CHEST_SCORE + ' 分') : '🔒 未解锁 · 击败 Boss');
+    const el = document.createElement('div');
+    el.className = 'chest-preview' + (sv === 2 ? ' claimed' : ' locked');
+    el.innerHTML = '<div class="cp-arrow"></div><div class="cp-items">'
+      + (rw.gold > 0 ? `<span class="cp-item gold">${coinIcon(22)}<i>×</i><b>${rw.gold}</b></span>` : '')
+      + (rw.diamonds > 0 ? `<span class="cp-item gem">${gemIcon(22)}<i>×</i><b>${rw.diamonds}</b></span>` : '')
+      + '</div><div class="cp-state">' + stateTxt + '</div>';
+    document.body.appendChild(el);
+    if (anchor && typeof anchor.getBoundingClientRect === 'function') {
+      try {
+        const r = anchor.getBoundingClientRect();
+        const w = el.offsetWidth || 150, h = el.offsetHeight || 66;
+        const vw = (typeof window !== 'undefined' && window.innerWidth) || 390;
+        let left = r.left + r.width / 2 - w / 2;
+        left = Math.max(8, Math.min(vw - w - 8, left));
+        let top = r.top - h - 10;
+        if (top < 8) { top = r.bottom + 10; el.classList.add('below'); }
+        el.style.left = Math.round(left) + 'px';
+        el.style.top = Math.round(top) + 'px';
+      } catch (e) { /* ignore */ }
+    }
+    chestPreviewEl = el;
+    chestPreviewKey = key;
+  }
+  // 点击别处时收起宝箱预览
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('pointerdown', (e) => {
+      if (!chestPreviewEl) return;
+      const t = e && e.target;
+      if (t && t.closest && (t.closest('.chest-preview') || t.closest('.bar-chest'))) return;
+      hideChestPreview();
+    }, true);
+    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', hideChestPreview);
+  }
+  // ---- 领取宝箱：奖励图标从宝箱飞向顶部对应的货币栏，到达后货币数字增加并弹跳 ----
+  function bumpPill(pill, newVal) {
+    if (!pill) return;
+    const bEl = pill.querySelector ? pill.querySelector('b') : null;
+    if (bEl) bEl.textContent = String(newVal);
+    if (pill.classList) {
+      pill.classList.remove('bump');
+      void pill.offsetWidth; // 触发重排以重启动画
+      pill.classList.add('bump');
+    }
+  }
+  function flyChestReward(fromEl, res, onDone) {
+    let finished = false;
+    const done = () => { if (finished) return; finished = true; onDone(); };
+    const hasDom = typeof document !== 'undefined' && !!document.body && typeof document.createElement === 'function';
+    if (!hasDom || !fromEl || typeof fromEl.getBoundingClientRect !== 'function' || typeof window === 'undefined'
+      || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { done(); return; }
+    const goldPill = document.querySelector('.home-pills .pill.gold');
+    const gemPill = document.querySelector('.home-pills .pill.gem');
+    const items = [
+      { pill: goldPill, ico: coinIcon(22), text: '+' + res.gold, cls: 'fx-gold', delay: 0, val: () => growthState().gold },
+      { pill: gemPill,  ico: gemIcon(22),  text: '+' + res.diamonds, cls: 'fx-gem', delay: 130, val: () => (growthState().diamonds || 0) },
+    ].filter(it => it.pill && typeof it.pill.getBoundingClientRect === 'function');
+    if (!items.length) { done(); return; }
+    let fr;
+    try { fr = fromEl.getBoundingClientRect(); } catch (e) { done(); return; }
+    const ox = fr.left + fr.width / 2, oy = fr.top + fr.height / 2;
+    let pending = items.length;
+    const settle = () => { pending -= 1; if (pending <= 0) setTimeout(done, 360); };
+    for (const it of items) {
+      let node, to, a;
+      try {
+        to = it.pill.getBoundingClientRect();
+        node = document.createElement('div');
+        node.className = 'fly-reward ' + it.cls;
+        node.innerHTML = '<span class="fly-ic">' + it.ico + '</span><span class="fly-txt">' + it.text + '</span>';
+        node.style.left = ox + 'px';
+        node.style.top = oy + 'px';
+        document.body.appendChild(node);
+        const dx = (to.left + to.width / 2) - ox, dy = (to.top + to.height / 2) - oy;
+        if (typeof node.animate !== 'function') {
+          setTimeout(() => { if (node.parentNode) node.parentNode.removeChild(node); bumpPill(it.pill, it.val()); settle(); }, 60);
+          continue;
+        }
+        a = node.animate([
+          { transform: 'translate(-50%, -50%) scale(.55)', opacity: 0 },
+          { transform: 'translate(-50%, -50%) scale(1.2)', opacity: 1, offset: 0.16 },
+          { transform: 'translate(calc(-50% + ' + (dx * 0.45) + 'px), calc(-50% + ' + (dy * 0.45 - 52) + 'px)) scale(1.05)', opacity: 1, offset: 0.56 },
+          { transform: 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px)) scale(.5)', opacity: .9 },
+        ], { duration: 660, delay: it.delay, easing: 'cubic-bezier(.32, .08, .24, 1)', fill: 'both' });
+      } catch (e) {
+        if (node && node.parentNode) node.parentNode.removeChild(node);
+        bumpPill(it.pill, it.val());
+        settle();
+        continue;
+      }
+      const land = () => { if (node && node.parentNode) node.parentNode.removeChild(node); bumpPill(it.pill, it.val()); settle(); };
+      if (a && a.finished && typeof a.finished.then === 'function') a.finished.then(land, land);
+      else setTimeout(land, 660 + it.delay);
+    }
+    setTimeout(done, 2200); // 兜底：动画异常时也一定恢复界面
+  }
   function escHtml(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
@@ -12620,7 +12796,7 @@
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：月光森林章节 600 分刷新（第一只 15 血、强化形态 25 血）；其他地图 600 分刷新（第一只 20 血、强化形态 30 血）；4×4 · 刷新前先全屏警报；击败后再获得 600+100×轮次 分刷新下一轮；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔默认没有护甲（只有月光森林 1-2 下篇的塔带 1 面装甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认指挥官，其余用积分解锁；每局结算的得分累加为积分）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔默认没有护甲（只有月光森林 1-2 下篇的塔带 1 面装甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认刺客，其余英雄用钻石解锁）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个人质；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   // ====================== 主界面美术素材（内联 SVG：金币 / 钻石 / 宝箱 / 各章节浮空岛插画） ======================
@@ -12662,7 +12838,7 @@
     const gems = st.diamonds || 0;
     const cur = lbMyRecord();
     const best = cur ? cur.best : 0;
-    const hero = heroById(heroSwitchUnlocked() ? lbCurrentHero() : 'commander');
+    const hero = heroById(heroSwitchUnlocked() ? lbCurrentHero() : DEFAULT_HERO);
     const myDiv = lbFindDivision(LB.div);
     const sel = Math.max(0, Math.min(SUBS.length - 1, ui.chapterSel | 0));
     const tab = ui.tab === 'arena' ? 'arena' : 'chapter';
@@ -12677,8 +12853,10 @@
       const sv = rec.chests[slot]; // 0 锁定 / 1 可领取 / 2 已领取
       const rw = CHAPTER_CHEST_REWARDS[slot];
       const cls = sv === 1 ? 'claimable' : (sv === 2 ? 'claimed' : 'locked');
-      const tip = sv === 1 ? ('点击领取：' + rw.gold + ' 金币 + ' + rw.diamonds + ' 钻石') : (sv === 2 ? '已领取' : (slot === 0 ? ('分数达到 ' + CHAPTER_CHEST_SCORE + ' 分解锁') : '击败 Boss 解锁'));
-      return `<button type="button" class="bar-chest ${cls} ${slot === 0 ? 'at-50' : 'at-100'}" id="ovChest_${slot}" title="${tip}" aria-label="${tip}"${sv === 1 ? '' : ' disabled'}>${chestArt(sv)}</button>`;
+      const rwTxt = rw.gold + ' 金币 + ' + rw.diamonds + ' 钻石';
+      const tip = sv === 1 ? ('点击领取：' + rwTxt) : (sv === 2 ? ('已领取（点击预览：' + rwTxt + '）') : (slot === 0 ? ('分数达到 ' + CHAPTER_CHEST_SCORE + ' 分解锁（点击预览奖励：' + rwTxt + '）') : ('击败 Boss 解锁（点击预览奖励：' + rwTxt + '）')));
+      // 所有状态都可点击：可领取 → 领取动画；未解锁/已领取 → 预览奖品（图标 × 数量）
+      return `<button type="button" class="bar-chest ${cls} ${slot === 0 ? 'at-50' : 'at-100'}" id="ovChest_${slot}" title="${tip}" aria-label="${tip}">${chestArt(sv)}</button>`;
     };
     let content;
     if (tab === 'arena') {
@@ -12842,7 +13020,6 @@
           <div class="box"><div class="k">击败Boss</div><div class="v" style="color:#ffd166">1/1</div></div>
           <div class="box"><div class="k">歼敌</div><div class="v" style="color:#ff8a7a">${G.kills}</div></div>
         </div>
-        <div class="chap-clear-reward">🎁 宝箱已解锁（金币 + 💎 钻石），回主界面点击进度条上的宝箱领取</div>
         ${unlockNext ? `<div class="chap-clear-next">🔓 已解锁下一节：第 ${nextSub.code} 节 · ${CHAPTERS[nextSub.group].name} · ${nextSub.label}</div>` : (hasNext ? '' : '<div class="chap-clear-next">🏆 恭喜！全部章节已通关！</div>')}
         <button type="button" class="btn" id="ovChapterDone">返回主界面</button>
       </div>`;
@@ -12892,7 +13069,7 @@
       </div>`;
   }
 
-  // 选择出战英雄：4 名英雄，默认指挥官；其余英雄需要积分（每局得分累加）解锁
+  // 选择出战英雄：4 名英雄，默认刺客；其余英雄需要用钻石解锁
   function heroesHtml() {
     const curHero = lbCurrentHero();
     const gems = growthDiamonds();
@@ -13124,6 +13301,7 @@
     skipTutorialBtnEl.classList.toggle('show', !tutorialDone());
   }
   function renderOverlay() {
+    hideChestPreview();
     updateTutorialSkipBtn();
     if (G.state === 'playing' || G.state === 'dying' || G.state === 'intro' || G.state === 'levelwin') {
       overlay.classList.add('hidden');
@@ -13217,9 +13395,24 @@
         onEl('ovChest_' + slot, (ev) => {
           if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
           ensureAudio();
-          const res = claimChapterChest(ui.chapterSel | 0, slot);
-          if (res.ok) setMenuToast('🎁 宝箱开启：+' + res.gold + ' 金币 +' + res.diamonds + ' 💎');
-          renderOverlay();
+          const subIdx = ui.chapterSel | 0;
+          const cs = chapterLoad();
+          const rec = cs.list[subIdx];
+          const sv = rec && rec.chests ? rec.chests[slot] : 0;
+          const anchor = (ev && ev.currentTarget) || (typeof document !== 'undefined' ? document.getElementById('ovChest_' + slot) : null);
+          if (sv === 1) {
+            // 可领取：开启宝箱，奖励飞向货币栏，到达后货币增加
+            hideChestPreview();
+            const res = claimChapterChest(subIdx, slot);
+            if (!res.ok) { renderOverlay(); return; }
+            setMenuToast('🎁 宝箱开启：+' + res.gold + ' 金币 +' + res.diamonds + ' 💎');
+            flyChestReward(anchor, res, () => {
+              if (G.state === 'ready' && ui.view === 'main') renderOverlay();
+            });
+          } else {
+            // 不可领取（未解锁 / 已领取）：预览奖品（图标 × 数量）
+            toggleChestPreview(anchor, subIdx, slot, sv);
+          }
         });
       }
       onEl('ovLevels', () => { ui.view = 'levels'; renderOverlay(); });
