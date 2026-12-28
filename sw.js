@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v65'; // v65: default hero (assassin) face redrawn after the gritty veteran reference — messy brown hair, dark slate bandana with flying tails, thick furrowed brows, intense eyes, stubble/moustache/scar, grey scarf, olive coat lapels, throat comms unit; cool cyan-grey aura
+const CACHE = 'snake-squad-pwa-v66'; // v66: revert default hero (assassin) avatar to the v64 modern-soldier emoji (tactical helmet, goggles, headset, camo collar, teal aura) after the veteran-face experiment
 const ASSETS = [
   './snake-mines.html',
   './index.html',
