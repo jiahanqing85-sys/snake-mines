@@ -1275,11 +1275,13 @@
   // ---- 英雄系统 ----
   const HERO_GEM_COST = 5; // 解锁新英雄需要的钻石数量
   const DEFAULT_HERO = 'assassin'; // 初始（默认）出战英雄：刺客
+  const RAMBO_ARC_DEG = 90;            // 蓝波（原刺客）：只会攻击朝向（行进方向）前方 90° 扇形范围内的敌人
+  const RAMBO_ARC_UPGRADED_DEG = 180;  // 升级三选一「蓝波·攻击范围」后扩大到 180°
   const HEROES = [
     {
-      id: 'assassin', name: '刺客', icon: '🪖', cost: 0,
-      short: '现代士兵造型；接近巡逻兵自动刺杀，斩杀 1 血敌人连斩加分',
-      skill: '头部接近已激活的巡逻兵/猎犬（约 1.8 格内）自动挥刀刺杀，造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵）；4 秒内连续斩杀触发连斩，第 2 连斩起每次额外 +15 分',
+      id: 'assassin', name: '蓝波', icon: '😠', cost: 0,
+      short: '红头带怒脸；只会攻击朝向前方 90° 范围内的巡逻兵，撞击斩杀 1 血敌人连斩加分',
+      skill: '只会攻击朝向（行进方向）前方 ' + RAMBO_ARC_DEG + '° 扇形范围内的巡逻兵/猎犬：头部接近（约 1.8 格内）自动挥刀刺杀，造成 1 点伤害；升级三选一拿到「蓝波·攻击范围」后扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵）；4 秒内连续斩杀触发连斩，第 2 连斩起每次额外 +15 分',
     },
     {
       id: 'commander', name: '指挥官', icon: '🎖️', cost: HERO_GEM_COST,
@@ -3534,7 +3536,7 @@
         a.deaths = Math.max(0, v.deaths | 0); a.bossKills = Math.max(0, v.bossKills | 0);
         // 升级能力：经验 / 已升级次数 / 各能力等级（1~3）/ 一次性能力 / 每 5 人质计数
         a.xp = Math.max(0, v.xp | 0); a.lvups = Math.max(0, v.lvups | 0); a.rescueAcc = Math.max(0, Math.min(4, v.rescueAcc | 0));
-        if (v.b && typeof v.b === 'object') { for (const id of BOOST_IDS) { const lv = Math.max(0, Math.min(BOOST_MAX_LV, v.b[id] | 0)); if (lv > 0) a.b[id] = lv; } }
+        if (v.b && typeof v.b === 'object') { for (const id of BOOST_IDS) { const lv = Math.max(0, Math.min(boostMaxLv(id), v.b[id] | 0)); if (lv > 0) a.b[id] = lv; } }
         a.u = { towerHostage: !!(v.u && v.u.towerHostage) };
         if (a.cleared) { a.stage = SUBS.length - 1; a.squad = 0; }
         return a;
@@ -3554,7 +3556,9 @@
   // 可升级能力（最多 3 级；满级额外增强：总效果 ×1.5，取整）；与道具有关的能力：已获得且未满级时对应道具刷新概率额外提升（权重 ×2），
   // 相关能力全部满级后该道具不再刷新。不可升级选项：部队数立刻 +4（大概率）、恢复 1 点生命（小概率）、击败塔获得 1 人质（一次性，获得后不再出现）。
   const BOOST_MAX_LV = 3;
-  const BOOST_IDS = ['gun_ammo', 'rocket_dmg', 'rocket_range', 'item_speed', 'score_up', 'bomb_up', 'double_up', 'rescue_plus', 'block_timer'];
+  const BOOST_LV_OVERRIDE = { rambo_arc: 1 }; // 蓝波·攻击范围：单级能力（拿到即生效）
+  function boostMaxLv(id) { return BOOST_LV_OVERRIDE[id] || BOOST_MAX_LV; }
+  const BOOST_IDS = ['gun_ammo', 'rocket_dmg', 'rocket_range', 'item_speed', 'score_up', 'bomb_up', 'double_up', 'rescue_plus', 'block_timer', 'rambo_arc'];
   // 与道具有关的能力 → 对应的道具种类（狙击枪 gun / 火箭筒 rocket / 炸药包 bomb）
   const BOOST_ITEM = { gun_ammo: 'gun', rocket_dmg: 'rocket', rocket_range: 'rocket', bomb_up: 'bomb' };
   const ITEM_KIND_LABEL = { gun: '🎯 狙击枪', rocket: '🚀 火箭筒', bomb: '💣 炸药包' };
@@ -3568,6 +3572,7 @@
     double_up:    { icon: '👯', name: '双倍人质强化',  desc: '发现 ×2 人质的几率提升，且解救任何人质额外 +1 兵', base: 1, unit: n => '×2 概率 +' + n.c + '% · 人质额外 +' + n.e + ' 兵' },
     rescue_plus:  { icon: '🤗', name: '人质号召',      desc: '每营救 5 个人质，额外获得 1 个人质', base: 1,  unit: n => '每 5 人额外 +' + n + ' 人质' },
     block_timer:  { icon: '🛡️', name: '铁头护盾',      desc: '每 15 秒获得 1 次格挡', base: 1,  unit: n => '每 15 秒 +' + n + ' 格挡' },
+    rambo_arc:    { icon: '💢', name: '蓝波·攻击范围',  desc: '蓝波的攻击朝向范围从 ' + RAMBO_ARC_DEG + '° 扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°', base: 0, unit: () => '范围扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°' },
   };
   const BOOST_UNIQUES = {
     squad4:       { icon: '🪖', name: '部队数立刻 +4', desc: '立即增加 4 名士兵' },
@@ -3578,7 +3583,7 @@
     if (!G.advRun) return 0;
     const a = advLoad();
     const lv = a && a.b ? (a.b[id] | 0) : 0;
-    return Math.max(0, Math.min(BOOST_MAX_LV, lv));
+    return Math.max(0, Math.min(boostMaxLv(id), lv));
   }
   // 基础值 base × 等级；满级（3 级）额外增强：总效果 ×1.5，取整
   function boostVal(id, base, lvOverride) {
@@ -3606,6 +3611,7 @@
   function boostDoubleExtra() { return boostVal('double_up', 1); }    // 解救任何人质额外 +1 兵/级
   function boostRescuePlusN() { return boostVal('rescue_plus', 1); }  // 每 5 人额外 +1 人质/级
   function boostBlockN() { return boostVal('block_timer', 1); }       // 每 15 秒 +1 格挡/级
+  function ramboArcDeg() { return (G.advRun && boostLv('rambo_arc') > 0) ? RAMBO_ARC_UPGRADED_DEG : RAMBO_ARC_DEG; } // 蓝波攻击朝向范围（°）
   function ammoCapNow() { return Math.ceil(G.snake.length * 1.5) + (G.advRun ? boostGunExtra() : 0); }
   function advHasUnique(key) { if (!G.advRun) return false; const a = advLoad(); return !!(a && a.u && a.u[key]); }
   // 升级所需经验：400 + 200 × 已升级次数 × 1.1^已升级次数（第 1 次 400，之后 620、884、1199…）
@@ -3631,7 +3637,10 @@
     const a = advLoad() || advNew();
     const b = a.b || {}, u = a.u || {};
     const cands = [];
-    for (const id of BOOST_IDS) if ((b[id] | 0) < BOOST_MAX_LV) cands.push({ id, w: 10 });
+    for (const id of BOOST_IDS) {
+      if (id === 'rambo_arc' && G.hero !== 'assassin') continue; // 蓝波专属能力：换了别的英雄不出现
+      if ((b[id] | 0) < boostMaxLv(id)) cands.push({ id, w: 10 });
+    }
     cands.push({ id: 'squad4', w: 55 });                                       // 部队数立刻 +4：大概率出现
     if ((a.lives || 0) < ADV_LIVES_MAX) cands.push({ id: 'life1', w: 12 });    // 恢复 1 点生命：小概率出现
     if (!u.towerHostage) cands.push({ id: 'towerHostage', w: 26 });            // 击败塔获得 1 人质：获得后不再出现
@@ -3682,9 +3691,10 @@
       addFloater(hp.x, hp.y - 22, '🧍 能力：击败塔获得 1 人质！', '#ffd166');
     } else if (BOOST_META[id]) {
       a.b = a.b || {};
-      const nlv = Math.min(BOOST_MAX_LV, (a.b[id] | 0) + 1);
+      const nlv = Math.min(boostMaxLv(id), (a.b[id] | 0) + 1);
       a.b[id] = nlv;
-      addFloater(hp.x, hp.y - 22, BOOST_META[id].icon + ' ' + BOOST_META[id].name + ' Lv.' + nlv + (nlv >= BOOST_MAX_LV ? '（满级 ×1.5）' : ''), '#ffe066');
+      const maxTag = nlv >= boostMaxLv(id) ? (id === 'rambo_arc' ? ('（攻击范围 ' + RAMBO_ARC_UPGRADED_DEG + '°）') : '（满级 ×1.5）') : '';
+      addFloater(hp.x, hp.y - 22, BOOST_META[id].icon + ' ' + BOOST_META[id].name + ' Lv.' + nlv + maxTag, '#ffe066');
       burstAt(hp.x, hp.y, ['#ffe066', '#9dffe6', '#ffffff'], 20, 1.1);
     }
     advSave(a);
@@ -6663,12 +6673,19 @@
     if (G.strikeCD > 0) return;
     const hp = currentHeadPixel();
     const R = ASSASSIN_STRIKE_RANGE * CELL;
+    // 蓝波只会攻击朝向（行进方向）前方 90° 扇形范围内的敌人；升级三选一「蓝波·攻击范围」后扩大
+    const fd = (G.dir && (G.dir.x || G.dir.y)) ? G.dir : { x: 1, y: 0 };
+    const fl = Math.hypot(fd.x, fd.y) || 1;
+    const fx = fd.x / fl, fy = fd.y / fl;
+    const cosLim = Math.cos((ramboArcDeg() / 2) * Math.PI / 180) - 1e-6;
     let target = null, bestD = Infinity;
     for (const r of G.roamers) {
       if (r.state !== 'active') continue;
       const rx = (r.x + 0.5) * CELL, ry = (r.y + 0.5) * CELL;
       const d = Math.hypot(rx - hp.x, ry - hp.y);
-      if (d <= R && d < bestD) { bestD = d; target = r; }
+      if (d > R || d >= bestD) continue;
+      if (d > 0.001 && ((rx - hp.x) * fx + (ry - hp.y) * fy) / d < cosLim) continue; // 不在朝向扇形内：不打
+      bestD = d; target = r;
     }
     if (!target) return;
     const tx = (target.x + 0.5) * CELL, ty = (target.y + 0.5) * CELL;
@@ -8608,38 +8625,48 @@
         ctx.lineTo(cx + sgn * r * 0.54, cy - r * 0.1);
         ctx.stroke();
       }
-    } else if (expr === 'soldier') {
-      // 现代士兵：坚定有神的双眼 + 自信微笑（默认英雄「刺客」的脸）
+    } else if (expr === 'rambo') {
+      // 蓝波：红头带怒脸——粗棕怒眉（外高内低）+ 大白眼棕瞳（偏下看人）+ 下撇的嘴（头带画在英雄形象层）
       if (blink) {
-        closedEyesDown(0.02);
+        closedEyesDown(0.08);
       } else {
-        // 坚毅眉（微微下压）
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = lw * 1.15;
+        for (const sgn of [-1, 1]) {
+          // 大白眼
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.ellipse(cx + sgn * r * 0.3, cy + r * 0.07, r * 0.215, r * 0.225, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(150, 84, 12, 0.6)';
+          ctx.lineWidth = lw * 0.55;
+          ctx.stroke();
+          // 棕瞳（偏下，黑着脸盯人）
+          ctx.fillStyle = '#5a3414';
+          ctx.beginPath();
+          ctx.ellipse(cx + sgn * r * 0.26, cy + r * 0.13, r * 0.13, r * 0.145, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.beginPath(); ctx.arc(cx + sgn * r * 0.22, cy + r * 0.08, r * 0.036, 0, Math.PI * 2); ctx.fill();
+        }
+        // 粗棕怒眉：外端高、内端压低（皱起来）
+        ctx.strokeStyle = '#6b3c10';
+        ctx.lineWidth = lw * 2.0;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(cx - r * 0.54, cy - r * 0.27);
-        ctx.lineTo(cx - r * 0.16, cy - r * 0.17);
-        ctx.moveTo(cx + r * 0.54, cy - r * 0.27);
-        ctx.lineTo(cx + r * 0.16, cy - r * 0.17);
+        ctx.moveTo(cx - r * 0.6, cy - r * 0.4);
+        ctx.lineTo(cx - r * 0.12, cy - r * 0.2);
+        ctx.moveTo(cx + r * 0.6, cy - r * 0.4);
+        ctx.lineTo(cx + r * 0.12, cy - r * 0.2);
         ctx.stroke();
-        openEyes(0.03, 0.1, 0.155, true);
-        // 眼中高光小点（更有神）
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-        for (const sgn of [-1, 1]) { ctx.beginPath(); ctx.arc(cx + sgn * r * 0.27, cy + r * 0.09, r * 0.03, 0, Math.PI * 2); ctx.fill(); }
       }
-      // 自信的微笑（嘴角上扬）
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = lw * 1.1;
+      // 下撇的嘴（气鼓鼓的不高兴）
+      ctx.strokeStyle = '#9a4a10';
+      ctx.lineWidth = lw * 1.65;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(cx - r * 0.34, cy + r * 0.4);
-      ctx.quadraticCurveTo(cx - r * 0.02, cy + r * 0.66, cx + r * 0.38, cy + r * 0.34);
+      ctx.moveTo(cx - r * 0.36, cy + r * 0.64);
+      ctx.quadraticCurveTo(cx - r * 0.04, cy + r * 0.36, cx + r * 0.37, cy + r * 0.62);
       ctx.stroke();
-      ctx.lineWidth = lw * 0.8;
-      ctx.beginPath();
-      ctx.moveTo(cx + r * 0.38, cy + r * 0.34);
-      ctx.lineTo(cx + r * 0.46, cy + r * 0.27);
-      ctx.stroke();
+    } else if (expr === 'blaze') {
     } else if (expr === 'blaze') {
       // 火焰塔专属表情「熔炉脸」：斜挑凶眉 + 燃烧的火焰瞳孔（火苗外冒）+ 张开的熔炉大口（炉火翻涌）
       ctx.strokeStyle = ink;
@@ -10711,14 +10738,14 @@
     ctx.restore();
   }
 
-  // 队首英雄：4 名英雄有各自的表情形象
+  // 队首英雄：4 名英雄有各自的表情形象（默认英雄「蓝波」原刺客）
   //   指挥官（正常）：墨镜 + 大檐军帽 + 金星帽徽 + 金环
-  //   刺客（默认英雄 · 现代士兵）：战术头盔 + 护目镜 + 夜视仪底座 + 战术耳机 + 迷彩领口 + 青色光环
+  //   蓝波（默认英雄 · 原刺客）：红头带（右上角打结 + 两条飘带）+ 粗棕怒眉 + 大白眼棕瞳 + 下撇嘴 + 暖红光环
   //   爆破鬼才（疯狂）：乱翘刺猬头 + 额头护目镜 + 一大一小血丝眼 + 咧嘴狂笑 + 烟灰印 + 橙色光环
   //   神枪手（冷静）：银白短发 + 单眼瞄准镜片（青色十字准星）+ 狭长眼 + 直线嘴 + 冰蓝光环
   function drawCommander(t, cx, cy, r, dying, shielded, gun) {
     const hero = heroById(G.hero).id;
-    const aura = hero === 'assassin' ? '110, 230, 200' : hero === 'demolition' ? '255, 140, 50' : hero === 'sharpshooter' ? '110, 200, 255' : '255, 212, 94';
+    const aura = hero === 'assassin' ? '255, 110, 90' : hero === 'demolition' ? '255, 140, 50' : hero === 'sharpshooter' ? '110, 200, 255' : '255, 212, 94';
     // 气场光环（颜色随英雄变化）
     if (!dying) {
       drawHeroAura(t, cx, cy, r, aura);
@@ -10774,144 +10801,52 @@
       ctx.fill();
       ctx.stroke();
     } else if (hero === 'assassin') {
-      // ---- 默认英雄「刺客」：现代士兵表情（战术头盔 + 护目镜 + 夜视仪底座 + 战术耳机 + 迷彩领口） ----
-      // 脸（坚定有神的双眼 + 自信微笑）
+      // ---- 默认英雄「蓝波」：红头带怒脸（红头带绕过额头 + 右上角打结、两条飘带向右上飘；怒眉大眼撇嘴） ----
       ctx.save();
-      ctx.shadowColor = 'rgba(125, 255, 224, 0.45)';
+      ctx.shadowColor = 'rgba(255, 100, 90, 0.45)';
       ctx.shadowBlur = 10;
-      drawQQFace(cx, cy, r, squadFaceExpr('soldier'), t, null);
+      drawQQFace(cx, cy, r, squadFaceExpr('rambo'), t, null);
       ctx.restore();
-      // 下巴托带（头盔两侧沿脸颊收向下巴）
-      ctx.strokeStyle = '#1a241f';
-      ctx.lineWidth = Math.max(1.4, r * 0.095);
-      ctx.lineCap = 'round';
+      // 红头带：沿头顶绕过额头的弧形布带（外沿略超出脸盘）
+      const hb = ctx.createLinearGradient(cx, cy - r * 1.12, cx, cy - r * 0.38);
+      hb.addColorStop(0, '#ff5a4f');
+      hb.addColorStop(0.5, '#e6262e');
+      hb.addColorStop(1, '#a5121f');
+      ctx.fillStyle = hb;
       ctx.beginPath();
-      ctx.moveTo(cx - r * 0.9, cy - r * 0.1);
-      ctx.quadraticCurveTo(cx - r * 0.76, cy + r * 0.56, cx - r * 0.16, cy + r * 0.9);
-      ctx.moveTo(cx + r * 0.9, cy - r * 0.1);
-      ctx.quadraticCurveTo(cx + r * 0.76, cy + r * 0.56, cx + r * 0.16, cy + r * 0.9);
-      ctx.stroke();
-      // 现代战术头盔（哑光橄榄绿盔体）
-      const hg = ctx.createLinearGradient(cx, cy - r * 1.34, cx, cy - r * 0.2);
-      hg.addColorStop(0, '#667f68');
-      hg.addColorStop(0.5, '#32463a');
-      hg.addColorStop(1, '#18241e');
-      ctx.fillStyle = hg;
-      ctx.beginPath();
-      ctx.moveTo(cx - r * 1.1, cy - r * 0.3);
-      ctx.quadraticCurveTo(cx - r * 1.18, cy - r * 1.34, cx, cy - r * 1.34);
-      ctx.quadraticCurveTo(cx + r * 1.18, cy - r * 1.34, cx + r * 1.1, cy - r * 0.3);
-      ctx.quadraticCurveTo(cx + r * 0.58, cy - r * 0.6, cx, cy - r * 0.62);
-      ctx.quadraticCurveTo(cx - r * 0.58, cy - r * 0.6, cx - r * 1.1, cy - r * 0.3);
+      ctx.arc(cx, cy, r * 1.07, Math.PI + 0.3, Math.PI * 2 - 0.3, false); // 外弧：左 → 头顶 → 右
+      ctx.arc(cx, cy, r * 0.76, Math.PI * 2 - 0.4, Math.PI + 0.4, true); // 内弧：右 → 头顶 → 左（反向闭合）
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(5, 12, 10, 0.85)';
+      ctx.strokeStyle = 'rgba(96, 8, 16, 0.88)';
       ctx.lineWidth = 1.2;
       ctx.stroke();
-      // 盔顶高光
-      ctx.strokeStyle = 'rgba(210, 240, 220, 0.4)';
-      ctx.lineWidth = Math.max(1, r * 0.075);
+      // 头带高光
+      ctx.strokeStyle = 'rgba(255, 196, 186, 0.55)';
+      ctx.lineWidth = Math.max(1, r * 0.07);
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(cx - r * 0.72, cy - r * 1.0);
-      ctx.quadraticCurveTo(cx - r * 0.2, cy - r * 1.2, cx + r * 0.32, cy - r * 1.14);
+      ctx.arc(cx, cy, r * 0.93, Math.PI + 0.62, Math.PI + 1.42);
       ctx.stroke();
-      // 盔沿（深色护边）
-      ctx.strokeStyle = '#0e1714';
-      ctx.lineWidth = Math.max(1.6, r * 0.13);
-      ctx.beginPath();
-      ctx.moveTo(cx - r * 1.04, cy - r * 0.42);
-      ctx.quadraticCurveTo(cx - r * 0.56, cy - r * 0.68, cx, cy - r * 0.7);
-      ctx.quadraticCurveTo(cx + r * 0.56, cy - r * 0.68, cx + r * 1.04, cy - r * 0.42);
-      ctx.stroke();
-      // 护目镜（推在盔沿上方：金色镜框 + 青蓝反光镜片）
-      ctx.save();
-      const gy = cy - r * 0.56;
-      ctx.fillStyle = '#1b2624';
-      roundRectPath(cx - r * 1.06, gy - r * 0.2, r * 2.12, r * 0.42, r * 0.15);
-      ctx.fill();
-      const lens = ctx.createLinearGradient(cx, gy - r * 0.16, cx, gy + r * 0.16);
-      lens.addColorStop(0, '#d8fbff');
-      lens.addColorStop(0.45, '#39b9d8');
-      lens.addColorStop(1, '#0c4a63');
-      ctx.fillStyle = lens;
-      roundRectPath(cx - r * 0.9, gy - r * 0.13, r * 1.8, r * 0.28, r * 0.1);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-      ctx.beginPath();
-      ctx.ellipse(cx - r * 0.4, gy - r * 0.05, r * 0.3, r * 0.05, -0.06, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffd166';
-      ctx.lineWidth = Math.max(1, r * 0.06);
-      roundRectPath(cx - r * 0.9, gy - r * 0.13, r * 1.8, r * 0.28, r * 0.1);
-      ctx.stroke();
-      ctx.restore();
-      // 夜视仪底座（额头正中）
-      ctx.fillStyle = '#1e2a27';
-      roundRectPath(cx - r * 0.22, cy - r * 1.12, r * 0.44, r * 0.3, r * 0.08);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(8, 14, 12, 0.9)'; ctx.lineWidth = 1;
-      roundRectPath(cx - r * 0.22, cy - r * 1.12, r * 0.44, r * 0.3, r * 0.08); ctx.stroke();
-      ctx.fillStyle = '#ffd166';
-      ctx.beginPath(); ctx.arc(cx, cy - r * 0.97, r * 0.055, 0, Math.PI * 2); ctx.fill();
-      // 盔侧金色军衔标（V 形臂章）
-      ctx.strokeStyle = '#ffd166';
-      ctx.lineWidth = Math.max(1.2, r * 0.07);
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      for (let k = 0; k < 2; k++) {
+      // 右上角的结 + 两条飘带（飘带先画，压在结下面）
+      const kx = cx + r * 0.88, ky = cy - r * 0.64;
+      const tail = (q1x, q1y, tx, ty, q2x, q2y, bx, by) => {
         ctx.beginPath();
-        ctx.moveTo(cx + r * 0.4, cy - r * (1.02 - k * 0.17));
-        ctx.lineTo(cx + r * 0.56, cy - r * (0.86 - k * 0.17));
-        ctx.lineTo(cx + r * 0.72, cy - r * (1.02 - k * 0.17));
-        ctx.stroke();
-      }
-      // 战术耳机（两侧耳罩）
-      for (const sgn of [-1, 1]) {
-        const ex = cx + sgn * r * 1.04, ey = cy + r * 0.06;
-        const eg = ctx.createLinearGradient(ex, ey - r * 0.26, ex, ey + r * 0.26);
-        eg.addColorStop(0, '#3a4a44'); eg.addColorStop(1, '#141d1a');
-        ctx.fillStyle = eg;
-        roundRectPath(ex - r * 0.17, ey - r * 0.26, r * 0.34, r * 0.52, r * 0.13);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(5, 10, 8, 0.85)'; ctx.lineWidth = 1;
-        roundRectPath(ex - r * 0.17, ey - r * 0.26, r * 0.34, r * 0.52, r * 0.13); ctx.stroke();
-      }
-      // 右耳罩上的青色指示灯
-      ctx.fillStyle = '#7dffe0';
-      ctx.beginPath(); ctx.arc(cx + r * 1.04, cy + r * 0.02, r * 0.06, 0, Math.PI * 2); ctx.fill();
-      // 麦克风杆（从右耳罩弯到嘴角旁）
-      ctx.strokeStyle = '#1b2623';
-      ctx.lineWidth = Math.max(1.3, r * 0.09);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx + r * 0.98, cy + r * 0.3);
-      ctx.quadraticCurveTo(cx + r * 0.82, cy + r * 0.64, cx + r * 0.56, cy + r * 0.62);
-      ctx.stroke();
-      ctx.fillStyle = '#26342f';
-      ctx.beginPath();
-      ctx.ellipse(cx + r * 0.5, cy + r * 0.61, r * 0.13, r * 0.085, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-      // 迷彩战术领口（下颌下方的护肩）
-      const cg = ctx.createLinearGradient(cx, cy + r * 0.8, cx, cy + r * 1.42);
-      cg.addColorStop(0, '#48604f');
-      cg.addColorStop(1, '#18241e');
-      ctx.fillStyle = cg;
-      ctx.beginPath();
-      ctx.moveTo(cx - r * 1.0, cy + r * 1.42);
-      ctx.quadraticCurveTo(cx - r * 0.94, cy + r * 0.92, cx - r * 0.36, cy + r * 0.9);
-      ctx.lineTo(cx + r * 0.36, cy + r * 0.9);
-      ctx.quadraticCurveTo(cx + r * 0.94, cy + r * 0.92, cx + r * 1.0, cy + r * 1.42);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(5, 12, 10, 0.85)'; ctx.lineWidth = 1.2; ctx.stroke();
-      // 领口迷彩斑块
-      ctx.fillStyle = 'rgba(120, 160, 110, 0.55)';
-      ctx.beginPath(); ctx.ellipse(cx - r * 0.46, cy + r * 1.2, r * 0.16, r * 0.08, -0.4, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(cx + r * 0.48, cy + r * 1.16, r * 0.13, r * 0.07, 0.35, 0, Math.PI * 2); ctx.fill();
-      // 胸前青色身份灯
-      ctx.fillStyle = '#7dffe0';
-      roundRectPath(cx - r * 0.17, cy + r * 1.2, r * 0.34, r * 0.1, r * 0.05);
-      ctx.fill();
+        ctx.moveTo(kx, ky);
+        ctx.quadraticCurveTo(cx + r * q1x, cy + r * q1y, cx + r * tx, cy + r * ty);
+        ctx.quadraticCurveTo(cx + r * q2x, cy + r * q2y, cx + r * bx, cy + r * by);
+        ctx.closePath();
+        ctx.fillStyle = hb; ctx.fill();
+        ctx.strokeStyle = 'rgba(96, 8, 16, 0.88)'; ctx.lineWidth = 1.1; ctx.stroke();
+      };
+      tail(1.06, -1.08, 1.26, -1.34, 1.46, -1.26, 1.34, -0.9);   // 向右上翘的飘带
+      tail(1.2, -0.74, 1.52, -0.62, 1.62, -0.42, 1.28, -0.44);   // 向右平飘的飘带
+      // 结
+      ctx.fillStyle = '#d81f28';
+      ctx.strokeStyle = 'rgba(96, 8, 16, 0.9)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.ellipse(kx, ky, r * 0.23, r * 0.17, -0.55, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 170, 160, 0.55)';
+      ctx.beginPath(); ctx.ellipse(kx - r * 0.05, ky - r * 0.04, r * 0.09, r * 0.05, -0.55, 0, Math.PI * 2); ctx.fill();
     } else if (hero === 'demolition') {
       // ---- 爆破鬼才：疯狂（乱翘刺猬头 + 额头护目镜 + 血丝眼狂笑 + 烟灰印） ----
       ctx.shadowColor = 'rgba(255, 150, 60, 0.6)';
@@ -13865,7 +13800,7 @@
     const heroDef = heroById(G.hero);
     if (G.hero === 'commander') parts.push(`<span class="buff hero" title="指挥官：每营救 4 个人质，额外发现 1 个特殊人质">${heroDef.icon} ${G.rescueProgress % 4}/4</span>`);
     else parts.push(`<span class="buff hero" title="出战英雄：${escHtml(heroDef.name)}">${heroDef.icon}</span>`);
-    if (G.hero === 'assassin' && G.chain > 0) parts.push(`<span class="buff chain" title="刺客连斩层数">🗡️ ×${G.chain}</span>`);
+    if (G.hero === 'assassin' && G.chain > 0) parts.push(`<span class="buff chain" title="蓝波连斩层数">🗡️ ×${G.chain}</span>`);
     if (G.carriedBomb) parts.push(`<span class="buff bombdelay" title="身上的炸弹倒计时">💣 ${(Math.max(0, G.carriedBomb.t) / 1000).toFixed(1)}s</span>`);
     if (G.permSlow > 0) parts.push(`<span class="buff perm" title="永久减速层数">🐌 ×${G.permSlow}</span>`);
     if (G.slowMs > 0) parts.push(`<span class="buff slow" title="减速敌人剩余时间（敌方单位/炮塔射速/堡垒技能/敌方子弹变慢，我方不受影响）">🐢 ${(Math.ceil(G.slowMs / 100) / 10).toFixed(1)}s</span>`);
@@ -14039,7 +13974,7 @@
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：月光森林章节 600 分刷新（第一只 15 血、强化形态 25 血）；其他地图 600 分刷新（第一只 20 血、强化形态 30 血）；4×4 · 刷新前先全屏警报；击败后再获得 600+100×轮次 分刷新下一轮；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>角色系统</b>：默认角色刺客；每通关一张地图（场景）解锁一个新角色：月光森林→指挥官、黄沙荒漠→爆破鬼才、熔岩火山→神枪手。每次开始游戏后（有多个角色可选时）在角色选择界面选择一次出战角色，本次冒险内生效。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（×2 翻倍 / 工程师 / 铁头 / 减速 轮换不重复）；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>角色系统</b>：默认角色蓝波（红头带怒脸，原刺客）；每通关一张地图（场景）解锁一个新角色：月光森林→指挥官、黄沙荒漠→爆破鬼才、熔岩火山→神枪手。每次开始游戏后（有多个角色可选时）在角色选择界面选择一次出战角色，本次冒险内生效。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、蓝波（愤怒·红头带怒脸）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（×2 翻倍 / 工程师 / 铁头 / 减速 轮换不重复）；蓝波：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「蓝波·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   // ====================== 主界面美术素材（内联 SVG：金币 / 钻石 / 宝箱 / 各章节浮空岛插画） ======================
@@ -14596,6 +14531,7 @@
       case 'double_up': return '×2 概率 +' + boostVal(id, 3, lv) + '% · 额外 +' + boostVal(id, 1, lv) + ' 兵';
       case 'rescue_plus': return '每 5 人 +' + boostVal(id, 1, lv) + ' 人质';
       case 'block_timer': return '每 15 秒 +' + boostVal(id, 1, lv) + ' 格挡';
+      case 'rambo_arc': return '攻击朝向 ' + RAMBO_ARC_DEG + '° → ' + RAMBO_ARC_UPGRADED_DEG + '°';
     }
     return '';
   }
@@ -14605,9 +14541,10 @@
     const cardHtml = (id, i) => {
       const m = BOOST_META[id];
       if (m) {
-        const cur = (a.b && a.b[id]) | 0, next = Math.min(BOOST_MAX_LV, cur + 1);
-        const lvTag = next >= BOOST_MAX_LV ? ('Lv.' + next + ' 满') : ('Lv.' + next);
-        return `<button type="button" class="lu-card${next >= BOOST_MAX_LV ? ' max' : ''}" id="ovBoost_${i}">
+        const maxLv = boostMaxLv(id);
+        const cur = (a.b && a.b[id]) | 0, next = Math.min(maxLv, cur + 1);
+        const lvTag = next >= maxLv ? ('Lv.' + next + ' 满') : ('Lv.' + next);
+        return `<button type="button" class="lu-card${next >= maxLv ? ' max' : ''}" id="ovBoost_${i}">
           <span class="lu-ic">${m.icon}</span>
           <span class="lu-name">${m.name}</span>
           <span class="lu-lv">${lvTag}</span>
