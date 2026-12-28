@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v69'; // v69: Rambo face polished (yellow dome + forehead bandana strip + knot + fluttering tails, bigger eyes, thicker brows); no rule/mechanic text in the battlefield (rule popups filtered, start prompt removed); rest/back-to-title buttons same spec as next/retry; scorpion charge windup +0.5s; slow-hostage self-slow 5%/tier and never slower than initial speed; richer loading/title scene (hill, radar rings, sparks, floating icons, corner brackets, more characters)
+const CACHE = 'snake-squad-pwa-v70'; // v70: chapter 1 lower half (1-2) easier — hounds rarer (25%→12%, max 2 on field, none in reinforcement waves) and slower (230→300ms per step); fortress boss casts skills less often (3000→4500ms gap) in 1-2 only
 const ASSETS = [
   './snake-mines.html',
   './index.html',

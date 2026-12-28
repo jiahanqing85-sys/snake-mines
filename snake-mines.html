@@ -1364,6 +1364,15 @@
   const HOUND_STEP_MS = 230;        // 猎犬怪：每走一格的基础间隔（巡逻兵 430ms，明显更快）
   const HOUND_SPAWN_CHANCE = 0.5;   // 阶段 3（击败第二个堡垒后）：巡逻兵刷新时变成猎犬怪的概率
   const HOUND_SPAWN_CHANCE_P2 = 0.25; // 阶段 2（击败第一个堡垒后）：降低猎犬比例（原 50% → 25%）
+  // ---- 第一章下篇（1-2）难度下调：猎犬更少、更慢；堡垒释放技能的间隔更长 ----
+  const FOREST12_HOUND_CHANCE = 0.12;   // 1-2：巡逻兵刷新时变成猎犬的概率（原 25% → 12%）
+  const FOREST12_HOUND_CAP = 2;         // 1-2：场上同时最多 2 只猎犬（已达上限时新刷的是普通巡逻兵）
+  const FOREST12_HOUND_STEP_MS = 300;   // 1-2：猎犬每走一格的间隔（原 230ms → 300ms，速度约降 23%）
+  const FOREST12_BOSS_SKILL_GAP = 4500; // 1-2：堡垒两次技能之间的间隔（原 3000ms → 4500ms，频率约降 1/3）
+  // 是否处于「第一章下篇」（1-2）的第 2 阶段：1-2 关卡本身，或第一章连战进入下篇阶段后
+  function isForest12() { return G.mode !== 'level' && (G.chapterIdx === 1 || !!(G.chapterLinked && G.chapterIdx === 0 && (G.bossKills || 0) >= 1)); }
+  function houndStepMs() { return isForest12() ? FOREST12_HOUND_STEP_MS : HOUND_STEP_MS; }
+  function houndFieldCount() { let c = 0; for (const r of G.roamers) if (r.kind === 'hound' || r.kind === 'scorpion') c++; return c; }
   const HOUND_SCORE = 30;           // 猎犬怪击杀得分
   // ---- 火焰塔（防御塔：第 2 个堡垒「更强形态」被击败后才出现） ----
   const FLAME_HP = 2;               // 火焰塔耐久：狙击弹 2 发 / 炸弹 1 下 / 强攻需兵力 > 2（消耗 2 兵）/ 刺客可斩杀 1 血残塔
@@ -2422,7 +2431,7 @@
   }
   // 巡逻兵 / 猎犬怪的击杀得分与移动间隔
   function roamerScore(r) { return r && (r.kind === 'hound' || r.kind === 'scorpion') ? HOUND_SCORE : 20; }
-  function roamerStepBase(r) { return r && (r.kind === 'hound' || r.kind === 'scorpion') ? HOUND_STEP_MS : ROAMER_STEP_MS; }
+  function roamerStepBase(r) { return r && (r.kind === 'hound' || r.kind === 'scorpion') ? houndStepMs() : ROAMER_STEP_MS; }
   function roamerName(r) { return r && r.kind === 'hound' ? '猎犬' : (r && r.kind === 'scorpion' ? '小蝎子' : ''); }
   // 刺客斩杀刀光：记录一道新月形斩痕特效（大号用于斩杀堡垒），并迸溅冷色火花
   function addSlashFx(cx, cy, big) {
@@ -2900,6 +2909,7 @@
   }
   // 猎犬怪出现概率：阶段 1 不出；阶段 2 为 25%；阶段 3 起为 50%
   function houndSpawnChance() {
+    if (isForest12()) return FOREST12_HOUND_CHANCE; // 第一章下篇：猎犬比例更低
     const ph = gamePhase();
     if (ph <= 0) return 0;
     return ph === 1 ? HOUND_SPAWN_CHANCE_P2 : HOUND_SPAWN_CHANCE;
@@ -2910,6 +2920,7 @@
     if (!cell) return false;
     // 击败第一个堡垒后：巡逻兵刷新时按阶段概率变成移动更快的「猎犬怪」（沙漠地图里由小蝎子代替）
     let kind = (G.bossDefeated && Math.random() < houndSpawnChance()) ? 'hound' : 'roamer';
+    if (kind === 'hound' && isForest12() && houndFieldCount() >= FOREST12_HOUND_CAP) kind = 'roamer'; // 1-2：场上猎犬已达上限 → 改刷普通巡逻兵
     if (kind === 'hound' && G.mapTheme === 'desert') kind = 'scorpion';
     const r = {
       x: cell.x, y: cell.y, px: cell.x, py: cell.y, kind: kind,
@@ -5503,7 +5514,7 @@
     return out;
   }
   // ---- 堡垒形态参数（tier 1 = 初始堡垒；tier 2 = 2000 分出现的更强形态） ----
-  function bossSkillGap(b) { if (b.mini) return 5200; return b.tier === 2 ? BOSS_T2_SKILL_GAP : BOSS_SKILL_GAP; }
+  function bossSkillGap(b) { if (b.mini) return 5200; if (isForest12()) return FOREST12_BOSS_SKILL_GAP; return b.tier === 2 ? BOSS_T2_SKILL_GAP : BOSS_SKILL_GAP; }
   function bossArmorEvery(b) { if (b.mini) return 9999; return b.tier === 2 ? BOSS_T2_ARMOR_ATTACKS : BOSS_ARMOR_ATTACKS; }
   function bossGunShots(b) { if (b.mini) return 4; return b.tier === 2 ? BOSS_T2_GUN_SHOTS : BOSS_GUN_SHOTS; }
   function bossGunSpread(b) { if (b.mini) return 0.9; return b.tier === 2 ? BOSS_T2_GUN_SPREAD : BOSS_GUN_SPREAD; }
@@ -6678,7 +6689,7 @@
       const next = roamerNextStep(r);
       r.px = r.x; r.py = r.y;
       if (next) { r.x = next.x; r.y = next.y; }
-      r.stepMs = (r.kind === 'hound' || r.kind === 'scorpion') ? (HOUND_STEP_MS + Math.random() * 50) : (ROAMER_STEP_MS + Math.random() * 90);
+      r.stepMs = (r.kind === 'hound' || r.kind === 'scorpion') ? (houndStepMs() + Math.random() * 50) : (ROAMER_STEP_MS + Math.random() * 90);
       r.moveTimer = r.stepMs;
 
       // 小蝎子：移动经过普通人质 → 将其击杀（自己不会死亡）
@@ -7074,7 +7085,7 @@
     if (G.waveCounts[phase] >= WAVE_MAX_PER_PHASE) return 0;
     const n = WAVE_SIZES[phase] || 3;
     // 不会刷出不符合阶段的巡逻兵：只有阶段 2/3 且已击败堡垒1 才会出现猎犬怪
-    const allowHound = phase >= 1 && G.bossDefeated;
+    const allowHound = phase >= 1 && G.bossDefeated && !isForest12(); // 1-2：增援波里不混猎犬
     let spawned = 0;
     for (let k = 0; k < n; k++) {
       const cell = pickWaveSpot();
