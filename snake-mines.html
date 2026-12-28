@@ -1421,7 +1421,7 @@
   const ROCKET_HIT_R = 18;        // 命中判定距离（px）
   const BASE_STEP = 240;      // 初始移动间隔 ms（降低初始移速：190 → 240，起步更慢）
   const MIN_STEP = 130;       // 最快移动间隔 ms（降低最高移速：90 → 130）
-  const SPEED_GAIN_PER_RESCUE = 1.5; // 每救出一人提速的毫秒数（越小速度增长越慢）
+  const SPEED_GAIN_PER_RESCUE = 3;   // 每救出一人提速的毫秒数（1.5 → 3：每次救人质的提速幅度翻倍；初始 240ms，救 37 人到最快 130ms）
 
   // ---- BOSS-A ----
   const BOSS_SCORE = 600;         // 第一个堡垒：累计达到 600 分刷新（加快单局节奏）
