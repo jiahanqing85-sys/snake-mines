@@ -154,6 +154,27 @@
   .battle-hud .bh-troops b { color: #7dffe0; }
   .battle-hud .bh-troops.ok b { color: #3ef0c0; }
   .battle-hud .bh-troops.low b { color: #ff9a8f; }
+  /* 战场下方状态条：左侧经验条 / 右侧血量 */
+  .field-status { display: none; width: 100%; max-width: 720px; margin: 2px auto 0; padding: 0 6px; box-sizing: border-box; align-items: center; justify-content: space-between; gap: 10px; }
+  .field-status.show { display: flex; }
+  .fs-xp { flex: 1 1 auto; min-width: 0; max-width: 62%; display: flex; flex-direction: column; gap: 3px; }
+  .fs-xp-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 900; color: #d8e6ff; text-shadow: 0 1px 2px rgba(0, 0, 0, .85); white-space: nowrap; }
+  .fs-xp-lv { color: #ffe066; }
+  .fs-xp-txt { color: #b9c9ee; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
+  .fs-xp-bar { height: 9px; border-radius: 999px; background: rgba(6, 12, 26, .82); border: 1.5px solid rgba(150, 190, 255, .38); overflow: hidden; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .5); }
+  .fs-xp-bar i { display: block; height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #3ef0c0, #7dffe0 55%, #fff3b0); box-shadow: 0 0 8px rgba(125, 255, 224, .7); transition: width .25s ease; }
+  .fs-hp { flex: none; display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: rgba(8, 14, 36, .78); border: 1.5px solid rgba(255, 130, 150, .5); box-shadow: 0 2px 0 rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .15); white-space: nowrap; }
+  .fs-hp-label { font-size: 11px; font-weight: 900; color: #ff9aa8; letter-spacing: .04em; }
+  .fs-hp-hearts { font-size: 14px; letter-spacing: 1px; line-height: 1; }
+  /* 标题界面（loading 完成后）：只显示【新游戏】和【继续游戏】（有存档时） */
+  .title-scene { position: relative; width: 100%; height: 100%; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; box-sizing: border-box; }
+  .title-badge { font-size: 64px; line-height: 1; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .55)); }
+  .title-name { margin: 0; font-size: clamp(30px, 8vw, 46px); font-weight: 900; letter-spacing: .08em; color: #fff6d8; text-shadow: 0 3px 0 #8a3a10, 0 6px 18px rgba(0, 0, 0, .65), 0 0 26px rgba(255, 190, 80, .45); }
+  .title-sub { font-size: 11px; font-weight: 800; letter-spacing: .42em; color: #ffe6a8; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); margin-top: -4px; }
+  .title-btns { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 18px; width: 100%; max-width: 300px; }
+  .title-btns .btn-start { min-width: 220px; margin-top: 0; }
+  .title-btns .btn-start.alt { background: linear-gradient(180deg, #7fd8ff 0%, #3b8fe0 50%, #1f5fb8 100%); box-shadow: 0 5px 0 #123c7a, 0 12px 20px -8px rgba(0, 0, 0, .7), inset 0 2px 0 rgba(255, 255, 255, .45); }
+  .title-note { font-size: 11px; font-weight: 700; color: #ffcf9a; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); opacity: .92; }
   /* 教官对话框：紧贴在战场正下方、与棋盘同宽（位置由 placeDialogueBox() 按战场实际位置动态计算）；
      打开时隐藏底部摇杆与页脚提示，避免控件透出来干扰阅读 */
   .dialogue-box {
@@ -588,6 +609,11 @@
       box-shadow: 0 0 0 1px rgba(120, 170, 255, .14), 0 18px 44px -18px rgba(0, 0, 0, .85), 0 0 60px -30px rgba(62, 240, 192, .45);
     }
     .battle-hud { display: flex; }
+    .field-status { order: 1; flex: none; padding: 0 10px; gap: 8px; margin: 0 auto; max-width: 100%; }
+    .fs-xp { max-width: 60%; }
+    .fs-xp-top { font-size: 10.5px; }
+    .fs-hp { padding: 2px 8px; }
+    .fs-hp-hearts { font-size: 12px; }
     .overlay {
       position: fixed; inset: 0; z-index: 40; border-radius: 0;
       padding: calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 8px);
@@ -1069,6 +1095,18 @@
     <div id="overlay" class="overlay"></div>
   </div>
 
+  <!-- 战场下方状态条：左侧角色经验条 / 右侧角色血量（剩余生命） -->
+  <div class="field-status" id="fieldStatus">
+    <div class="fs-xp" title="经验条：每获得 400 + 200 × 已升级次数 × 1.1^已升级次数 分升 1 级，暂停战斗并三选一获得永久能力">
+      <div class="fs-xp-top"><span class="fs-xp-lv" id="fsXpLv">⬆ Lv.0</span><span class="fs-xp-txt" id="fsXpTxt">经验 0/400</span></div>
+      <div class="fs-xp-bar"><i id="fsXpFill"></i></div>
+    </div>
+    <div class="fs-hp" title="角色血量（剩余生命）：每次阵亡消耗 1 条，耗尽后从第一章重新开始">
+      <span class="fs-hp-label">血量</span>
+      <span class="fs-hp-hearts" id="fsHpHearts">❤️❤️❤️</span>
+    </div>
+  </div>
+
   <!-- 临时功能按钮：新玩家未完成全部教学关卡时显示，点击一键跳过全部教学进入主界面 -->
   <button type="button" id="skipTutorialBtn" class="skip-tutorial-btn" title="临时功能：跳过全部新手教学，直接进入第一章上篇">⏭ 跳过教学</button>
 
@@ -1298,6 +1336,13 @@
   const DEATH_ANIM_MS = 2000;       // 部队覆灭到弹出结算界面的时长（倒下 + 暗幕渐入）
   // ---- 过关喝彩演出 ----
   const VICTORY_ANIM_MS = 2600;     // 关卡胜利后播放喝彩特效的时长（播完才弹出结算面板）
+  // ---- 关卡胜利撤离演出：战场清场 → 部队变胜利表情 → 飞机飞到 Boss 位置 → 部队登机 → 飞机飞走 → 胜利特效与结算 ----
+  const VFLY_IN_MS = 950;           // 飞机飞入并悬停在 Boss 位置
+  const VFLY_BOARD_MS = 900;        // 部队依次登机
+  const VFLY_OUT_START = VFLY_IN_MS + VFLY_BOARD_MS; // 1850ms 起飞机飞走
+  const VFLY_OUT_MS = 950;          // 飞机飞走时长
+  const VFLY_TOTAL = VFLY_OUT_START + VFLY_OUT_MS;   // 2800ms 后进入胜利喝彩特效与结算
+  const SCENE_HERO_UNLOCK = ['commander', 'demolition', 'sharpshooter']; // 通关第 1/2/3 张地图（月光森林/黄沙荒漠/熔岩火山）分别解锁的角色
   // ---- 火海（火焰塔烧到草丛） ----
   const BURN_BUSH_MS = 6500;        // 草丛被点燃后火海持续时间
   const BURN_TICK_MS = 450;         // 站在火海里每隔 0.45 秒减 1 名士兵（铁头可挡）
@@ -1421,6 +1466,11 @@
   const mTroopsEl = document.getElementById('mTroops');
   const mTroopsWrap = document.getElementById('mTroopsWrap');
   const buffsEl = document.getElementById('buffs');
+  const fieldStatusEl = document.getElementById('fieldStatus');
+  const fsXpLvEl = document.getElementById('fsXpLv');
+  const fsXpTxtEl = document.getElementById('fsXpTxt');
+  const fsXpFillEl = document.getElementById('fsXpFill');
+  const fsHpHeartsEl = document.getElementById('fsHpHearts');
 
   // ====================== 画布适配 ======================
   function fitCanvas() {
@@ -1621,6 +1671,17 @@
     const h = heroById(id);
     return h.cost <= 0 || heroesUnlockedList().indexOf(id) >= 0;
   }
+  // 通关一张地图（场景）解锁一个新角色：第 1/2/3 张地图 → 指挥官 / 爆破鬼才 / 神枪手（永久解锁）
+  function unlockHeroByScene(group) {
+    const id = SCENE_HERO_UNLOCK[group | 0];
+    if (!id) return null;
+    const list = heroesUnlockedList();
+    if (list.indexOf(id) >= 0) return null; // 已解锁
+    list.push(id);
+    try { localStorage.setItem(HEROES_KEY, JSON.stringify(list)); } catch (e) { /* ignore */ }
+    return heroById(id);
+  }
+  function unlockedHeroes() { return HEROES.filter(h => heroUnlocked(h.id)); }
   // 消耗钻石解锁新英雄
   function heroUnlockWithGems(id) {
     const h = heroById(id);
@@ -2051,6 +2112,12 @@
     chapterLinked: false, // 章节连战模式：上下篇连在一起的一局（上篇第 1 阶段 → 击败 boss1 → 下篇第 2 阶段 → 击败 boss2 全章通关）
     advRun: false,    // 冒险模式（连续关卡）：教学结束后从第一章上篇一路连闯 6 关，每关继承上一关结束时的部队；阵亡消耗 1 条命
     advInherited: false, // 本关开局是否继承了上一关的部队（用于开局飘字提示）
+    pendingStart: null,  // 标题界面点「新游戏 / 继续游戏」后待执行的开始目标：{ type:'tutorial', level } | { type:'adv', stage, a }
+    lastBossCenter: null, // 最近一次击败 Boss 的位置（画布像素坐标，含墙偏移）：关卡胜利后飞机飞到这里接走部队
+    vflyT: 0,            // 胜利撤离演出计时：清场 → 部队变胜利表情 → 飞机飞到 Boss 位置 → 部队登机 → 飞机飞走
+    vflyTarget: null,    // 撤离飞机悬停点（Boss 位置）
+    vflyFrom: null,      // 飞机入场起点（画布外）
+    vflyExit: null,      // 飞机飞走终点（画布外）
     pendingLevelUps: 0, // 待处理的经验升级次数（经验条满 → 暂停战斗弹出三选一）
     levelupChoices: null, // 本次升级的三个候选能力 id
     levelupPrevAwait: false, // 升级面板打开前的 awaitInput（选完后恢复）
@@ -2161,14 +2228,16 @@
     ctx.closePath();
   }
 
-  // 加分（受“击败堡垒后得分效率 +20%”倍率影响）
-  function addScore(base) {
+  // Boss 战进行中（Boss 预警或 Boss 在场）：此时新刷出的小怪被击败后我方不再获得经验
+  function bossBattleActive() { return !!(G.boss || G.bossWarn); }
+  // 加分（受“击败堡垒后得分效率 +20%”倍率影响）；opts.noXp=true 时只加分、不计经验（Boss 战期间新刷的小怪）
+  function addScore(base, opts) {
     if (levelScoreHidden()) return; // 关卡模式：除分数目标关（第 3 关）外不记录分数
     // 能力「分数加速 +15%」：冒险模式得分额外提升
     const gained = Math.round(base * (G.scoreMult || 1) * (G.advRun && G.mode !== 'level' ? boostScoreMul() : 1));
     G.score += gained;
-    // 经验条：冒险模式每获得分数累计经验，满 300 + 100×已升级次数 分即升级
-    if (G.advRun && G.mode !== 'level' && gained > 0) advAddXp(gained);
+    // 经验条：冒险模式每获得分数累计经验，满 400 + 200×已升级次数×1.1^已升级次数 分即升级（Boss 战期间新刷小怪不给经验）
+    if (G.advRun && G.mode !== 'level' && gained > 0 && !(opts && opts.noXp)) advAddXp(gained);
     if (G.chapterIdx >= 0 && G.mode !== 'level') recordChapterScore(); // 子章节：达到 400 分 → 第一个宝箱
   }
 
@@ -2631,6 +2700,7 @@
       state: 'arming', armT: ENEMY_ARM_MS,
       hp, maxHp: hp, armor, armorHp,
       shotTimer: enemyFirstShot(), flash: 0, seed: Math.random(),
+      noXp: bossBattleActive() || undefined, // Boss 战期间新刷的塔：被击败不给经验
     });
     addFloater((spot.x + ENEMY_SIZE / 2) * CELL, spot.y * CELL + 62, '⚠ 敌袭!', '#ff8a5a');
     return true;
@@ -2774,6 +2844,7 @@
       x: cell.x, y: cell.y, px: cell.x, py: cell.y, kind: kind,
       state: 'arming', armT: ROAMER_ARM_MS, hp: ROAMER_HP,
       moveTimer: 0, stepMs: ROAMER_STEP_MS, seed: Math.random(),
+      noXp: bossBattleActive() || undefined, // Boss 战期间新刷的小怪：被击败不给经验
     };
     r.stepMs = roamerStepBase(r);
     G.roamers.push(r);
@@ -2856,13 +2927,13 @@
   const LEVEL_COUNT = 4;
   const LEVELS = [
     { name: '新兵训练', desc: '从光杆司令开始：营救 10 名人质壮大部队（避开地雷与巡逻兵）', short: '营救 10 名人质',
-      chapter: '第一章 · 失联的黎明', scene: '丛林边缘 · 孤军突围', mood: [70, 150, 110] },
+      chapter: '训练场 · 第一章', scene: '新兵训练场 · 营救演练', mood: [104, 154, 96] },
     { name: '攻坚训练', desc: '击毁地图上的 3 座塔（4 血 · 高血量敌人）——需要多名士兵连续强攻', short: '击毁 3 座塔',
-      chapter: '第二章 · 增援抵达', scene: '敌军哨塔 · 连续强攻', mood: [200, 135, 70] },
+      chapter: '训练场 · 第二章', scene: '训练靶场 · 攻坚演练', mood: [196, 150, 84] },
     { name: '特殊人质与道具', desc: '解救特殊人质、使用道具，累计达到 400 分', short: '达到 400 分',
-      chapter: '第三章 · 补给站', scene: '敌军补给站 · 特殊补给', mood: [90, 155, 225] },
+      chapter: '训练场 · 第三章', scene: '训练补给区 · 道具演练', mood: [96, 150, 205] },
     { name: '堡垒', desc: '击败堡垒（12 血 · 释放技能会自损血量）；小兵照常刷新，可捡道具与特殊人质', short: '击败堡垒',
-      chapter: '终章 · 要塞决战', scene: '敌军要塞 · 最终堡垒', mood: [225, 90, 80] },
+      chapter: '训练场 · 终章', scene: '模拟战场 · 堡垒演练', mood: [212, 108, 86] },
   ];
   const LEVEL1_RESCUE_GOAL = 10;   // 第 1 关：营救 10 名人质过关（开场演出自动救 3 人）
   const LEVEL1_AUTO_RESCUE = 3;    // 开场演出自动营救人数
@@ -3080,23 +3151,52 @@
     if (rec.chests[1] < 1) { rec.chests[1] = 1; changed = true; }
     if (changed) chapterSave(cs);
   }
-  // 子章节通关（击败 Boss1 即结束）；全章连战：击败 boss2 后全章通关
-  function winChapter() {
-    if (G.state !== 'playing') return;
-    const linked = !!G.chapterLinked;
-    const adv = !!G.advRun;
-    const idx = Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0));
-    const group = SUBS[idx].group;
-    if (adv) { /* 冒险模式：过关喝彩演出结束后由 advOnStageClear 进入下一关（或最后一关 → 通关结算） */ }
-    else if (linked) markChapterLinkedCleared(group); else recordChapterBossKill();
-    G.assault = null; G.cam = null; G.boss = null; G.bossWarn = null;
-    G.cutscene = null; G.dialogue = null; G.awaitInput = false;
-    G.chapterClearInfo = { idx, linked, group, adv, advEnd: adv && idx >= SUBS.length - 1 };
-    runLogEvent('chapter_clear', { chapter: idx, linked, group, score: G.score, bossKills: G.bossKills, squad: G.snake.length });
-    runLogFinalize();
-    // 先进入过关喝彩演出状态（与关卡通关同一套礼花 + 喝彩特效），演完再切到 chapterclear 弹出结算面板
+  // ====================== 关卡胜利撤离演出 ======================
+  // 胜利后：自动清除战场敌人 → 我方部队变胜利表情 → 飞机飞到 Boss 位置 → 部队依次登机 → 飞机飞走 → 胜利喝彩特效与结算面板
+  function clearBattleEnemiesForVictory() {
+    const poof = ['#ffd166', '#ffffff', '#9dffe6'];
+    for (const e of G.enemies) burstAt((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL, poof, 10, 0.85);
+    for (const r of G.roamers) burstCell(r.x, r.y, poof, 8, 0.75);
+    if (G.boss) { const bc = bossCenterPixel(G.boss); burstAt(bc.x, bc.y, poof, 16, 1.0); }
+    G.enemies = [];
+    G.roamers = [];
+    G.bullets = [];
+    G.flameTowers = [];
+    G.mines = [];
+    G.items = [];
+    G.fireCells = [];
+    G.lavaErupt = [];
+    G.boss = null;
+    G.bossWarn = null;
+    G.assault = null;
+    G.cam = null;
+    G.cutscene = null;
+    G.dialogue = null;
+    G.awaitInput = false;
+  }
+  function beginVictoryExtraction(next) {
+    clearBattleEnemiesForVictory();
+    // 飞机悬停点：Boss 位置（未记录时用战场中央）
+    const tc = G.lastBossCenter || { x: WALL + SIZE_W / 2, y: WALL + SIZE_H / 2 - 40 };
+    const tx = Math.max(WALL + 130, Math.min(VIEW_W - WALL - 130, tc.x));
+    const ty = Math.max(WALL + 130, Math.min(VIEW_H - WALL - 130, tc.y - 26));
+    G.vflyTarget = { x: tx, y: ty };
+    const fromLeft = tx < VIEW_W / 2;
+    G.vflyFrom = { x: fromLeft ? -240 : VIEW_W + 240, y: ty - 80 };
+    G.vflyExit = { x: fromLeft ? VIEW_W + 280 : -280, y: ty - 190 };
+    G.vflyT = 0;
+    G.state = 'victoryfly';
+    G.victoryNext = next;
+    renderOverlay(); // 演出期间隐藏结算遮罩
+    updateHUD();
+  }
+  function skipVictoryFly() {
+    if (G.state === 'victoryfly') G.vflyT = VFLY_TOTAL;
+  }
+  function finishVictoryFlight() {
+    // 撤离演出结束 → 进入过关喝彩特效（礼花 + 喝彩文字），播完再弹出结算面板
+    G.vflyT = 0;
     G.state = 'levelwin';
-    G.victoryNext = 'chapterclear';
     G.victoryT = VICTORY_ANIM_MS;
     G.victoryMax = VICTORY_ANIM_MS;
     G.victorySpawnT = 0;
@@ -3105,8 +3205,34 @@
     G.shake = Math.max(G.shake, 10);
     burstAt(SIZE_W / 2, SIZE_H * 0.4, ['#ffd166', '#7dffe0', '#ffffff', '#ff8a3c'], 40, 1.5);
     sfx('victory');
-    renderOverlay(); // 演出期间隐藏结算遮罩
     updateHUD();
+  }
+  // 子章节通关（击败 Boss1 即结束）；全章连战：击败 boss2 后全章通关
+  function winChapter() {
+    if (G.state !== 'playing') return;
+    const linked = !!G.chapterLinked;
+    const adv = !!G.advRun;
+    const idx = Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0));
+    const group = SUBS[idx].group;
+    let unlockedHero = null;
+    if (adv) {
+      advCommitStageClear(idx); // 冒险模式：累计统计并保存下一关进度（下一关继承本关结束时的部队）
+      if (SUBS[idx].sub === CHAPTER_SUB_COUNT - 1) unlockedHero = unlockHeroByScene(group); // 通关一张地图（下篇）→ 解锁新角色
+    } else if (linked) {
+      markChapterLinkedCleared(group);
+      unlockedHero = unlockHeroByScene(group);
+    } else {
+      recordChapterBossKill();
+      if (SUBS[idx].sub === CHAPTER_SUB_COUNT - 1) unlockedHero = unlockHeroByScene(group);
+    }
+    G.assault = null; G.cam = null; G.boss = null; G.bossWarn = null;
+    G.cutscene = null; G.dialogue = null; G.awaitInput = false;
+    G.chapterClearInfo = { idx, linked, group, adv, advEnd: adv && idx >= SUBS.length - 1,
+      newHero: unlockedHero ? { id: unlockedHero.id, name: unlockedHero.name, icon: unlockedHero.icon } : null };
+    runLogEvent('chapter_clear', { chapter: idx, linked, group, score: G.score, bossKills: G.bossKills, squad: G.snake.length });
+    runLogFinalize();
+    // 胜利撤离演出 → 胜利喝彩特效 → 结算面板（chapterclear）
+    beginVictoryExtraction('chapterclear');
   }
   // ---- 无尽模式 = 竞技场地图：按分数获得段位评分 ----
   const ARENA_KEY = 'snake-squad-arena-v1';
@@ -3324,8 +3450,10 @@
     G.gunRecoil = null;
     G.pShots = [];
     G.shotFx = [];
-    // 英雄系统：读取当前选择的出战英雄（通关教学关卡前固定为默认英雄刺客）并重置相关状态
-    G.hero = heroSwitchUnlocked() ? lbCurrentHero() : DEFAULT_HERO;
+    // 英雄系统：读取当前选择的出战角色（开始游戏后在角色选择界面选择；未解锁则回退默认刺客）
+    G.hero = lbCurrentHero();
+    G.lastBossCenter = null;
+    G.vflyT = 0; G.vflyTarget = null; G.vflyFrom = null; G.vflyExit = null;
     G.rescueProgress = 0;
     G.cmdSpecialBag = null;
     G.chain = 0;
@@ -3361,6 +3489,7 @@
     generateBushes();
     if (G.mapTheme === 'volcano') G.bushes = []; // 火山地图没有草丛 / 仙人掌
     if (G.mapTheme === 'arena') G.bushes = []; // 竞技场没有草丛 / 仙人掌
+    if (G.mapTheme === 'training') G.bushes = []; // 训练场没有草丛 / 仙人掌
     fillHostages();
   }
 
@@ -3371,6 +3500,19 @@
   //  · 全部 6 关通关后游戏结束（通关结算面板）。
   const ADV_KEY = 'snake-squad-adventure-v1';
   const ADV_LIVES_MAX = 3; // 初始 / 每次重新开始的生命数
+  // 自动存档（每次关卡开始时写入）：记录当前应该继续的关卡（教学关 or 冒险关）
+  const RUN_KEY = 'snake-squad-run-checkpoint-v1';
+  function runCheckpointLoad() { try { const v = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return (v && v.v === 1) ? v : null; } catch (e) { return null; } }
+  function runCheckpointSave(o) { try { localStorage.setItem(RUN_KEY, JSON.stringify(Object.assign({ v: 1 }, o))); } catch (e) { /* ignore */ } }
+  function runCheckpointClear() { try { localStorage.removeItem(RUN_KEY); } catch (e) { /* ignore */ } }
+  function firstUnclearedTutorialLevel() { const c = levelsLoad().cleared; for (let i = 0; i < LEVEL_COUNT; i++) if (!c[i]) return i + 1; return LEVEL_COUNT; }
+  // 是否有可继续的存档（教学关进行中 or 冒险关未通关）
+  function hasGameSave() {
+    const cp = runCheckpointLoad();
+    if (cp && cp.mode === 'tutorial' && !tutorialDone()) return true;
+    const a = advLoad();
+    return !!(a && !a.cleared);
+  }
   function advNew() {
     return { v: 1, stage: 0, lives: ADV_LIVES_MAX, squad: 0, cleared: false, kills: 0, rescued: 0, score: 0, deaths: 0, bossKills: 0,
       xp: 0, lvups: 0, b: {}, u: { towerHostage: false }, rescueAcc: 0 };
@@ -3404,7 +3546,7 @@
     return n > 0 ? ('❤️'.repeat(n) + ' ×' + n) : '💔 ×0';
   }
   // ====================== 升级能力（经验条 · 三选一 · 本次冒险内永久生效） ======================
-  // 经验条：每获得 300 + 100×已升级次数 分 → 升 1 级 → 暂停战斗，从三个选项中选一项能力（永久持续到本次冒险结束）。
+  // 经验条：每获得 400 + 200×已升级次数×1.1^已升级次数 分 → 升 1 级 → 暂停战斗，从三个选项中选一项能力（永久持续到本次冒险结束）。
   // 可升级能力（最多 3 级；满级额外增强：总效果 ×1.5，取整）；与道具有关的能力：已获得且未满级时对应道具刷新概率额外提升（权重 ×2），
   // 相关能力全部满级后该道具不再刷新。不可升级选项：部队数立刻 +4（大概率）、恢复 1 点生命（小概率）、击败塔获得 1 人质（一次性，获得后不再出现）。
   const BOOST_MAX_LV = 3;
@@ -3462,7 +3604,8 @@
   function boostBlockN() { return boostVal('block_timer', 1); }       // 每 15 秒 +1 格挡/级
   function ammoCapNow() { return Math.ceil(G.snake.length * 1.5) + (G.advRun ? boostGunExtra() : 0); }
   function advHasUnique(key) { if (!G.advRun) return false; const a = advLoad(); return !!(a && a.u && a.u[key]); }
-  function boostXpNeed(lvups) { return 300 + 100 * (lvups || 0); }
+  // 升级所需经验：400 + 200 × 已升级次数 × 1.1^已升级次数（第 1 次 400，之后 620、884、1199…）
+  function boostXpNeed(lvups) { const k = Math.max(0, lvups | 0); return Math.round(400 + 200 * k * Math.pow(1.1, k)); }
   function boostSummaryText(a) {
     const out = [];
     if (a && a.b) for (const id of BOOST_IDS) { const lv = a.b[id] | 0; if (lv > 0) out.push(BOOST_META[id].icon + '×' + lv); }
@@ -3639,6 +3782,7 @@
     G.lavaTimer = VOLCANO_ERUPT_FIRST + Math.random() * 1800;
     a.stage = i; a.cleared = false;
     advSave(a);
+    runCheckpointSave({ mode: 'adv' }); // 每次关卡开始时自动保存
     runLogStart();
     G.state = 'intro';
     G.introT = 0;
@@ -3684,10 +3828,10 @@
     advSave(a);
     return a.lives;
   }
-  // 通关当前关：累计统计；不是最后一关 → 进入下一关（继承本关结束时的部队）并返回 true；最后一关 → 标记全部通关并返回 false
-  function advOnStageClear() {
+  // 通关当前关：累计统计并保存下一关进度（下一关开始时的部队 = 本关结束时的部队）；最后一关标记全部通关
+  function advCommitStageClear(cur) {
     const a = advLoad() || advNew();
-    const cur = Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0));
+    cur = Math.max(0, Math.min(SUBS.length - 1, cur | 0));
     a.kills = (a.kills || 0) + (G.kills || 0);
     a.rescued = (a.rescued || 0) + (G.rescued || 0);
     a.score = (a.score || 0) + (G.score || 0);
@@ -3696,13 +3840,88 @@
     if (next >= SUBS.length) {
       a.cleared = true; a.stage = SUBS.length - 1; a.squad = 0; a.lives = ADV_LIVES_MAX;
       advSave(a);
-      return false;
+      return { ended: true, next: -1, a: a };
     }
     a.stage = next;
     a.squad = Math.max(1, G.snake.length); // 下一关继承本关结束时的部队
     advSave(a);
-    advStartStage(next, a);
+    return { ended: false, next: next, a: a };
+  }
+  // 结算面板点「下一关」：读取已保存的下一关进度并开始（若已全部通关则返回 false）
+  function advOnStageClear() {
+    G.pendingLevelUps = 0; G.levelupChoices = null;
+    const a = advLoad() || advNew();
+    if (a.cleared) return false;
+    advStartStage(a.stage, a);
     return true;
+  }
+  // ====================== 标题界面（新游戏 / 继续游戏）· 每次关卡开始自动保存 · 开始游戏后角色选择 ======================
+  // 新游戏：覆盖冒险存档（重置 6 关进度 / 生命 / 经验 / 能力 / 部队）；教学进度不随存档清除：教学已过则直接从 1-1 开始
+  function startNewGameFlow() {
+    ensureAudio();
+    G.pendingLevelUps = 0; G.levelupChoices = null;
+    const fresh = advNew();
+    advSave(fresh); // 覆盖旧存档
+    let target;
+    if (!tutorialDone()) target = { type: 'tutorial', level: firstUnclearedTutorialLevel() };
+    else target = { type: 'adv', stage: 0, a: fresh };
+    beginGameStart(target);
+  }
+  // 继续游戏：从自动保存的关卡继续（教学关进行中 → 继续教学；否则 → 继续冒险存档的当前关）
+  function continueGameFlow() {
+    ensureAudio();
+    G.pendingLevelUps = 0; G.levelupChoices = null;
+    const cp = runCheckpointLoad();
+    let target = null;
+    if (cp && cp.mode === 'tutorial' && !tutorialDone()) {
+      target = { type: 'tutorial', level: Math.max(1, Math.min(LEVEL_COUNT, cp.level | 0)) };
+    } else {
+      const a = advLoad();
+      if (a && !a.cleared) target = { type: 'adv', stage: a.stage, a: a };
+    }
+    if (!target) {
+      if (!tutorialDone()) target = { type: 'tutorial', level: firstUnclearedTutorialLevel() };
+      else target = { type: 'adv', stage: 0, a: advNew() };
+    }
+    beginGameStart(target);
+  }
+  // 开始游戏后：当有多个角色可以选择时，先选择一次出战角色；只有一个角色时直接开始
+  function beginGameStart(target) {
+    G.pendingStart = target;
+    const unlocked = unlockedHeroes();
+    if (unlocked.length > 1) {
+      G.state = 'heroselect';
+      renderOverlay();
+      updateHUD();
+      return;
+    }
+    if (!heroUnlocked(LB.hero)) LB.hero = DEFAULT_HERO;
+    executePendingStart();
+  }
+  function executePendingStart() {
+    const s = G.pendingStart;
+    G.pendingStart = null;
+    if (!s) return false;
+    if (s.type === 'tutorial') return startLevel(s.level);
+    return advStartStage(s.stage || 0, s.a || advNew());
+  }
+  function chooseStartHero(id) {
+    if (!heroUnlocked(id)) return false;
+    LB.hero = id; LB.heroPicked = true; lbSave();
+    const ok = executePendingStart();
+    if (!ok) { G.state = 'ready'; ui.view = 'title'; renderOverlay(); updateHUD(); }
+    return ok;
+  }
+  // 返回标题界面（新游戏 / 继续游戏入口；不再进入旧主界面）
+  function backToTitle() {
+    resetBoard();
+    G.state = 'ready';
+    ui.view = 'title';
+    ui.toast = null;
+    G.pendingStart = null;
+    G.best = lbMyBest();
+    renderOverlay();
+    updateHUD();
   }
 
   function startGame() {
@@ -3777,10 +3996,11 @@
     ui.view = 'main';
     ui.toast = null;
     G.best = lbMyBest();
-    resetBoard();
+    resetBoard('training'); // 教学关场景：训练场
     G.mode = 'level';
     G.level = idx;
     applyLevelConfig(idx);
+    runCheckpointSave({ mode: 'tutorial', level: idx }); // 每次关卡开始时自动保存
     runLogStart();
     G.state = 'intro';
     G.introT = 0;
@@ -3892,8 +4112,6 @@
   }
   function winLevel(idx) {
     if (G.state !== 'playing') return;
-    G.state = 'levelwin'; // 先进入过关喝彩演出状态，演完再切到 levelclear 弹出结算面板
-    G.victoryNext = 'levelclear';
     G.assault = null;
     G.cam = null;
     G.bossWarn = null;
@@ -3911,17 +4129,8 @@
     runLogEvent('level_clear', { level: i, score: G.score, rescued: G.rescued, kills: G.kills, squad: squadEnd });
     runLogFinalize();
     if (G.lastRunSummary) G.lastRunSummary.playMs = playMs;
-    // ---- 胜利喝彩演出：礼花 + 喝彩文字 + 号角音效，约 2.6 秒后再出结算面板 ----
-    G.victoryT = VICTORY_ANIM_MS;
-    G.victoryMax = VICTORY_ANIM_MS;
-    G.victorySpawnT = 0;
-    G.victoryCheerT = 140;
-    G.victoryBurstN = 0;
-    G.shake = Math.max(G.shake, 8);
-    burstAt(SIZE_W / 2, SIZE_H * 0.4, ['#ffd166', '#7dffe0', '#ffffff', '#ff8a3c'], 40, 1.5);
-    sfx('victory');
-    renderOverlay(); // 演出期间隐藏结算遮罩
-    updateHUD();
+    // 胜利撤离演出 → 胜利喝彩特效 → 结算面板（levelclear）
+    beginVictoryExtraction('levelclear');
   }
   // ---- 过关喝彩：礼花 + 喝彩文字（在演出计时内循环触发） ----
   const VICTORY_COLORS = ['#ffd166', '#7dffe0', '#7dff9a', '#ff8a3c', '#ff5f9e', '#b9f58f', '#8fc7ff', '#ffffff'];
@@ -5284,6 +5493,7 @@
     if (G.boss !== b) return;
     if (bossInvincible(b)) { b.hp = Math.max(1, b.hp); return; } // 冲撞技能期间无敌：不会被击败
     const bcx = (b.x + BOSS_SIZE / 2) * CELL, bcy = (b.y + BOSS_SIZE / 2) * CELL;
+    G.lastBossCenter = { x: WALL + bcx, y: WALL + bcy }; // 记录 Boss 位置：关卡胜利后飞机飞到这里接走部队
     const wasTier = b.tier || 1;
     G.boss = null;
     G.bossDefeated = true;
@@ -5828,7 +6038,7 @@
       if (idx >= 0) G.enemies.splice(idx, 1);
       spawnUnitDeathFx('tower', a.cx, a.cy);
       registerKill();
-      addScore(50);
+      addScore(50, { noXp: !!(ref && ref.noXp) });
       runLogEvent('kill', { target: 'tower', method: a.armorTicks > 0 ? 'assault_armor' : 'assault', squad: G.snake.length, score: G.score });
       G.shake = Math.max(G.shake, 11);
       G.shock = { x: a.cx, y: a.cy, t: 0 };
@@ -6096,7 +6306,7 @@
       if (G.hero === 'assassin' && e.hp <= 1) {
         G.enemies.splice(G.enemies.indexOf(e), 1);
         registerKill();
-        addScore(50);
+        addScore(50, { noXp: !!e.noXp });
         const bonus = snakeUncleChain();
         G.shake = Math.max(G.shake, 11);
         const ecx = (e.x + ENEMY_SIZE / 2) * CELL;
@@ -6123,7 +6333,7 @@
         // 从队尾消耗 cost 名士兵
         for (let k = 0; k < cost; k++) G.snake.pop();
         registerKill();
-        addScore(50);
+        addScore(50, { noXp: !!e.noXp });
         G.shake = Math.max(G.shake, 11);
         const ecx = (e.x + ENEMY_SIZE / 2) * CELL;
         const ecy = (e.y + ENEMY_SIZE / 2) * CELL;
@@ -6153,7 +6363,7 @@
         const pts = roamerScore(ro);
         G.roamers.splice(G.roamers.indexOf(ro), 1);
         registerKill();
-        addScore(pts);
+        addScore(pts, { noXp: !!ro.noXp });
         const bonus = snakeUncleChain();
         G.shake = Math.max(G.shake, 6);
         burstCell(nx, ny, ['#9dffe6', '#3ef0c0', '#ffd166', '#ffffff'], 22, 1.15);
@@ -6168,7 +6378,7 @@
         G.snake.pop();
         level1HostageLoss(1, true); // 第 1 关：撞掉巡逻兵损失 1 名士兵 → 人质计数同步减少
         registerKill();
-        addScore(pts);
+        addScore(pts, { noXp: !!ro.noXp });
         G.shake = Math.max(G.shake, 6);
         burstCell(nx, ny, ['#ff5a36', '#ffb703', '#fff3b0', '#ff8f8f'], 18, 1.1);
         addFloater((nx + 0.5) * CELL, ny * CELL + 6, `−1 兵  +${pts}`, '#ffd166');
@@ -6464,7 +6674,7 @@
       const pts = roamerScore(target);
       G.roamers.splice(G.roamers.indexOf(target), 1);
       registerKill();
-      addScore(pts);
+      addScore(pts, { noXp: !!target.noXp });
       const bonus = snakeUncleChain();
       G.shake = Math.max(G.shake, 6);
       burstCell(target.x, target.y, ['#9dffe6', '#3ef0c0', '#ffd166', '#ffffff'], 22, 1.15);
@@ -6795,6 +7005,7 @@
         x: cell.x, y: cell.y, px: cell.x, py: cell.y, kind: kind,
         state: 'arming', armT: ROAMER_ARM_MS, hp: ROAMER_HP,
         moveTimer: 0, stepMs: ROAMER_STEP_MS, seed: Math.random(), wave: true,
+        noXp: bossBattleActive() || undefined,
       };
       r.stepMs = roamerStepBase(r);
       G.roamers.push(r);
@@ -7123,7 +7334,7 @@
       G.roamers.splice(G.roamers.indexOf(ref), 1);
       pushShotHitFx(px, py, dirX, dirY, ice, true); // 命中火花
       burstAt(px, py, ice ? ['#8fd8ff', '#4fb8ff', '#ffffff', '#e6f7ff'] : ['#ff5a36', '#ffb703', '#fff3b0', '#bff3ff'], 18, 1.05);
-      addScore(pts);
+      addScore(pts, { noXp: !!ref.noXp });
       G.shake = Math.max(G.shake, 4);
       addFloater(px, py - 10, `击毙${roamerName(ref)}! +${pts}`, ice ? '#bfe8ff' : '#ffd166');
       registerKill();
@@ -7163,7 +7374,7 @@
       addFloater(px, ref.y * CELL + 2, '−1 血', ice ? '#bfe8ff' : '#9fe9ff');
       if (ref.hp <= 0) {
         G.enemies.splice(G.enemies.indexOf(ref), 1);
-        addScore(50);
+        addScore(50, { noXp: !!ref.noXp });
         G.shake = Math.max(G.shake, 6);
         G.shock = { x: px, y: py, t: 0 };
         spawnUnitDeathFx('tower', px, py);
@@ -7474,7 +7685,7 @@
       addFloater(ex, e.y * CELL + 2, `−${bombDmgNow()} 血`, '#ffb37a');
       if (e.hp <= 0) {
         G.enemies.splice(i, 1);
-        addScore(50);
+        addScore(50, { noXp: !!e.noXp });
         spawnUnitDeathFx('tower', ex, ey);
         runLogEvent('kill', { target: 'tower', method: 'bomb', squad: G.snake.length, score: G.score });
         burstAt(ex, ey, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 30, 1.25);
@@ -7491,7 +7702,7 @@
       const pts = roamerScore(r);
       G.roamers.splice(i, 1);
       burstAt(rx, ry, ['#ff5a36', '#ffb703', '#fff3b0', '#bff3ff'], 16, 1.0);
-      addScore(pts);
+      addScore(pts, { noXp: !!r.noXp });
       addFloater(rx, ry - 10, `击毙${roamerName(r)}! +${pts}`, '#ffd166');
       registerKill();
     }
@@ -7674,7 +7885,7 @@
       addFloater(px, ref.y * CELL + 2, `−${rdmg} 血`, '#ffb37a');
       if (ref.hp <= 0) {
         G.enemies.splice(G.enemies.indexOf(ref), 1);
-        addScore(50);
+        addScore(50, { noXp: !!ref.noXp });
         spawnUnitDeathFx('tower', px, py);
         runLogEvent('kill', { target: 'tower', method: 'rocket', squad: G.snake.length, score: G.score });
         burstAt(px, py, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 40, 1.45);
@@ -7940,8 +8151,12 @@
         renderOverlay();
         updateHUD();
       }
+    } else if (G.state === 'victoryfly') {
+      // 胜利撤离演出：飞机飞到 Boss 位置 → 部队登机 → 飞走；结束后进入胜利喝彩特效与结算面板
+      G.vflyT += dt;
+      if (G.vflyT >= VFLY_TOTAL) finishVictoryFlight();
     } else if (G.state === 'levelwin') {
-      // 过关喝彩演出：礼花与喝彩文字循环出现，计时结束后才进入结算面板
+      // 过关喝彩演出：礼花与喝彩文字循环出现，计时结束后才进入结算面板（冒险模式也先显示结算，点「下一关」再继续）
       G.victoryT -= dt;
       G.victorySpawnT -= dt;
       if (G.victorySpawnT <= 0) {
@@ -7955,18 +8170,10 @@
       }
       if (G.victoryT <= 0) {
         G.victoryT = 0;
-        let advNext = false;
-        if (G.victoryNext === 'chapterclear' && G.chapterClearInfo && G.chapterClearInfo.adv) {
-          advNext = advOnStageClear(); // 冒险模式：进入下一关（state 变为 intro）或标记全部通关
-        }
-        if (!advNext) {
-          G.state = G.victoryNext === 'chapterclear' ? 'chapterclear' : 'levelclear';
-          G.victoryNext = null;
-          renderOverlay();
-          updateHUD();
-        } else {
-          G.victoryNext = null;
-        }
+        G.state = G.victoryNext === 'chapterclear' ? 'chapterclear' : 'levelclear';
+        G.victoryNext = null;
+        renderOverlay();
+        updateHUD();
       }
     }
   }
@@ -8094,7 +8301,21 @@
       ctx.restore();
     };
 
-    if (expr === 'smile') {
+    if (expr === 'victory') {
+      // 胜利表情：眯眼大笑 + 张嘴 + 腮红 + 小闪光
+      happyEyesUp();
+      ctx.fillStyle = '#3a1a0c';
+      ctx.beginPath(); ctx.arc(cx, cy + r * 0.16, r * 0.34, 0, Math.PI); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ff8fa3';
+      ctx.beginPath(); ctx.ellipse(cx, cy + r * 0.45, r * 0.19, r * 0.11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 120, 120, 0.45)';
+      for (const sgn of [-1, 1]) { ctx.beginPath(); ctx.ellipse(cx + sgn * r * 0.54, cy + r * 0.28, r * 0.15, r * 0.09, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = Math.max(1, r * 0.09); ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx + r * 0.7, cy - r * 0.7); ctx.lineTo(cx + r * 0.92, cy - r * 0.92);
+      ctx.moveTo(cx + r * 0.92, cy - r * 0.66); ctx.lineTo(cx + r * 0.7, cy - r * 0.96);
+      ctx.stroke();
+    } else if (expr === 'smile') {
       // 微笑：普通士兵
       if (blink) closedEyesDown(0.0); else openEyes(0.04);
       smile(0.14, 0.28);
@@ -10364,6 +10585,10 @@
     ctx.restore();
   }
 
+  // 胜利状态（撤离演出 / 胜利喝彩 / 结算期间）：我方部队统一使用胜利表情
+  function squadFaceExpr(normal) {
+    return (G.state === 'victoryfly' || G.state === 'levelwin' || G.state === 'levelclear' || G.state === 'chapterclear') ? 'victory' : normal;
+  }
   function drawSoldier(cx, cy, r, tt, dying, idx, t, shielded, gun) {
     const hue = 88 + 16 * tt;
     const sat = 42 + 16 * tt;
@@ -10375,7 +10600,7 @@
     if (!dying) {
       ctx.shadowColor = 'rgba(140, 230, 110, 0.38)';
       ctx.shadowBlur = 8;
-      drawQQFace(cx, cy, r, 'smile', t, null);
+      drawQQFace(cx, cy, r, squadFaceExpr('smile'), t, null);
       ctx.shadowBlur = 0;
     } else {
       drawDeadFace(cx, cy, r, G.cause);
@@ -10471,7 +10696,7 @@
       // ---- 指挥官：正常（墨镜 + 大檐军帽） ----
       ctx.shadowColor = 'rgba(180, 255, 130, 0.55)';
       ctx.shadowBlur = 12;
-      drawQQFace(cx, cy, r, 'cool', t, null);
+      drawQQFace(cx, cy, r, squadFaceExpr('cool'), t, null);
       ctx.shadowBlur = 0;
       // 金色制服滚边
       ctx.strokeStyle = 'rgba(255, 214, 110, 0.95)';
@@ -10534,7 +10759,7 @@
       ctx.save();
       ctx.shadowColor = 'rgba(255, 90, 110, 0.5)';
       ctx.shadowBlur = 10;
-      drawQQFace(cx, cy, r, 'assassin', t, null);
+      drawQQFace(cx, cy, r, squadFaceExpr('assassin'), t, null);
       ctx.restore();
       // 蒙面黑巾（遮住鼻口）
       ctx.fillStyle = '#1b1e2a';
@@ -10603,7 +10828,7 @@
       // ---- 爆破鬼才：疯狂（乱翘刺猬头 + 额头护目镜 + 血丝眼狂笑 + 烟灰印） ----
       ctx.shadowColor = 'rgba(255, 150, 60, 0.6)';
       ctx.shadowBlur = 12;
-      drawQQFace(cx, cy, r, 'crazy', t, null);
+      drawQQFace(cx, cy, r, squadFaceExpr('crazy'), t, null);
       ctx.shadowBlur = 0;
       // 乱翘的刺猬头
       const spikes = [
@@ -10644,7 +10869,7 @@
       // ---- 神枪手：冷静（银白短发 + 单眼瞄准镜片 + 直线嘴） ----
       ctx.shadowColor = 'rgba(130, 210, 255, 0.6)';
       ctx.shadowBlur = 12;
-      drawQQFace(cx, cy, r, 'calm', t, null);
+      drawQQFace(cx, cy, r, squadFaceExpr('calm'), t, null);
       ctx.shadowBlur = 0;
       // 利落的银白短发
       const hg = ctx.createLinearGradient(cx, cy - r * 1.08, cx, cy - r * 0.34);
@@ -10729,6 +10954,33 @@
       };
       for (let i = n - 1; i >= 1; i--) drawFalling(i, false);
       drawFalling(0, true);
+      return;
+    }
+    // 胜利撤离演出：部队依次飞向飞机舱门并登机（登机后隐藏）
+    if (G.state === 'victoryfly') {
+      const T = G.vflyT || 0;
+      const tgtS = G.vflyTarget || { x: VIEW_W / 2, y: VIEW_H / 2 };
+      const doorX = tgtS.x - WALL;
+      const doorY = tgtS.y + 18 - WALL;
+      const boardStart = VFLY_IN_MS + 40;
+      const stagger = Math.min(70, 480 / Math.max(1, n));
+      for (let i = n - 1; i >= 0; i--) {
+        const tt = n === 1 ? 1 : 1 - i / (n - 1);
+        const start = boardStart + i * stagger;
+        const k = Math.max(0, Math.min(1, (T - start) / 400));
+        if (k >= 1) continue; // 已登机
+        const e = k * k * (3 - 2 * k);
+        const px = pts[i].x + (doorX - pts[i].x) * e;
+        const py = pts[i].y + (doorY - pts[i].y) * e - Math.sin(k * Math.PI) * 26;
+        const sc = 1 - 0.62 * e;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.scale(sc, sc);
+        ctx.globalAlpha = 1 - Math.max(0, (k - 0.8) / 0.2) * 0.9;
+        if (i === 0) drawCommander(t, 0, 0, CELL * 0.5, false, blocks >= n, null);
+        else drawSoldier(0, 0, soldierRadiusAt(i, n), tt, false, i, t, false, null);
+        ctx.restore();
+      }
       return;
     }
     for (let i = n - 1; i >= 1; i--) {
@@ -12438,13 +12690,18 @@
     ctx.restore();
   }
 
-  // 场景背景（整块画布，墙体之外的部分）：丛林夜色 / 沙漠黄昏
+  // 场景背景（整块画布，墙体之外的部分）：丛林夜色 / 沙漠黄昏 / 训练场暖色
   function drawSceneBackdrop() {
     const desert = G.mapTheme === 'desert';
     const volcano = G.mapTheme === 'volcano';
     const arena = G.mapTheme === 'arena';
+    const training = G.mapTheme === 'training';
     const g = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-    if (arena) {
+    if (training) {
+      g.addColorStop(0, '#2a2618');
+      g.addColorStop(0.5, '#1c190f');
+      g.addColorStop(1, '#0d0b06');
+    } else if (arena) {
       g.addColorStop(0, '#1d1a2e');
       g.addColorStop(0.5, '#141120');
       g.addColorStop(1, '#0a0812');
@@ -12465,7 +12722,10 @@
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     // 上方透下的阳光（丛林暖绿 / 沙漠暖橙）
     const glow = ctx.createRadialGradient(VIEW_W * 0.35, -VIEW_H * 0.1, 10, VIEW_W * 0.35, VIEW_H * 0.15, VIEW_H * 0.75);
-    if (arena) {
+    if (training) {
+      glow.addColorStop(0, 'rgba(255, 214, 130, 0.26)');
+      glow.addColorStop(1, 'rgba(150, 120, 70, 0)');
+    } else if (arena) {
       glow.addColorStop(0, 'rgba(255, 200, 120, 0.24)');
       glow.addColorStop(1, 'rgba(180, 120, 60, 0)');
     } else if (volcano) {
@@ -12483,7 +12743,66 @@
   }
 
   // 战场地面（棋盘坐标 0..SIZE_W / 0..SIZE_H）：越南丛林地面——深绿苔地、斑驳树影、斜射光柱、大叶剪影
+  // 训练场地面：操练场夯土地面 + 白色跑道线 + 靶位 / 障碍训练标记
+  function drawTrainingBackdrop(t) {
+    const SW = SIZE_W, SH = SIZE_H;
+    const bg = ctx.createRadialGradient(SW * 0.5, SH * 0.42, SH * 0.04, SW * 0.5, SH * 0.5, SH * 0.82);
+    bg.addColorStop(0, '#8a744d');
+    bg.addColorStop(0.5, '#6a5738');
+    bg.addColorStop(1, '#443725');
+    ctx.fillStyle = bg;
+    ctx.fillRect(-40, -40, SW + 80, SH + 80);
+    // 夯土斑块与沙砾
+    ctx.save();
+    for (let i = 0; i < 46; i++) {
+      const fx = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+      const fy = ((Math.sin(i * 78.233 + 1.7) * 12543.21) % 1 + 1) % 1;
+      const px = fx * SW, py = fy * SH;
+      const rr = 18 + ((Math.sin(i * 3.1) + 1) * 0.5) * 40;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(60, 46, 26, 0.16)' : 'rgba(214, 190, 140, 0.08)';
+      ctx.beginPath(); ctx.ellipse(px, py, rr, rr * 0.55, i * 0.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    // 训练场标线：白色虚线跑道 + 中央圆圈 + 四周刻度
+    ctx.save();
+    ctx.strokeStyle = 'rgba(248, 240, 214, 0.22)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([22, 16]);
+    for (let x = CELL * 2; x < SW; x += CELL * 4) {
+      ctx.beginPath(); ctx.moveTo(x, 26); ctx.lineTo(x, SH - 26); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(248, 240, 214, 0.26)';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(SW / 2, SH / 2, Math.min(SW, SH) * 0.2, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(248, 240, 214, 0.16)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(26, 26, SW - 52, SH - 52);
+    ctx.restore();
+    // 障碍训练标记：四角交通锥 + 靶位圈
+    ctx.save();
+    const cones = [[50, 60], [SW - 50, 60], [50, SH - 60], [SW - 50, SH - 60], [SW * 0.5, 62], [SW * 0.5, SH - 62]];
+    for (let i = 0; i < cones.length; i++) {
+      const cx = cones[i][0], cy = cones[i][1];
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+      ctx.beginPath(); ctx.ellipse(cx, cy + 9, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff7a2e';
+      ctx.beginPath(); ctx.moveTo(cx, cy - 15); ctx.lineTo(cx + 10, cy + 8); ctx.lineTo(cx - 10, cy + 8); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff3d0';
+      ctx.fillRect(cx - 6.5, cy - 3, 13, 4);
+      ctx.strokeStyle = 'rgba(60, 26, 6, 0.65)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(cx, cy - 15); ctx.lineTo(cx + 10, cy + 8); ctx.lineTo(cx - 10, cy + 8); ctx.closePath(); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255, 230, 180, 0.2)';
+    ctx.lineWidth = 2;
+    for (const p of [[SW * 0.25, SH * 0.28], [SW * 0.75, SH * 0.28], [SW * 0.25, SH * 0.72], [SW * 0.75, SH * 0.72]]) {
+      ctx.beginPath(); ctx.arc(p[0], p[1], 24, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(p[0], p[1], 10, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
   function drawBoardBackdrop(t) {
+    if (G.mapTheme === 'training') { drawTrainingBackdrop(t); return; }
     if (G.mapTheme === 'desert') { drawDesertBackdrop(t); return; }
     if (G.mapTheme === 'volcano') { drawVolcanoBackdrop(t); return; }
     if (G.mapTheme === 'arena') { drawArenaBackdrop(t); return; }
@@ -13010,7 +13329,9 @@
 
     // 死亡动画：暗红暗幕渐入 + 底部「部队覆没」提示，播完才弹结算界面
     if (G.state === 'dying' || G.state === 'over') drawDeathOverlay(t);
-    // 过关喝彩演出：金色光晕 + 放射光线 + 飘落彩纸 + 弹性放大「胜利!」，播完才弹结算界面
+    // 胜利撤离演出：飞机飞到 Boss 位置 → 部队登机 → 飞机飞走
+    if (G.state === 'victoryfly') drawVictoryFly(t);
+    // 过关喝彩演出：金色光晕 + 放射光线 + 飘落彩纸 + 弹性放大的「胜利!」，播完才弹结算界面
     if (G.state === 'levelwin') drawVictoryOverlay(t);
     // 开场入场动画（飞机飞过 + 主角乘降落伞空降 + 「任务开始!」提示）
     if (G.state === 'intro') drawIntro(t);
@@ -13179,6 +13500,98 @@
     ctx.restore();
   }
 
+  // 胜利撤离演出：飞机飞到 Boss 位置 → 舱门光柱 → 部队登机 → 飞机加速飞走
+  function drawVictoryFly(t) {
+    const T = G.vflyT || 0;
+    const tgt = G.vflyTarget || { x: VIEW_W / 2, y: VIEW_H * 0.42 };
+    const from = G.vflyFrom || { x: -240, y: tgt.y - 80 };
+    const exit = G.vflyExit || { x: VIEW_W + 280, y: tgt.y - 190 };
+    let px, py, rot = 0, alpha = 1;
+    const sc = 1.32;
+    if (T < VFLY_IN_MS) {
+      const k = Math.max(0, T / VFLY_IN_MS);
+      const e = 1 - Math.pow(1 - k, 3);
+      px = from.x + (tgt.x - from.x) * e;
+      py = from.y + (tgt.y - from.y) * e;
+      rot = -0.05 * (1 - e);
+    } else if (T < VFLY_OUT_START) {
+      px = tgt.x;
+      py = tgt.y + Math.sin(t / 180) * 3;
+      rot = Math.sin(t / 260) * 0.02;
+    } else {
+      const k = Math.max(0, Math.min(1, (T - VFLY_OUT_START) / VFLY_OUT_MS));
+      const e = k * k;
+      px = tgt.x + (exit.x - tgt.x) * e;
+      py = tgt.y + (exit.y - tgt.y) * e - Math.sin(Math.min(1, k * 1.15) * Math.PI) * 34;
+      rot = -0.3 * e;
+      alpha = 1 - Math.max(0, (k - 0.78) / 0.22) * 0.75;
+    }
+    // 地面阴影
+    ctx.save();
+    ctx.globalAlpha = 0.28 * alpha;
+    ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.ellipse(px, py + 50, 72, 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // 舱门光柱（悬停 / 登机期间）
+    if (T >= VFLY_IN_MS - 260 && T < VFLY_OUT_START + 120) {
+      const bk = Math.max(0, Math.min(1, (T - (VFLY_IN_MS - 260)) / 300)) * (1 - Math.max(0, Math.min(1, (T - VFLY_OUT_START) / 120)));
+      ctx.save();
+      ctx.globalAlpha = 0.45 * bk;
+      const dg = ctx.createLinearGradient(px, py + 8, px, py + 80);
+      dg.addColorStop(0, 'rgba(255, 240, 180, 0.85)');
+      dg.addColorStop(1, 'rgba(255, 220, 120, 0)');
+      ctx.fillStyle = dg;
+      ctx.beginPath(); ctx.moveTo(px - 26, py + 10); ctx.lineTo(px + 26, py + 10); ctx.lineTo(px + 46, py + 80); ctx.lineTo(px - 46, py + 80); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    // 运输机（与开场入场动画同款，放大绘制）
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(px, py);
+    ctx.rotate(rot);
+    ctx.scale(sc, sc);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 10;
+    const fg = ctx.createLinearGradient(0, -20, 0, 22);
+    fg.addColorStop(0, '#a9bccf'); fg.addColorStop(0.55, '#63798d'); fg.addColorStop(1, '#33434f');
+    ctx.fillStyle = fg;
+    roundRectPath(-76, -16, 130, 32, 15); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(52, 0, 28, 15, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.fillStyle = '#52687c';
+    ctx.beginPath(); ctx.moveTo(-66, -8); ctx.lineTo(-90, -42); ctx.lineTo(-66, -42); ctx.lineTo(-40, -10); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-70, 6); ctx.lineTo(-92, 20); ctx.lineTo(-66, 20); ctx.lineTo(-50, 8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#43576a';
+    ctx.beginPath(); ctx.moveTo(-24, -6); ctx.lineTo(22, -6); ctx.lineTo(46, -34); ctx.lineTo(8, -34); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(190, 240, 255, 0.92)';
+    roundRectPath(40, -11, 16, 8, 3); ctx.fill();
+    ctx.fillStyle = 'rgba(16, 30, 42, 0.82)';
+    for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(-50 + i * 14, -2, 3, 0, Math.PI * 2); ctx.fill(); }
+    // 打开的舱门（登机口）
+    ctx.fillStyle = 'rgba(255, 236, 170, 0.95)';
+    roundRectPath(-26, 10, 26, 9, 3); ctx.fill();
+    ctx.strokeStyle = 'rgba(40, 26, 8, 0.8)'; ctx.lineWidth = 1.4; roundRectPath(-26, 10, 26, 9, 3); ctx.stroke();
+    // 机翼引擎 + 旋转螺旋桨
+    ctx.fillStyle = '#2a3844';
+    roundRectPath(-4, -13, 28, 10, 4); ctx.fill();
+    ctx.strokeStyle = 'rgba(222, 242, 255, 0.8)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.ellipse(-6, -8, 3, 16 * Math.abs(Math.cos(t / 32)) + 3, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(220, 240, 255, 0.22)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.moveTo(-96 - i * 14, -10 + i * 8); ctx.lineTo(-128 - i * 16, -10 + i * 8); ctx.stroke();
+    }
+    ctx.restore();
+    // 顶部提示文字
+    const msg = T < VFLY_OUT_START ? '✈ 运输机抵达 · 部队撤离中…' : '✈ 任务完成 · 胜利返航!';
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, T / 260) * Math.min(1, (VFLY_TOTAL - T) / 260 + 0.25);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 22px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(8, 12, 22, 0.88)';
+    ctx.strokeText(msg, VIEW_W / 2, 48);
+    ctx.fillStyle = '#ffe9a8';
+    ctx.fillText(msg, VIEW_W / 2, 48);
+    ctx.restore();
+  }
   // 过关喝彩演出：金色光晕 + 旋转放射光线 + 飘落彩纸 + 弹性放大的「胜利!」+ 副标题，末尾淡出衔接结算面板
   function drawVictoryOverlay(t) {
     if (G.state !== 'levelwin') return;
@@ -13301,6 +13714,21 @@
     return null;
   }
   let lastBuffsHtml = '';
+  // 战场下方状态条：左侧经验条（400 + 200×次数×1.1^次数）/ 右侧血量（剩余生命 ❤️）
+  function updateFieldStatus(advNow, show) {
+    if (!fieldStatusEl || !fieldStatusEl.classList) return;
+    fieldStatusEl.classList.toggle('show', !!show);
+    if (!show || !advNow) return;
+    const lives = Math.max(0, advNow.lives | 0);
+    const lv = advNow.lvups || 0;
+    const need = boostXpNeed(lv);
+    const cur = Math.max(0, Math.min(need, advNow.xp || 0));
+    const pct = need > 0 ? Math.round(cur / need * 100) : 0;
+    if (fsXpLvEl) fsXpLvEl.textContent = '⬆ Lv.' + lv;
+    if (fsXpTxtEl) fsXpTxtEl.textContent = '经验 ' + cur + '/' + need;
+    if (fsXpFillEl && fsXpFillEl.style) fsXpFillEl.style.width = pct + '%';
+    if (fsHpHeartsEl) fsHpHeartsEl.textContent = '❤️'.repeat(Math.min(lives, ADV_LIVES_MAX)) + '🖤'.repeat(Math.max(0, ADV_LIVES_MAX - lives));
+  }
   function updateHUD() {
     bestEl.textContent = G.best;
     const n = G.snake.length;
@@ -13338,17 +13766,13 @@
     // 状态栏：只显示「图标 + 层数 / 时间」，不显示文字（完整说明放在 title 里）
     if (G.ammo > ammoCapNow()) G.ammo = ammoCapNow(); // 可发射数不超过部队人数的 1.5 倍（+ 能力「枪械弹药 +2」额外子弹）
     const parts = [];
-    // 冒险模式（连续关卡）：状态栏显示当前关卡进度与剩余生命
-    if (G.advRun && G.mode !== 'level' && G.chapterIdx >= 0) {
-      const advNow = advLoad() || advNew();
+    // 冒险模式（连续关卡）：顶部只显示当前关卡进度；角色经验条与血量放在战场下方（左经验 / 右血量）
+    const fsShow = !!(G.advRun && G.mode !== 'level' && G.chapterIdx >= 0);
+    const advNowHud = fsShow ? (advLoad() || advNew()) : null;
+    updateFieldStatus(advNowHud, fsShow);
+    if (fsShow) {
       const subH = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
       parts.push(`<span class="buff advstage" title="当前关卡（共 ${SUBS.length} 关，每一关继承上一关结束时的部队）">${CHAPTERS[subH.group].icon} ${subH.code} ${subH.label} · ${subH.idx + 1}/${SUBS.length}</span>`);
-      parts.push(`<span class="buff lives${advNow.lives <= 1 ? ' low' : ''}" title="剩余生命：每次阵亡消耗 1 条，耗尽后将从第一章重新开始">❤️ ×${advNow.lives}</span>`);
-      // 经验条：每获得 300 + 100×已升级次数 分升 1 级（三选一获得永久能力）
-      const xpNeed = boostXpNeed(advNow.lvups || 0);
-      const xpCur = Math.max(0, Math.min(xpNeed, advNow.xp || 0));
-      const xpPct = Math.round(xpCur / xpNeed * 100);
-      parts.push(`<span class="buff xpbar" title="经验条：每获得 300 + 100×已升级次数 分升 1 级，暂停战斗并三选一获得永久能力（已升级 ${advNow.lvups || 0} 次）"><i class="xpfill" style="width:${xpPct}%"></i><span class="xptxt">⬆ Lv.${advNow.lvups || 0} · 经验 ${xpCur}/${xpNeed}</span></span>`);
     }
     const heroDef = heroById(G.hero);
     if (G.hero === 'commander') parts.push(`<span class="buff hero" title="指挥官：每营救 4 个人质，额外发现 1 个特殊人质">${heroDef.icon} ${G.rescueProgress % 4}/4</span>`);
@@ -13527,7 +13951,7 @@
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：月光森林章节 600 分刷新（第一只 15 血、强化形态 25 血）；其他地图 600 分刷新（第一只 20 血、强化形态 30 血）；4×4 · 刷新前先全屏警报；击败后再获得 600+100×轮次 分刷新下一轮；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>英雄系统</b>：开局前在主界面选择出战英雄（默认刺客，其余英雄用钻石解锁）。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（×2 翻倍 / 工程师 / 铁头 / 减速 轮换不重复）；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>角色系统</b>：默认角色刺客；每通关一张地图（场景）解锁一个新角色：月光森林→指挥官、黄沙荒漠→爆破鬼才、熔岩火山→神枪手。每次开始游戏后（有多个角色可选时）在角色选择界面选择一次出战角色，本次冒险内生效。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、刺客（肃杀·兜帽蒙面）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（×2 翻倍 / 工程师 / 铁头 / 减速 轮换不重复）；刺客：头部接近已激活的巡逻兵/猎犬（约 1.8 格内）会自动挥刀刺杀并造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   // ====================== 主界面美术素材（内联 SVG：金币 / 钻石 / 宝箱 / 各章节浮空岛插画） ======================
@@ -13562,7 +13986,51 @@
     return `<svg class="isl-svg" viewBox="0 0 360 132" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="jSky" cx="50%" cy="20%" r="90%"><stop offset="0" stop-color="#2e8a63"/><stop offset=".55" stop-color="#134b37"/><stop offset="1" stop-color="#071c14"/></radialGradient><linearGradient id="jGrass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fe06a"/><stop offset="1" stop-color="#2f9a45"/></linearGradient><linearGradient id="jRock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a6840"/><stop offset="1" stop-color="#3e2a16"/></linearGradient><radialGradient id="jMoon" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fffbe0"/><stop offset=".7" stop-color="#ffe9a0"/><stop offset="1" stop-color="#ffd166" stop-opacity="0"/></radialGradient></defs><rect width="360" height="132" fill="url(#jSky)"/>${stars}<circle cx="296" cy="30" r="30" fill="url(#jMoon)" opacity=".55"/><circle cx="296" cy="30" r="13" fill="#fff6c8"/><circle cx="291" cy="26" r="2.6" fill="#ffe9a0"/><circle cx="300" cy="34" r="2" fill="#ffe9a0"/><path d="M0 96 Q50 60 110 86 Q160 62 220 88 Q280 58 360 92 L360 132 L0 132 Z" fill="#0d3327" opacity=".8"/><ellipse cx="180" cy="100" rx="118" ry="16" fill="#04140e" opacity=".55"/><path d="M74 88 Q180 118 286 88 L262 116 Q180 150 98 116 Z" fill="url(#jRock)"/><path d="M84 90 Q180 112 276 90 Q270 104 180 118 Q90 104 84 90 Z" fill="#2f2112" opacity=".75"/><ellipse cx="180" cy="86" rx="104" ry="20" fill="url(#jGrass)" stroke="#1c5c2c" stroke-width="2"/><ellipse cx="160" cy="80" rx="56" ry="7" fill="rgba(255,255,255,.22)"/><g><rect x="132" y="70" width="7" height="14" rx="2" fill="#5a3418"/><path d="M135 28 L156 58 L144 58 L162 78 L108 78 L126 58 L114 58 Z" fill="#2f9a45" stroke="#145226" stroke-width="2" stroke-linejoin="round"/><path d="M135 36 L148 54 L139 54 L150 68 L135 68 Z" fill="#7fe06a" opacity=".6"/></g><g><rect x="217" y="72" width="6" height="12" rx="2" fill="#5a3418"/><path d="M220 40 L237 64 L228 64 L242 80 L198 80 L212 64 L203 64 Z" fill="#3fb055" stroke="#145226" stroke-width="2" stroke-linejoin="round"/><path d="M220 46 L230 60 L224 60 L233 71 L220 71 Z" fill="#a5f08a" opacity=".55"/></g><g fill="#2a8a40" stroke="#145226" stroke-width="1.6"><circle cx="170" cy="76" r="10"/><circle cx="182" cy="79" r="7"/><circle cx="258" cy="84" r="6"/><circle cx="96" cy="84" r="5"/></g></svg>`;
   }
 
-  // ====================== 主界面（参考图布局：顶部玩家+货币条 → 左右工具图标 → 章节标题/最高成绩 → 浮空岛 → 进度条（宝箱镶嵌其上） → 开始按钮） ======================
+  // 标题界面（loading 完成后）：只显示【新游戏】和【继续游戏】（有存档时）
+  function titleHtml() {
+    const hasSave = hasGameSave();
+    return `
+      <div class="title-scene">
+        <div class="title-badge">😎</div>
+        <h1 class="title-name">表情大作战</h1>
+        <div class="title-sub">EMOJI BATTLE</div>
+        <div class="title-btns">
+          <button type="button" class="btn-start" id="ovNewGame">新游戏</button>
+          ${hasSave ? '<button type="button" class="btn-start alt" id="ovContinueGame">继续游戏</button>' : ''}
+        </div>
+        ${hasSave ? '<div class="title-note">已有存档：点击「新游戏」会覆盖当前存档</div>' : ''}
+      </div>`;
+  }
+  // 开始游戏后的角色选择（已解锁多个角色时出现，每次开始游戏可选择一次）
+  function heroSelectHtml() {
+    const cards = HEROES.map(h => {
+      const unlocked = heroUnlocked(h.id);
+      const mapIdx = SCENE_HERO_UNLOCK.indexOf(h.id);
+      const mapName = mapIdx >= 0 ? CHAPTERS[mapIdx].name : '';
+      return `<div class="hero-item${unlocked ? '' : ' locked'}">
+        <div class="hitem-icon">${h.icon}</div>
+        <div class="hitem-main">
+          <div class="hitem-name">${h.name}${unlocked ? '' : '<span class="hitem-cost">🔒 通关「' + mapName + '」解锁</span>'}</div>
+          <div class="hitem-skill">${escHtml(h.skill)}</div>
+        </div>
+        ${unlocked
+          ? `<button type="button" class="btn btn-sm" id="ovHeroPick_${h.id}">选择</button>`
+          : '<button type="button" class="btn-ghost locked" disabled>未解锁</button>'}
+      </div>`;
+    }).join('');
+    const target = G.pendingStart;
+    const where = target && target.type === 'tutorial'
+      ? ('新手教学 · 第 ' + (target.level || 1) + ' 关')
+      : (target && target.type === 'adv' && SUBS[Math.max(0, Math.min(SUBS.length - 1, target.stage | 0))] ? ('冒险 · 第 ' + SUBS[Math.max(0, Math.min(SUBS.length - 1, target.stage | 0))].code + ' 节') : '新的冒险');
+    return `
+      <div class="panel hero-panel">
+        <div class="eyebrow">START · ${where}</div>
+        <h2>🦸 选择出战角色</h2>
+        <div class="hero-list">${cards}</div>
+        <div class="hint">每次开始游戏可选择一次角色（本次冒险内生效）</div>
+      </div>`;
+  }
+  // ====================== 主界面（旧版·保留代码；新流程使用标题界面） ======================
   function mainMenuHtml() {
     // 主界面（简化版）：英雄 / 成长 / 排行 / 竞技场 暂时关闭；章节变为连续关卡（每关继承上一关结束时的部队，阵亡消耗生命）
     const a = advLoad() || advNew();
@@ -13680,6 +14148,24 @@
     const idx = Math.max(0, Math.min(SUBS.length - 1, info.idx | 0));
     const sub = SUBS[idx];
     const ch = CHAPTERS[sub.group];
+    if (info.adv && !info.advEnd) {
+      const nextSub = SUBS[Math.min(SUBS.length - 1, idx + 1)];
+      const nextCh = CHAPTERS[nextSub.group];
+      const nh = info.newHero;
+      return `
+      <div class="panel over-panel level-result chapter-clear-panel">
+        <div class="eyebrow">STAGE CLEAR · 第 ${sub.code} 节 · ${ch.name} ${sub.label}</div>
+        <h2 class="result-title win">关卡通关</h2>
+        <div class="chap-clear-title">${ch.icon} ${ch.name} · ${sub.label}</div>
+        <div class="over-stats">
+          <div class="box"><div class="k">得分</div><div class="v" style="color:#3ef0c0">${G.score}</div></div>
+          <div class="box"><div class="k">击败Boss</div><div class="v" style="color:#ffd166">1/1</div></div>
+          <div class="box"><div class="k">歼敌</div><div class="v" style="color:#ff8a7a">${G.kills}</div></div>
+        </div>
+        ${nh ? `<div class="chap-clear-next">🎉 攻略新场景！解锁新角色：${nh.icon} ${nh.name}（下次开始游戏可选择）</div>` : `<div class="chap-clear-next">➡ 下一关：第 ${nextSub.code} 节 · ${nextCh.name} · ${nextSub.label}</div>`}
+        <button type="button" class="btn" id="ovAdvNext">下一关 ▶</button>
+      </div>`;
+    }
     if (info.advEnd) {
       const a = advLoad() || advNew();
       return `
@@ -13692,8 +14178,9 @@
           <div class="box"><div class="k">累计歼敌</div><div class="v" style="color:#ff8a7a">${a.kills || 0}</div></div>
           <div class="box"><div class="k">阵亡次数</div><div class="v" style="color:#ffd166">${a.deaths || 0}</div></div>
         </div>
+        ${info.newHero ? `<div class="chap-clear-next">🎉 攻略新场景！解锁新角色：${info.newHero.icon} ${info.newHero.name}</div>` : ''}
         <div class="chap-clear-next">🏆 恭喜！所有章节已全部通关，游戏结束！</div>
-        <button type="button" class="btn" id="ovChapterDone">返回主界面</button>
+        <button type="button" class="btn" id="ovChapterDone">返回标题</button>
       </div>`;
     }
     if (info.linked) {
@@ -13724,6 +14211,7 @@
           <div class="box"><div class="k">击败Boss</div><div class="v" style="color:#ffd166">1/1</div></div>
           <div class="box"><div class="k">歼敌</div><div class="v" style="color:#ff8a7a">${G.kills}</div></div>
         </div>
+        ${info.newHero ? `<div class="chap-clear-next">🎉 攻略新场景！解锁新角色：${info.newHero.icon} ${info.newHero.name}</div>` : ''}
         ${unlockNext ? `<div class="chap-clear-next">🔓 已解锁下一节：第 ${nextSub.code} 节 · ${CHAPTERS[nextSub.group].name} · ${nextSub.label}</div>` : (hasNext ? '' : '<div class="chap-clear-next">🏆 恭喜！全部章节已通关！</div>')}
         <button type="button" class="btn" id="ovChapterDone">返回主界面</button>
       </div>`;
@@ -13946,7 +14434,7 @@
             : `<button type="button" class="btn" id="ovBtn">❤️ 重试本关（剩余 ${livesLeft} 条命）</button>
           <div class="hint">重试将沿用进入本关时的部队状态（${advF.squad > 0 ? '🪖 ' + advF.squad + ' 人' : '初始部队'}）</div>`}
           <div class="menu-row">
-            <button type="button" class="btn-ghost" id="ovBackMenu">🏠 主界面</button>
+            <button type="button" class="btn-ghost" id="ovBackTitle">🏠 标题界面</button>
             <button type="button" class="btn-ghost" id="ovExportLog">📥 导出对局记录</button>
           </div>
         </div>`;
@@ -14055,12 +14543,12 @@
   }
   function updateTutorialSkipBtn() {
     if (!skipTutorialBtnEl || !skipTutorialBtnEl.classList) return;
-    skipTutorialBtnEl.classList.toggle('show', !tutorialDone());
+    skipTutorialBtnEl.classList.toggle('show', !tutorialDone() && G.state !== 'ready');
   }
   function renderOverlay() {
     hideChestPreview();
     updateTutorialSkipBtn();
-    if (G.state === 'playing' || G.state === 'dying' || G.state === 'intro' || G.state === 'levelwin') {
+    if (G.state === 'playing' || G.state === 'dying' || G.state === 'intro' || G.state === 'victoryfly' || G.state === 'levelwin') {
       overlay.classList.add('hidden');
       return;
     }
@@ -14068,7 +14556,8 @@
     overlay.classList.toggle('lu-mode', G.state === 'levelup');
 
     if (G.state === 'ready') {
-      if (ui.view === 'leaderboard') overlay.innerHTML = leaderboardHtml();
+      if (ui.view === 'title') overlay.innerHTML = titleHtml();
+      else if (ui.view === 'leaderboard') overlay.innerHTML = leaderboardHtml();
       else if (ui.view === 'help') overlay.innerHTML = helpHtml();
       else if (ui.view === 'editname') overlay.innerHTML = editNameHtml();
       else if (ui.view === 'heroes') overlay.innerHTML = heroesHtml();
@@ -14093,6 +14582,8 @@
       overlay.innerHTML = chapterClearHtml();
     } else if (G.state === 'levelup') {
       overlay.innerHTML = levelUpHtml();
+    } else if (G.state === 'heroselect') {
+      overlay.innerHTML = heroSelectHtml();
     }
     bindOverlayUi();
   }
@@ -14116,6 +14607,14 @@
     });
 
     if (G.state === 'ready') {
+      onEl('ovNewGame', (ev) => {
+        if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+        startNewGameFlow();
+      });
+      onEl('ovContinueGame', (ev) => {
+        if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+        continueGameFlow();
+      });
       onEl('ovEditName', () => {
         ui.view = 'editname';
         ui.editDiv = LB.div;
@@ -14289,6 +14788,7 @@
         }
       }
     } else if (G.state === 'over') {
+      onEl('ovBackTitle', () => { ensureAudio(); backToTitle(); });
       onEl('ovReplayLevel', () => { ensureAudio(); restartRun(); }); // 关卡失败：重来
       onEl('ovAdvRestartCh1', () => { ensureAudio(); advRestartCh1(); }); // 冒险模式：生命耗尽 → 从第一章重新开始
       onEl('ovExportLog', () => { const n = exportRunLogs(); setMenuToast('已导出 ' + n + ' 局对局记录（JSON 已下载）'); });
@@ -14304,12 +14804,17 @@
       onEl('ovFinishTutorial', () => { ensureAudio(); finishTutorialToMain(); }); // 第 4 关通关 → 进入主界面
       onEl('ovBtn', () => { ensureAudio(); finishTutorialToMain(); });
     } else if (G.state === 'chapterclear') {
+      onEl('ovAdvNext', (ev) => {
+        if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+        ensureAudio();
+        advOnStageClear();
+      });
       onEl('ovChapterDone', () => {
         ensureAudio();
         const info = G.chapterClearInfo || {};
         if (info.adv) {
-          backToMenu();
-          if (info.advEnd) { ui.toast = '🏆 全部章节已通关！可重新开始新的冒险'; renderOverlay(); }
+          if (info.advEnd) { backToTitle(); return; }
+          advOnStageClear();
           return;
         }
         if (info.linked) {
@@ -14333,6 +14838,14 @@
           if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
           ensureAudio();
           applyLevelUpChoice(G.levelupChoices[i]);
+        });
+      }
+    } else if (G.state === 'heroselect') {
+      for (const h of HEROES) {
+        onEl('ovHeroPick_' + h.id, (ev) => {
+          if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+          ensureAudio();
+          chooseStartHero(h.id);
         });
       }
     }
@@ -14370,7 +14883,6 @@
       e.preventDefault();
       ensureAudio();
       if (e.repeat) return;
-      if (G.state === 'ready') advBeginOrContinue();
       if (G.state === 'playing') {
         const [x, y] = KEY_DIRS[k];
         if (G.awaitInput) {
@@ -14385,10 +14897,11 @@
       e.preventDefault();
       if (e.repeat) return;
       ensureAudio();
-      if (G.state === 'ready') advBeginOrContinue();
-      else if (G.state === 'over') restartRun();
+      if (G.state === 'over') restartRun();
+      else if (G.state === 'victoryfly') skipVictoryFly(); // 跳过撤离演出
       else if (G.state === 'levelwin') { G.victoryT = 0; } // 跳过喝彩演出，直接进结算
       else if (G.state === 'levelclear') advanceLevelAfterClear();
+      else if (G.state === 'chapterclear') { if (G.chapterClearInfo && G.chapterClearInfo.adv && !G.chapterClearInfo.advEnd) { ensureAudio(); advOnStageClear(); } }
       else if (G.state === 'intro') skipIntro();
       else if (G.state === 'playing') { if (!cutsceneActive()) pause(); } // 演出不可打断：空格不跳过
       else if (G.state === 'paused') resume();
@@ -14400,10 +14913,11 @@
       ensureAudio();
       if (G.state === 'intro') skipIntro();
       else if (G.state === 'paused') resume();
-      else if (G.state === 'ready') requestEndlessStart();
       else if (G.state === 'over') restartRun();
+      else if (G.state === 'victoryfly') skipVictoryFly();
       else if (G.state === 'levelwin') { G.victoryT = 0; } // 跳过喝彩演出，直接进结算
       else if (G.state === 'levelclear') advanceLevelAfterClear();
+      else if (G.state === 'chapterclear') { if (G.chapterClearInfo && G.chapterClearInfo.adv && !G.chapterClearInfo.advEnd) { ensureAudio(); advOnStageClear(); } }
       return;
     }
     if (k === 'p' || k === 'escape') {
@@ -14413,7 +14927,7 @@
       return;
     }
     if (k === 'r') {
-      if (!e.repeat && G.state !== 'dying' && G.state !== 'levelwin' && !cutsceneActive()) {
+      if (!e.repeat && G.state !== 'dying' && G.state !== 'victoryfly' && G.state !== 'levelwin' && !cutsceneActive()) {
         if (G.advRun && (G.state === 'playing' || G.state === 'paused')) advGiveUp(); // 冒险模式：主动放弃本关同样消耗 1 条命
         else restartRun();
       }
@@ -14425,6 +14939,7 @@
   let touchStart = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (G.state === 'intro') skipIntro(); // 入场动画期间点一下画面＝提前开始
+    if (G.state === 'victoryfly') { skipVictoryFly(); return; } // 撤离演出期间点一下画面＝跳过演出
     if (G.state === 'levelwin') { G.victoryT = 0; return; } // 喝彩演出期间点一下画面＝跳过演出直接结算
     if (cutsceneActive()) return; // 演出不可打断：点画面不跳过
     if (TOUCH_UI || e.pointerType === 'touch') { touchStart = null; return; }
@@ -14575,8 +15090,8 @@
     if (G.state === 'intro') skipIntro();
     else if (G.state === 'playing') pause();
     else if (G.state === 'paused') resume();
-    else if (G.state === 'ready') advBeginOrContinue();
     else if (G.state === 'over') restartRun();
+    else if (G.state === 'victoryfly') skipVictoryFly();
     else if (G.state === 'levelwin') { G.victoryT = 0; } // 跳过喝彩演出，直接进结算
     else if (G.state === 'levelclear') advanceLevelAfterClear();
   };
@@ -14621,12 +15136,14 @@
 
   // ====================== 启动 ======================
   // 调试 / 自动化测试用的小接口（不影响游戏）
-  window.__gameApi = { spawnHostage, spawnRoamer, heroRescueHook, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, killBoss: () => { const kb = G.boss; if (!kb) return false; kb.hp = 0; defeatBoss(kb, 'skill'); return true; }, shootInterval: shootIntervalMs, runLogs: runLogLoad, exportRunLogs, chapters: { load: chapterLoad, save: chapterSave, unlocked: chapterUnlocked, pct: chapterProgressPct, start: chapterStart, startLinked: chapterStartLinked, linkedUnlocked: chapterLinkedUnlocked, claim: claimChapterChest, recordBoss: recordChapterBossKill, recordScore: recordChapterScore, winChapter, defs: CHAPTERS, subs: SUBS, rewards: CHAPTER_CHEST_REWARDS, chestScore: CHAPTER_CHEST_SCORE }, arena: { load: arenaLoad, add: arenaAddRating, tier: arenaTierOf, next: arenaNextTier, tiers: ARENA_TIERS }, heroUnlock: heroUnlockWithGems, skipTutorialAll, finishTutorialToMain, growth: { state: growthState, value: growthValue, costs: GROWTH_COSTS, track: GROWTH_TRACK, meta: GROWTH_META, buy: growthBuy, addGold: growthAddGold, goldForScore: growthGoldForScore, startSquad: growthStartSquad, elasticMs: growthElasticMs, slowMs: growthSlowMs, slowFactor: growthSlowFactor, rocketRange: growthRocketRange, ammoMul: growthAmmoMul, itemGapScale: growthItemGapScale }, volcano: { get depth() { return G.lavaDepth; }, get erupt() { return G.lavaErupt; }, maxOut: volcanoMaxOut, spawnWave: spawnLavaWave, swallowed: isSwallowedByLava, lavaCell: isEruptingLavaCell }, levels: { load: levelsLoad, cleared: levelCleared, unlockedBy: levelUnlockedBy, tutorialDone, endlessUnlocked, heroSwitchUnlocked, setProgress: setLevelsProgressForTest, unlockTutorial: unlockTutorialForTest, startLevel, startEndless: startGame, restartRun, requestEndlessStart, winLevel, advanceLevelAfterClear, cutsceneActive, finishCutscene, skipCutscene: () => finishCutscene(true) }, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
+  window.__gameApi = { spawnHostage, spawnRoamer, heroRescueHook, goTitle: backToTitle, newGame: startNewGameFlow, continueGame: continueGameFlow, unlockHeroByScene, boostXpNeed, startAdvStage: advStartStage, advLoad, advSave, advNew, advCommitStageClear, finishVictory: () => { if (G.state === 'victoryfly') { G.vflyT = VFLY_TOTAL - 1; } }, enemyCap, hostageCap, roamerInterval, enemyInterval, startSecondBoss, addScore, killBoss: () => { const kb = G.boss; if (!kb) return false; kb.hp = 0; defeatBoss(kb, 'skill'); return true; }, shootInterval: shootIntervalMs, runLogs: runLogLoad, exportRunLogs, chapters: { load: chapterLoad, save: chapterSave, unlocked: chapterUnlocked, pct: chapterProgressPct, start: chapterStart, startLinked: chapterStartLinked, linkedUnlocked: chapterLinkedUnlocked, claim: claimChapterChest, recordBoss: recordChapterBossKill, recordScore: recordChapterScore, winChapter, defs: CHAPTERS, subs: SUBS, rewards: CHAPTER_CHEST_REWARDS, chestScore: CHAPTER_CHEST_SCORE }, arena: { load: arenaLoad, add: arenaAddRating, tier: arenaTierOf, next: arenaNextTier, tiers: ARENA_TIERS }, heroUnlock: heroUnlockWithGems, skipTutorialAll, finishTutorialToMain, growth: { state: growthState, value: growthValue, costs: GROWTH_COSTS, track: GROWTH_TRACK, meta: GROWTH_META, buy: growthBuy, addGold: growthAddGold, goldForScore: growthGoldForScore, startSquad: growthStartSquad, elasticMs: growthElasticMs, slowMs: growthSlowMs, slowFactor: growthSlowFactor, rocketRange: growthRocketRange, ammoMul: growthAmmoMul, itemGapScale: growthItemGapScale }, volcano: { get depth() { return G.lavaDepth; }, get erupt() { return G.lavaErupt; }, maxOut: volcanoMaxOut, spawnWave: spawnLavaWave, swallowed: isSwallowedByLava, lavaCell: isEruptingLavaCell }, levels: { load: levelsLoad, cleared: levelCleared, unlockedBy: levelUnlockedBy, tutorialDone, endlessUnlocked, heroSwitchUnlocked, setProgress: setLevelsProgressForTest, unlockTutorial: unlockTutorialForTest, startLevel, startEndless: startGame, restartRun, requestEndlessStart, winLevel, advanceLevelAfterClear, cutsceneActive, finishCutscene, skipCutscene: () => finishCutscene(true) }, lb: { recordRun: lbRecordRun, changeName: lbChangeName, list: lbDivisionList, rankIn: lbRankIn, reload: lbLoad, selectHero: lbSelectHero, unlocked: heroUnlocked, points: lbPoints, currentHero: lbCurrentHero, heroes: HEROES, divisions: LB_DIVISIONS, get me() { return LB.me; }, get div() { return LB.div; }, get hero() { return LB.hero; }, get humans() { return LB.humans; }, get virtuals() { return LB.virtuals; } } };
   resetBoard();
-  // 新手流程：未完成全部 4 关教学的新玩家进入游戏后自动进入教学第 1 关
-  // （教学期间只能：失败→重来、胜利→下一关；全部通关后进入主界面）
-  if (!tutorialDone()) startLevel(1);
-  else { renderOverlay(); updateHUD(); }
+  // loading 完成后显示标题界面：只有【新游戏】和【继续游戏】（有存档时）；进入游戏后不再回到旧主界面
+  G.state = 'ready';
+  ui.view = 'title';
+  ui.toast = null;
+  renderOverlay();
+  updateHUD();
   updateTutorialSkipBtn();
   requestAnimationFrame(loop);
 })();

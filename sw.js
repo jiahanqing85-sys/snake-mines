@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v62'; // v62: level-up 3-choice as a compact centered floating window (~1/4 screen: icon/name/level/short effect only); scorpion boss charge is invincible & never clashes with the squad — hitting our troops costs a flat 5 soldiers (once per charge)
+const CACHE = 'snake-squad-pwa-v63'; // v63: loading -> title screen with only New Game / Continue Game (auto-save at every stage start; New Game overwrites adventure save and starts at 1-1 if tutorial done); clearing each map unlocks a new character, hero pick once after starting when multiple unlocked; EXP bar (left) & HP lives (right) moved below battlefield, XP need = 400+200n*1.1^n; boss-fight newly spawned mobs give no XP; tutorial scenes switched to training ground; victory extraction sequence (auto-clear enemies, victory faces, plane lands at boss position, troops board, plane flies away) then victory FX + settlement panel with continue
 const ASSETS = [
   './snake-mines.html',
   './index.html',
