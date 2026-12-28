@@ -778,6 +778,17 @@
     text-shadow: 0 2px 0 #7a3600; }
   .btn-start:active { transform: translateY(3px); box-shadow: 0 2px 0 #8a3f00, inset 0 3px 0 rgba(255, 255, 255, .6); }
   .btn-start:disabled { filter: grayscale(.75); opacity: .65; cursor: not-allowed; }
+  .adv-dots { display: flex; align-items: center; justify-content: center; gap: 3px; margin: 2px 0 0; }
+  .adv-dot { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 900; color: #b9c6e6; background: rgba(10, 20, 46, .75); border: 2px solid #33467c; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
+  .adv-dot.done { color: #0a2a1a; background: linear-gradient(180deg, #8be04e, #35b36f); border-color: #d7ffb0; }
+  .adv-dot.cur { color: #2a1c00; background: linear-gradient(180deg, #ffe066, #ffb020); border-color: #fff3b0; box-shadow: 0 0 10px rgba(255, 209, 102, .75); transform: scale(1.14); }
+  .adv-dash { display: inline-block; width: 10px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .28); }
+  .adv-info { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 13px; font-weight: 800; color: #fff3cf; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
+  .adv-info .adv-lives { color: #ff9aa8; letter-spacing: 1px; }
+  .adv-fail-info { margin: 2px 0 4px; font-size: 12.5px; }
+  .buff.lives { color: #ff9aa8; border-color: rgba(255, 130, 150, .55); background: rgba(255, 110, 130, .14); }
+  .buff.lives.low { color: #ff5a6e; border-color: rgba(255, 90, 110, .8); background: rgba(255, 60, 90, .22); }
+  .buff.advstage { color: #ffe08a; border-color: rgba(255, 214, 102, .55); background: rgba(255, 214, 102, .14); }
   .chap-tip { font-size: 10.5px; color: #eef3ff; line-height: 1.5; text-align: center; text-shadow: 0 1px 2px rgba(0, 10, 40, .85); }
   .home-ver { font-size: 9.5px; color: rgba(255, 255, 255, .62); letter-spacing: .1em; margin-top: 1px; text-shadow: 0 1px 2px rgba(0, 0, 20, .7); }
   .arena-bar { position: relative; width: 100%; max-width: 360px; height: 22px; border-radius: 999px; background: #0b1430; border: 2px solid #2c3d70; overflow: hidden; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .65), 0 1px 0 rgba(255, 255, 255, .12); }
@@ -1035,7 +1046,7 @@
   </div>
 
   <!-- 临时功能按钮：新玩家未完成全部教学关卡时显示，点击一键跳过全部教学进入主界面 -->
-  <button type="button" id="skipTutorialBtn" class="skip-tutorial-btn" title="临时功能：跳过全部新手教学，直接进入主界面">⏭ 跳过教学</button>
+  <button type="button" id="skipTutorialBtn" class="skip-tutorial-btn" title="临时功能：跳过全部新手教学，直接进入第一章上篇">⏭ 跳过教学</button>
 
   <!-- 教官对话框（演出对白）：紧贴战场正下方、与棋盘同宽，演出不可打断 -->
   <div id="dialogueBox" class="dialogue-box" aria-live="polite">
@@ -2013,6 +2024,8 @@
     mapTheme: 'jungle', // 地图主题：jungle 丛林 | desert 沙漠 | volcano 火山 | arena 竞技场（无尽模式）
     chapterIdx: -1,   // 章节模式：0~5 对应 3 章 × 上下篇（SUBS 扁平下标）；-1 = 非章节（教学 / 竞技场无尽）
     chapterLinked: false, // 章节连战模式：上下篇连在一起的一局（上篇第 1 阶段 → 击败 boss1 → 下篇第 2 阶段 → 击败 boss2 全章通关）
+    advRun: false,    // 冒险模式（连续关卡）：教学结束后从第一章上篇一路连闯 6 关，每关继承上一关结束时的部队；阵亡消耗 1 条命
+    advInherited: false, // 本关开局是否继承了上一关的部队（用于开局飘字提示）
     chapterClearInfo: null, // 章节通关信息：{ idx, linked, group }
     arenaResult: null, // 竞技场段位结算：{ before, after, gain, best }
     level: 0,         // 教学关卡序号（1~3，0=非关卡模式）
@@ -3004,7 +3017,7 @@
   }
   // 子章节模式：分数达到 400 → 进度 50%，宝箱 1 变为可领取（每帧加分时检查，达到一次即记录）
   function recordChapterScore() {
-    if (!(G.chapterIdx >= 0) || G.mode === 'level' || G.chapterLinked) return; // 连战不修改上下篇各自的进度 / 宝箱
+    if (!(G.chapterIdx >= 0) || G.mode === 'level' || G.chapterLinked || G.advRun) return; // 连战 / 冒险模式不修改旧的子章节进度 / 宝箱
     const cs = chapterLoad();
     const rec = cs.list[G.chapterIdx];
     if (!rec || rec.cleared) return;
@@ -3021,7 +3034,7 @@
   }
   // 子章节模式：击败 Boss → 进度 100%，通关本节，宝箱 2 可领取
   function recordChapterBossKill() {
-    if (!(G.chapterIdx >= 0)) return;
+    if (!(G.chapterIdx >= 0) || G.advRun) return;
     const cs = chapterLoad();
     const rec = cs.list[G.chapterIdx];
     if (!rec) return;
@@ -3036,12 +3049,14 @@
   function winChapter() {
     if (G.state !== 'playing') return;
     const linked = !!G.chapterLinked;
+    const adv = !!G.advRun;
     const idx = Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0));
     const group = SUBS[idx].group;
-    if (linked) markChapterLinkedCleared(group); else recordChapterBossKill();
+    if (adv) { /* 冒险模式：过关喝彩演出结束后由 advOnStageClear 进入下一关（或最后一关 → 通关结算） */ }
+    else if (linked) markChapterLinkedCleared(group); else recordChapterBossKill();
     G.assault = null; G.cam = null; G.boss = null; G.bossWarn = null;
     G.cutscene = null; G.dialogue = null; G.awaitInput = false;
-    G.chapterClearInfo = { idx, linked, group };
+    G.chapterClearInfo = { idx, linked, group, adv, advEnd: adv && idx >= SUBS.length - 1 };
     runLogEvent('chapter_clear', { chapter: idx, linked, group, score: G.score, bossKills: G.bossKills, squad: G.snake.length });
     runLogFinalize();
     // 先进入过关喝彩演出状态（与关卡通关同一套礼花 + 喝彩特效），演完再切到 chapterclear 弹出结算面板
@@ -3206,6 +3221,8 @@
     G.mapTheme = theme || 'jungle'; // 无参调用默认丛林；章节模式传入对应章节地图，无尽模式传入 arena
     G.chapterIdx = -1;
     G.chapterLinked = false;
+    G.advRun = false;
+    G.advInherited = false;
     G.chapterClearInfo = null;
     G.arenaResult = null;
     G.sandstorm = null;
@@ -3311,6 +3328,143 @@
     fillHostages();
   }
 
+  // ====================== 冒险模式（连续关卡：教学 → 1-1 → 1-2 → 2-1 → 2-2 → 3-1 → 3-2 → 通关结束） ======================
+  //  · 把所有章节变成连续的关卡：每一关（子章节）击败 Boss 后自动进入下一关；
+  //  · 每一关继承上一关结束时的部队状态（进入下一关时，部队人数 = 上一关通关时的部队人数）；
+  //  · 每次阵亡消耗 1 条生命，重试本关沿用「进入本关时」的部队状态；生命耗尽则从第一章上篇重新开始（生命恢复满）；
+  //  · 全部 6 关通关后游戏结束（通关结算面板）。
+  const ADV_KEY = 'snake-squad-adventure-v1';
+  const ADV_LIVES_MAX = 3; // 初始 / 每次重新开始的生命数
+  function advNew() {
+    return { v: 1, stage: 0, lives: ADV_LIVES_MAX, squad: 0, cleared: false, kills: 0, rescued: 0, score: 0, deaths: 0, bossKills: 0 };
+  }
+  function advLoad() {
+    try {
+      const v = JSON.parse(localStorage.getItem(ADV_KEY) || 'null');
+      if (v && v.v === 1) {
+        const a = advNew();
+        a.stage = Math.max(0, Math.min(SUBS.length - 1, v.stage | 0));
+        a.lives = Math.max(0, Math.min(ADV_LIVES_MAX, (v.lives == null ? ADV_LIVES_MAX : v.lives) | 0));
+        a.squad = Math.max(0, v.squad | 0);
+        a.cleared = !!v.cleared;
+        a.kills = Math.max(0, v.kills | 0); a.rescued = Math.max(0, v.rescued | 0); a.score = Math.max(0, v.score | 0);
+        a.deaths = Math.max(0, v.deaths | 0); a.bossKills = Math.max(0, v.bossKills | 0);
+        if (a.cleared) { a.stage = SUBS.length - 1; a.squad = 0; }
+        return a;
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  function advSave(a) {
+    try { localStorage.setItem(ADV_KEY, JSON.stringify(a)); } catch (e) { /* ignore */ }
+  }
+  function livesText(n) {
+    n = Math.max(0, n | 0);
+    return n > 0 ? ('❤️'.repeat(n) + ' ×' + n) : '💔 ×0';
+  }
+  // 按指定人数在出生区蛇形排布部队（与 placeTutorialSquad 同一套排法；队首在 (START_X+2, 中间行) 向右行进）
+  function advPlaceSquad(n) {
+    n = Math.max(1, Math.min(60, n | 0));
+    const my = Math.floor(ROWS / 2);
+    const cells = [];
+    for (let row = 0; cells.length < n && my + row < ROWS; row++) {
+      const y = my + row;
+      const xs = row % 2 === 0 ? [2, 1, 0] : [0, 1, 2];
+      for (const x of xs) { if (cells.length < n) cells.push({ x: START_X + x, y }); }
+    }
+    while (cells.length < n && cells.length) { const t = cells[cells.length - 1]; cells.push({ x: t.x, y: t.y }); }
+    G.snake = cells.map(c => ({ x: c.x, y: c.y, px: c.x, py: c.y }));
+    G.dir = { x: 1, y: 0 };
+    G.queue = [];
+  }
+  // 开始冒险的某一关（i: 0~5 对应 SUBS 下标）。a 为冒险存档：a.squad = 进入本关时的部队人数（0=用默认初始部队）
+  function advStartStage(i, a) {
+    if (!a) a = advNew();
+    i = Math.max(0, Math.min(SUBS.length - 1, i | 0));
+    const sub = SUBS[i];
+    const ch = CHAPTERS[sub.group];
+    ensureAudio();
+    ui.view = 'main'; ui.toast = null;
+    G.best = lbMyBest();
+    resetBoard(ch.theme);
+    // 继承上一关结束时的部队状态（人数）；新冒险 / 从第一章重来时用默认初始部队
+    G.advInherited = a.squad > 0;
+    if (a.squad > 0) advPlaceSquad(a.squad);
+    G.mode = 'endless'; G.level = 0;
+    G.chapterIdx = i;
+    G.chapterLinked = false;
+    G.advRun = true;
+    if (sub.sub === CHAPTER_SUB_COUNT - 1) applyChapterPhase2Start(); // 下篇 = 原来一整章的第二阶段（Boss 为强化形态 boss2）
+    G.sandTimer = SAND_FIRST_DELAY + Math.random() * 4000;
+    G.lavaTimer = VOLCANO_ERUPT_FIRST + Math.random() * 1800;
+    a.stage = i; a.cleared = false;
+    advSave(a);
+    runLogStart();
+    G.state = 'intro';
+    G.introT = 0;
+    G.introDur = INTRO_DUR_MS;
+    G.introLanded = false;
+    renderOverlay();
+    updateHUD();
+    return true;
+  }
+  // 新冒险：从第一章上篇开始（生命满）
+  function startNewAdventure() { return advStartStage(0, advNew()); }
+  // 主界面「开始 / 继续」：没有存档或已通关 → 新冒险；否则从当前关继续
+  function advBeginOrContinue() {
+    ensureAudio();
+    const a = advLoad();
+    if (!a || a.cleared) return startNewAdventure();
+    return advStartStage(a.stage, a);
+  }
+  // 生命耗尽：从第一章上篇重新开始（生命恢复满、部队回到初始、累计统计重置）
+  function advRestartCh1() { return advStartStage(0, advNew()); }
+  // 阵亡后重试：还有命 → 重试当前关（沿用进入本关时的部队）；命用完 → 从第一章重新开始
+  function advRetryOrRestart() {
+    const a = advLoad() || advNew();
+    if (a.lives > 0) return advStartStage(a.stage, a);
+    return advRestartCh1();
+  }
+  // 主动放弃本节（按 R 重开）：同样消耗 1 条命
+  function advGiveUp() {
+    const a = advLoad() || advNew();
+    a.lives = Math.max(0, a.lives - 1);
+    a.deaths = (a.deaths || 0) + 1;
+    advSave(a);
+    if (a.lives > 0) return advStartStage(a.stage, a);
+    return advRestartCh1();
+  }
+  // 阵亡：消耗 1 条命并累计统计（返回剩余生命）
+  function advOnDeath() {
+    const a = advLoad() || advNew();
+    a.lives = Math.max(0, a.lives - 1);
+    a.deaths = (a.deaths || 0) + 1;
+    a.kills = (a.kills || 0) + (G.kills || 0);
+    a.rescued = (a.rescued || 0) + (G.rescued || 0);
+    advSave(a);
+    return a.lives;
+  }
+  // 通关当前关：累计统计；不是最后一关 → 进入下一关（继承本关结束时的部队）并返回 true；最后一关 → 标记全部通关并返回 false
+  function advOnStageClear() {
+    const a = advLoad() || advNew();
+    const cur = Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0));
+    a.kills = (a.kills || 0) + (G.kills || 0);
+    a.rescued = (a.rescued || 0) + (G.rescued || 0);
+    a.score = (a.score || 0) + (G.score || 0);
+    a.bossKills = (a.bossKills || 0) + 1; // 每通关一关恰好击败本关 Boss 1 个
+    const next = cur + 1;
+    if (next >= SUBS.length) {
+      a.cleared = true; a.stage = SUBS.length - 1; a.squad = 0; a.lives = ADV_LIVES_MAX;
+      advSave(a);
+      return false;
+    }
+    a.stage = next;
+    a.squad = Math.max(1, G.snake.length); // 下一关继承本关结束时的部队
+    advSave(a);
+    advStartStage(next, a);
+    return true;
+  }
+
   function startGame() {
     ui.view = 'main';
     ui.toast = null;
@@ -3353,11 +3507,13 @@
       let mtext = mlabel;
       if (G.chapterIdx >= 0) {
         const sub = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
-        if (G.chapterLinked) mtext = '第 ' + (sub.group + 1) + ' 章 · ' + CHAPTERS[sub.group].name + ' · 全章连战（上篇 → 下篇）';
+        if (G.advRun) mtext = '第 ' + sub.code + ' 节 · ' + CHAPTERS[sub.group].name + ' · ' + sub.label + '（' + (sub.idx + 1) + '/' + SUBS.length + '）';
+        else if (G.chapterLinked) mtext = '第 ' + (sub.group + 1) + ' 章 · ' + CHAPTERS[sub.group].name + ' · 全章连战（上篇 → 下篇）';
         else if (sub.sub === CHAPTER_SUB_COUNT - 1) mtext = '第 ' + sub.code + ' 节 · ' + CHAPTERS[sub.group].name + ' · ' + sub.label + '（第 2 阶段）';
         else mtext = '第 ' + sub.code + ' 节 · ' + CHAPTERS[sub.group].name + ' · ' + sub.label;
       }
       addFloater(SIZE_W / 2, SIZE_H * 0.3, mtext, mcol);
+      if (G.advRun) addFloater(SIZE_W / 2, SIZE_H * 0.3 + 30, (G.advInherited ? '🎒 继承上一关部队 ' : '🪖 初始部队 ') + G.snake.length + ' 人', '#9dffe6');
       spawnInitialEnemies();
     }
     if (G.mode === 'level' && G.level === 4 && !G.levelMiniSpawned) beginMiniBoss();
@@ -4091,6 +4247,7 @@
   function restartRun() {
     ensureAudio();
     if (G.mode === 'level' && G.level) return startLevel(G.level);
+    if (G.advRun) return advRetryOrRestart(); // 冒险模式：还有命→重试本关；命用完→从第一章重新开始
     if (G.chapterIdx >= 0) return G.chapterLinked ? chapterStartLinked(Math.floor(G.chapterIdx / CHAPTER_SUB_COUNT)) : chapterStart(G.chapterIdx);
     return requestEndlessStart();
   }
@@ -4099,18 +4256,11 @@
     if (info.idx < LEVEL_COUNT) return startLevel(info.idx + 1);
     return finishTutorialToMain();
   }
-  // 新手教学全部完成后进入主界面
+  // 新手教学全部完成后：直接进入第一章上篇（连续关卡冒险开始）
   function finishTutorialToMain() {
-    resetBoard();
-    G.state = 'ready';
-    ui.view = 'main';
-    ui.tab = 'chapter';
-    ui.toast = '🎉 新手教学完成！选择章节开始战斗吧';
-    G.best = lbMyBest();
-    renderOverlay();
-    updateHUD();
+    return startNewAdventure();
   }
-  // 临时功能：一键跳过全部新手教学，直接进入主界面
+  // 临时功能：一键跳过全部新手教学，直接进入第一章上篇
   function skipTutorialAll() {
     levelsSave({ cleared: [true, true, true, true] });
     finishTutorialToMain();
@@ -4166,6 +4316,8 @@
   }
 
   function die(cause, x, y) {
+    // 冒险模式（连续关卡）：每次阵亡消耗 1 条命（教学关卡不消耗）
+    if (G.advRun && G.mode !== 'level' && G.chapterIdx >= 0 && G.state === 'playing') advOnDeath();
     G.state = 'dying';
     G.cause = cause;
     G.dyingT = DEATH_ANIM_MS;
@@ -7470,10 +7622,18 @@
       }
       if (G.victoryT <= 0) {
         G.victoryT = 0;
-        G.state = G.victoryNext === 'chapterclear' ? 'chapterclear' : 'levelclear';
-        G.victoryNext = null;
-        renderOverlay();
-        updateHUD();
+        let advNext = false;
+        if (G.victoryNext === 'chapterclear' && G.chapterClearInfo && G.chapterClearInfo.adv) {
+          advNext = advOnStageClear(); // 冒险模式：进入下一关（state 变为 intro）或标记全部通关
+        }
+        if (!advNext) {
+          G.state = G.victoryNext === 'chapterclear' ? 'chapterclear' : 'levelclear';
+          G.victoryNext = null;
+          renderOverlay();
+          updateHUD();
+        } else {
+          G.victoryNext = null;
+        }
       }
     }
   }
@@ -12845,6 +13005,13 @@
     // 状态栏：只显示「图标 + 层数 / 时间」，不显示文字（完整说明放在 title 里）
     if (G.ammo > Math.ceil(G.snake.length * 1.5)) G.ammo = Math.ceil(G.snake.length * 1.5); // 可发射数不超过部队人数的 1.5 倍
     const parts = [];
+    // 冒险模式（连续关卡）：状态栏显示当前关卡进度与剩余生命
+    if (G.advRun && G.mode !== 'level' && G.chapterIdx >= 0) {
+      const advNow = advLoad() || advNew();
+      const subH = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
+      parts.push(`<span class="buff advstage" title="当前关卡（共 ${SUBS.length} 关，每一关继承上一关结束时的部队）">${CHAPTERS[subH.group].icon} ${subH.code} ${subH.label} · ${subH.idx + 1}/${SUBS.length}</span>`);
+      parts.push(`<span class="buff lives${advNow.lives <= 1 ? ' low' : ''}" title="剩余生命：每次阵亡消耗 1 条，耗尽后将从第一章重新开始">❤️ ×${advNow.lives}</span>`);
+    }
     const heroDef = heroById(G.hero);
     if (G.hero === 'commander') parts.push(`<span class="buff hero" title="指挥官：每营救 4 个人质，额外发现 1 个特殊人质">${heroDef.icon} ${G.rescueProgress % 4}/4</span>`);
     else parts.push(`<span class="buff hero" title="出战英雄：${escHtml(heroDef.name)}">${heroDef.icon}</span>`);
@@ -13059,96 +13226,24 @@
 
   // ====================== 主界面（参考图布局：顶部玩家+货币条 → 左右工具图标 → 章节标题/最高成绩 → 浮空岛 → 进度条（宝箱镶嵌其上） → 开始按钮） ======================
   function mainMenuHtml() {
-    const st = growthState();
-    const gold = st.gold;
-    const gems = st.diamonds || 0;
-    const cur = lbMyRecord();
-    const best = cur ? cur.best : 0;
-    const hero = heroById(heroSwitchUnlocked() ? lbCurrentHero() : DEFAULT_HERO);
-    const myDiv = lbFindDivision(LB.div);
-    const sel = Math.max(0, Math.min(SUBS.length - 1, ui.chapterSel | 0));
-    const tab = ui.tab === 'arena' ? 'arena' : 'chapter';
-    const csAll = chapterLoad();
-    const sub = SUBS[sel];
+    // 主界面（简化版）：英雄 / 成长 / 排行 / 竞技场 暂时关闭；章节变为连续关卡（每关继承上一关结束时的部队，阵亡消耗生命）
+    const a = advLoad() || advNew();
+    const cleared = !!a.cleared;
+    const idx = cleared ? 0 : Math.max(0, Math.min(SUBS.length - 1, a.stage | 0));
+    const sub = SUBS[idx];
     const ch = CHAPTERS[sub.group];
-    const rec = csAll.list[sel];
-    const unlocked = chapterUnlocked(sel);
-    const pct = rec.cleared ? 100 : (rec.s400 ? 50 : 0);
-    const linkedOk = chapterLinkedUnlocked(sub.group);
-    const linkedMode = tab !== 'arena' && !!ui.linkedTab && linkedOk;
-    const linkedCleared = chapterLinkedCleared(sub.group);
-    // 宝箱镶嵌在进度条上（50% 与 100% 处）：不显示宝箱文字内容，仅图标 + 状态（锁定/可领取脉冲/已领取）
-    const barChest = (slot) => {
-      const sv = rec.chests[slot]; // 0 锁定 / 1 可领取 / 2 已领取
-      const rw = CHAPTER_CHEST_REWARDS[slot];
-      const cls = sv === 1 ? 'claimable' : (sv === 2 ? 'claimed' : 'locked');
-      const rwTxt = rw.gold + ' 金币 + ' + rw.diamonds + ' 钻石';
-      const tip = sv === 1 ? ('点击领取：' + rwTxt) : (sv === 2 ? ('已领取（点击预览：' + rwTxt + '）') : (slot === 0 ? ('分数达到 ' + CHAPTER_CHEST_SCORE + ' 分解锁（点击预览奖励：' + rwTxt + '）') : ('击败 Boss 解锁（点击预览奖励：' + rwTxt + '）')));
-      // 所有状态都可点击：可领取 → 领取动画；未解锁/已领取 → 预览奖品（图标 × 数量）
-      return `<button type="button" class="bar-chest ${cls} ${slot === 0 ? 'at-50' : 'at-100'}" id="ovChest_${slot}" title="${tip}" aria-label="${tip}">${chestArt(sv)}</button>`;
-    };
-    let content;
-    if (tab === 'arena') {
-      const ar = arenaLoad();
-      const tier = arenaTierOf(ar.rating);
-      const nt = arenaNextTier(tier);
-      const tPct = nt ? Math.max(4, Math.min(100, Math.round((ar.rating - tier.min) / (nt.min - tier.min) * 100))) : 100;
-      content = `
-        <div class="chap-title"><span class="chap-emoji">⚔️</span> 竞技场</div>
-        <div class="chap-best">最高分 <b>${ar.best || best}</b> · ${tier.icon} ${tier.name} · 段位评分 <b>${ar.rating}</b></div>
-        <div class="chap-island theme-arena">${homeArt('arena')}</div>
-        <div class="arena-bar-wrap"><div class="arena-bar"><i style="width:${tPct}%"></i></div></div>
-        <div class="arena-next">${nt ? ('距下一段位「' + nt.name + '」还差 ' + Math.max(0, nt.min - ar.rating) + ' 分') : '已达到最高段位 · 王者！'}</div>
-        <button type="button" class="btn-start" id="ovStartArena">开 始</button>
-        <div class="chap-tip">无尽模式 · 竞技场地图 · 每局得分 ÷ 10 = 段位评分</div>`;
-    } else {
-      const subTab = (sIdx) => {
-        const flat = sub.group * CHAPTER_SUB_COUNT + sIdx;
-        const sUnlocked = chapterUnlocked(flat);
-        const sRec = csAll.list[flat];
-        const on = !linkedMode && sIdx === sub.sub;
-        return `<button type="button" class="sub-tab${on ? ' on' : ''}${sUnlocked ? '' : ' locked'}" id="ovSub_${sIdx}"${sUnlocked ? '' : ' disabled'}>${sUnlocked ? '' : '🔒 '}${CHAPTER_SUB_LABELS[sIdx]}${sRec && sRec.cleared ? ' ✓' : ''}</button>`;
-      };
-      // 连战标签：本章上篇 + 下篇都通关后解锁
-      const linkTab = `<button type="button" class="sub-tab linked${linkedMode ? ' on' : ''}${linkedOk ? '' : ' locked'}" id="ovSubLinked"${linkedOk ? '' : ' disabled'}>${linkedOk ? '' : '🔒 '}⚔ 连战${linkedCleared ? ' ✓' : ''}</button>`;
-      if (linkedMode) {
-        content = `
-        <div class="chap-nav">
-          <button type="button" class="chap-arrow" id="ovChapPrev"${sub.group <= 0 ? ' disabled' : ''}>‹</button>
-          <div class="chap-title"><span class="chap-num">${sub.group + 1}</span> ${ch.name}</div>
-          <button type="button" class="chap-arrow" id="ovChapNext"${sub.group >= CHAPTERS.length - 1 ? ' disabled' : ''}>›</button>
-        </div>
-        <div class="sub-tabs">${subTab(0)}${subTab(1)}${linkTab}</div>
-        <div class="chap-best">最高成绩 <b>${best}</b>${linkedCleared ? ' <span class="chap-cleared">🏆 连战已通关</span>' : ''}</div>
-        <div class="chap-island theme-${ch.theme}">${homeArt(ch.theme)}</div>
-        <div class="linked-stages">
-          <div class="lk-stage done"><b>上篇 · 第 1 阶段</b><span>✓ 已通关</span></div>
-          <div class="lk-arrow">→</div>
-          <div class="lk-stage boss"><b>下篇 · 第 2 阶段</b><span>✓ 已通关 · Boss2</span></div>
-        </div>
-        <button type="button" class="btn-start" id="ovStartChapter">开 始</button>
-        <div class="chap-tip">全章连战：一局连打上下篇 —— 击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关</div>`;
-      } else {
-        content = `
-        <div class="chap-nav">
-          <button type="button" class="chap-arrow" id="ovChapPrev"${sel <= 0 ? ' disabled' : ''}>‹</button>
-          <div class="chap-title"><span class="chap-num">${sub.group + 1}</span> ${ch.name}</div>
-          <button type="button" class="chap-arrow" id="ovChapNext"${sel >= SUBS.length - 1 ? ' disabled' : ''}>›</button>
-        </div>
-        <div class="sub-tabs">${subTab(0)}${subTab(1)}${linkTab}</div>
-        <div class="chap-best">最高成绩 <b>${best}</b>${rec.cleared ? ' <span class="chap-cleared">🏆 已通关</span>' : ''}</div>
-        <div class="chap-island theme-${ch.theme}${unlocked ? '' : ' locked'}">${homeArt(ch.theme)}</div>
-        <div class="chap-prog-wrap">
-          <div class="chap-progress" title="本节进度 ${pct}%">
-            <i class="cp-fill" style="width:${pct}%"></i>
-            <i class="cp-mid"></i>
-          </div>
-          ${barChest(0)}${barChest(1)}
-        </div>
-        <button type="button" class="btn-start" id="ovStartChapter"${unlocked ? '' : ' disabled'}>开 始</button>
-        <div class="chap-tip">第 ${sub.code} 节 · ${ch.mapLabel} · 达到 ${CHAPTER_CHEST_SCORE} 分得第一个宝箱，击败 Boss 通关${sub.sub === CHAPTER_SUB_COUNT - 1 ? '（下篇 = 原整章第 2 阶段，Boss 为强化形态）' : ''}</div>`;
-      }
-    }
+    const hero = heroById(DEFAULT_HERO);
+    const stagesDots = SUBS.map((sd, k) => {
+      const done = cleared || k < a.stage;
+      const cur = !cleared && k === a.stage;
+      return `<span class="adv-dot${done ? ' done' : ''}${cur ? ' cur' : ''}" title="第 ${sd.code} 节 · ${CHAPTERS[sd.group].name} · ${sd.label}">${done ? '✓' : (k + 1)}</span>`;
+    }).join('<i class="adv-dash"></i>');
+    const squadTxt = a.squad > 0 ? ('🪖 继承部队 ' + a.squad + ' 人') : '🪖 初始部队';
+    const title = cleared ? '全部章节已通关' : ('第 ' + sub.code + ' 节 · ' + ch.name + ' · ' + sub.label);
+    const btnTxt = cleared ? '重新开始' : (a.stage > 0 ? '继 续' : '开 始');
+    const tip = cleared
+      ? '所有章节已全部通关，游戏结束 · 点击重新开始新的冒险'
+      : '连续关卡共 ' + SUBS.length + ' 关：每一关继承上一关结束时的部队；阵亡重试消耗 1 条命，命用完将从第一章重新开始';
     return `
       <div class="home-scene">
         <div class="hs-rays"></div>
@@ -13160,30 +13255,19 @@
             <div class="home-player">
               <div class="hp-avatar">${hero.icon}</div>
               <div class="hp-info">
-                <div class="hp-name">${escHtml(LB.me)} <button type="button" class="edit-btn" id="ovEditName" title="修改名字与分区">✏️</button></div>
-                <div class="hp-sub">${myDiv.icon} ${myDiv.name} · ${hero.name}</div>
+                <div class="hp-name">表情大作战</div>
+                <div class="hp-sub">${cleared ? '🏆 已通关' : ('🎒 冒险进度 ' + (a.stage + 1) + ' / ' + SUBS.length)}</div>
               </div>
             </div>
-            <div class="home-pills">
-              <span class="pill gold" title="金币：用于成长升级">${coinIcon(18)}<b>${gold}</b></span>
-              <span class="pill gem" title="钻石：解锁新英雄 / 章节宝箱奖励">${gemIcon(18)}<b>${gems}</b></span>
-            </div>
-          </div>
-          <div class="home-tools">
-            <div class="ht-side ht-left">
-              <button type="button" class="home-tool" id="ovHeroes"><span class="ht-ic">🦸</span>英雄</button>
-              <button type="button" class="home-tool" id="ovGrowth"><span class="ht-ic">🧬</span>成长</button>
-            </div>
-            <div class="ht-side ht-right">
-              <button type="button" class="home-tool" id="ovLb"><span class="ht-ic">🏆</span>排行</button>
-            </div>
-          </div>
-          <div class="mode-tabs">
-            <button type="button" class="mode-tab${tab === 'chapter' ? ' on' : ''}" id="ovTabChapter">🗺️ 关卡模式</button>
-            <button type="button" class="mode-tab${tab === 'arena' ? ' on' : ''}" id="ovTabArena">⚔️ 无尽模式</button>
           </div>
           ${ui.toast ? `<div class="toast">${escHtml(ui.toast)}</div>` : ''}
-          ${content}
+          <div class="chap-title"><span class="chap-emoji">${cleared ? '🏆' : ch.icon}</span> ${title}</div>
+          <div class="chap-best">${cleared ? '恭喜通关！游戏结束' : ('连续关卡 · 共 ' + SUBS.length + ' 关')}</div>
+          <div class="chap-island theme-${ch.theme}">${homeArt(ch.theme)}</div>
+          <div class="adv-dots">${stagesDots}</div>
+          <div class="adv-info"><span class="adv-lives">${livesText(a.lives)}</span><span>${squadTxt}</span></div>
+          <button type="button" class="btn-start" id="ovStartAdventure">${btnTxt}</button>
+          <div class="chap-tip">${tip}</div>
         </div>
       </div>`;
   }
@@ -13247,8 +13331,8 @@
       <div class="panel over-panel level-result">
         <div class="eyebrow">新手教学 · 第 ${idx}/${LEVEL_COUNT} 关</div>
         <h2 class="result-title win">胜利</h2>
-        ${isLast ? '<button type="button" class="btn" id="ovFinishTutorial">🎉 完成教学 · 进入主界面</button>' : '<button type="button" class="btn" id="ovNextLevel">下一关</button>'}
-        <div class="hint">${isLast ? '全部教学关卡已完成！' : '通过全部 ' + LEVEL_COUNT + ' 关教学后进入主界面'}</div>
+        ${isLast ? '<button type="button" class="btn" id="ovFinishTutorial">🎉 完成教学 · 进入第一章上篇</button>' : '<button type="button" class="btn" id="ovNextLevel">下一关</button>'}
+        <div class="hint">${isLast ? '全部教学关卡已完成！即将进入第一章「月光森林 · 上篇」' : '通过全部 ' + LEVEL_COUNT + ' 关教学后进入第一章上篇'}</div>
       </div>`;
   }
   // 子章节通关结算面板（击败 Boss 即通关）；全章连战：击败 boss1 + boss2 后全章通关
@@ -13257,6 +13341,22 @@
     const idx = Math.max(0, Math.min(SUBS.length - 1, info.idx | 0));
     const sub = SUBS[idx];
     const ch = CHAPTERS[sub.group];
+    if (info.advEnd) {
+      const a = advLoad() || advNew();
+      return `
+      <div class="panel over-panel level-result chapter-clear-panel">
+        <div class="eyebrow">GAME CLEAR · 全部章节通关</div>
+        <h2 class="result-title win">🎉 游戏通关</h2>
+        <div class="chap-clear-title">🌲 月光森林 → 🌵 黄沙荒漠 → 🌋 熔岩火山</div>
+        <div class="over-stats">
+          <div class="box"><div class="k">累计得分</div><div class="v" style="color:#3ef0c0">${a.score || 0}</div></div>
+          <div class="box"><div class="k">累计歼敌</div><div class="v" style="color:#ff8a7a">${a.kills || 0}</div></div>
+          <div class="box"><div class="k">阵亡次数</div><div class="v" style="color:#ffd166">${a.deaths || 0}</div></div>
+        </div>
+        <div class="chap-clear-next">🏆 恭喜！所有章节已全部通关，游戏结束！</div>
+        <button type="button" class="btn" id="ovChapterDone">返回主界面</button>
+      </div>`;
+    }
     if (info.linked) {
       return `
       <div class="panel over-panel level-result chapter-clear-panel">
@@ -13480,31 +13580,36 @@
           <h2 class="result-title lose">关卡失败</h2>
           <div class="fail-reason">${escHtml(failReasonText())}</div>
           <button type="button" class="btn" id="ovReplayLevel">重来</button>
-          <div class="hint">通过全部 ${LEVEL_COUNT} 关教学后进入主界面</div>
+          <div class="hint">通过全部 ${LEVEL_COUNT} 关教学后进入第一章上篇</div>
         </div>`;
     }
     if (inChapter) {
-      // 章节挑战失败：重来 / 返回主界面（全章连战：一局连打上下篇）
+      // 冒险模式（连续关卡）：阵亡时已消耗 1 条命；还有命 → 重试本关（沿用进入本关时的部队）；命用完 → 从第一章重新开始
       const subF = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
       const ch = CHAPTERS[subF.group] || CHAPTERS[0];
-      const linkedF = !!G.chapterLinked;
-      const bossTotalF = linkedF ? CHAPTER_LINKED_BOSS_COUNT : CHAPTER_MIN_BOSS;
+      const advF = advLoad() || advNew();
+      const livesLeft = advF.lives;
+      const outOfLives = livesLeft <= 0;
       return `
         <div class="panel over-panel level-result">
-          <div class="eyebrow">${linkedF ? ('STAGE FAILED · 第 ' + (subF.group + 1) + ' 章 · 全章连战') : ('STAGE FAILED · 第 ' + subF.code + ' 节')}</div>
-          <h2 class="result-title lose">挑战失败</h2>
+          <div class="eyebrow">STAGE FAILED · 第 ${subF.code} 节 · ${ch.name} ${subF.label}</div>
+          <h2 class="result-title lose">${outOfLives ? '💔 生命耗尽' : '挑战失败'}</h2>
           <div class="fail-reason">${escHtml(failReasonText())}</div>
+          <div class="adv-info adv-fail-info"><span class="adv-lives">${livesText(livesLeft)}</span><span>${outOfLives ? '生命耗尽 · 将从第一章重新开始' : ('本次阵亡消耗 1 条命 · 重试沿用' + (advF.squad > 0 ? (' ' + advF.squad + ' 人部队') : '初始部队'))}</span></div>
           <div class="over-stats">
-            <div class="box"><div class="k">${linkedF ? '本局得分' : '本节得分'}</div><div class="v" style="color:#3ef0c0">${G.score}</div></div>
-            <div class="box"><div class="k">击败Boss</div><div class="v" style="color:#ffd166">${Math.min(bossTotalF, G.bossKills || 0)}/${bossTotalF}</div></div>
+            <div class="box"><div class="k">本关得分</div><div class="v" style="color:#3ef0c0">${G.score}</div></div>
+            <div class="box"><div class="k">击败Boss</div><div class="v" style="color:#ffd166">${Math.min(CHAPTER_MIN_BOSS, G.bossKills || 0)}/${CHAPTER_MIN_BOSS}</div></div>
             <div class="box"><div class="k">歼敌</div><div class="v" style="color:#ff8a7a">${G.kills}</div></div>
           </div>
-          <button type="button" class="btn" id="ovBtn">↻ 再次挑战</button>
+          ${outOfLives
+            ? `<button type="button" class="btn" id="ovAdvRestartCh1">💔 从第一章重新开始</button>
+          <div class="hint">生命已耗尽：将从第一章「月光森林 · 上篇」重新开始（生命恢复 ${ADV_LIVES_MAX} 条 · 部队回到初始状态）</div>`
+            : `<button type="button" class="btn" id="ovBtn">❤️ 重试本关（剩余 ${livesLeft} 条命）</button>
+          <div class="hint">重试将沿用进入本关时的部队状态（${advF.squad > 0 ? '🪖 ' + advF.squad + ' 人' : '初始部队'}）</div>`}
           <div class="menu-row">
             <button type="button" class="btn-ghost" id="ovBackMenu">🏠 主界面</button>
             <button type="button" class="btn-ghost" id="ovExportLog">📥 导出对局记录</button>
           </div>
-          <div class="hint">${ch.icon} ${linkedF ? ('第 ' + (subF.group + 1) + ' 章 · ' + ch.name + ' · 全章连战') : ('第 ' + subF.code + ' 节 · ' + ch.name + ' · ' + subF.label)}</div>
         </div>`;
     }
     const causeText = {
@@ -13617,7 +13722,7 @@
       if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
       ensureAudio();
       if (G.state === 'paused') resume();
-      else if (G.state === 'ready') requestEndlessStart();
+      else if (G.state === 'ready') advBeginOrContinue();
       else if (G.state === 'over') restartRun();
       else if (G.state === 'levelclear') finishTutorialToMain();
       else startGame();
@@ -13633,6 +13738,10 @@
           inp.focus();
           if (inp.select) { try { inp.select(); } catch (e) { /* ignore */ } }
         }
+      });
+      onEl('ovStartAdventure', (ev) => {
+        if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+        advBeginOrContinue();
       });
       onEl('ovLb', () => { ui.view = 'leaderboard'; ui.lbTab = LB.div; renderOverlay(); });
       onEl('ovHelp', () => { ui.view = 'help'; renderOverlay(); });
@@ -13794,6 +13903,7 @@
       }
     } else if (G.state === 'over') {
       onEl('ovReplayLevel', () => { ensureAudio(); restartRun(); }); // 关卡失败：重来
+      onEl('ovAdvRestartCh1', () => { ensureAudio(); advRestartCh1(); }); // 冒险模式：生命耗尽 → 从第一章重新开始
       onEl('ovExportLog', () => { const n = exportRunLogs(); setMenuToast('已导出 ' + n + ' 局对局记录（JSON 已下载）'); });
       onEl('ovBackMenu', backToMenu);
       onEl('ovLevelsBack', backToLevels);
@@ -13810,6 +13920,11 @@
       onEl('ovChapterDone', () => {
         ensureAudio();
         const info = G.chapterClearInfo || {};
+        if (info.adv) {
+          backToMenu();
+          if (info.advEnd) { ui.toast = '🏆 全部章节已通关！可重新开始新的冒险'; renderOverlay(); }
+          return;
+        }
         if (info.linked) {
           const g = SUBS[Math.max(0, Math.min(SUBS.length - 1, info.idx | 0))].group;
           ui.chapterSel = g * CHAPTER_SUB_COUNT + CHAPTER_SUB_COUNT - 1;
@@ -13852,7 +13967,7 @@
       e.preventDefault();
       ensureAudio();
       if (e.repeat) return;
-      if (G.state === 'ready') requestEndlessStart();
+      if (G.state === 'ready') advBeginOrContinue();
       if (G.state === 'playing') {
         const [x, y] = KEY_DIRS[k];
         if (G.awaitInput) {
@@ -13867,7 +13982,7 @@
       e.preventDefault();
       if (e.repeat) return;
       ensureAudio();
-      if (G.state === 'ready') requestEndlessStart();
+      if (G.state === 'ready') advBeginOrContinue();
       else if (G.state === 'over') restartRun();
       else if (G.state === 'levelwin') { G.victoryT = 0; } // 跳过喝彩演出，直接进结算
       else if (G.state === 'levelclear') advanceLevelAfterClear();
@@ -13895,7 +14010,10 @@
       return;
     }
     if (k === 'r') {
-      if (!e.repeat && G.state !== 'dying' && G.state !== 'levelwin' && !cutsceneActive()) restartRun(); // 演出不可打断
+      if (!e.repeat && G.state !== 'dying' && G.state !== 'levelwin' && !cutsceneActive()) {
+        if (G.advRun && (G.state === 'playing' || G.state === 'paused')) advGiveUp(); // 冒险模式：主动放弃本关同样消耗 1 条命
+        else restartRun();
+      }
     }
   });
 
@@ -14054,7 +14172,7 @@
     if (G.state === 'intro') skipIntro();
     else if (G.state === 'playing') pause();
     else if (G.state === 'paused') resume();
-    else if (G.state === 'ready') requestEndlessStart();
+    else if (G.state === 'ready') advBeginOrContinue();
     else if (G.state === 'over') restartRun();
     else if (G.state === 'levelwin') { G.victoryT = 0; } // 跳过喝彩演出，直接进结算
     else if (G.state === 'levelclear') advanceLevelAfterClear();
