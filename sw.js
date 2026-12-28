@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v60'; // v60: adventure mode — main menu simplified (heroes/growth/leaderboard/arena hidden), all chapters turned into 6 continuous stages (each inherits the previous stage's squad), deaths cost a life (3 max; retry keeps stage-entry squad; out of lives restarts from chapter 1), tutorial end goes straight into chapter 1-1, clearing all stages ends the game
+const CACHE = 'snake-squad-pwa-v61'; // v61: XP bar & level-up abilities — earn 300+100×n score to level up and pick 1 of 3 permanent abilities (9 upgradable to Lv3 with ×1.5 max bonus; item-linked abilities boost / then stop that item; one-off options: squad +4, restore 1 life, towers drop a hostage)
 const ASSETS = [
   './snake-mines.html',
   './index.html',
