@@ -790,23 +790,26 @@
   .buff.xpbar { position: relative; overflow: hidden; color: #fff3cf; border-color: rgba(125, 255, 224, .55); background: rgba(10, 20, 46, .72); }
   .buff.xpbar .xpfill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(84, 200, 255, .55), rgba(125, 255, 224, .65)); border-radius: 999px; }
   .buff.xpbar .xptxt { position: relative; z-index: 1; }
-  .levelup-panel { max-width: 420px; width: 100%; gap: 8px; }
-  .levelup-panel .result-title { font-size: 26px; letter-spacing: .04em; white-space: nowrap; margin: 0; }
-  .lu-sub { font-size: 11.5px; font-weight: 700; color: #cfe0ff; text-align: center; line-height: 1.5; }
-  .boost-cards { display: flex; flex-direction: column; gap: 8px; width: 100%; }
-  .boost-card { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 14px; cursor: pointer; font: inherit; color: #fff8e6;
-    background: linear-gradient(180deg, rgba(40, 62, 120, .95), rgba(18, 30, 70, .95)); border: 2px solid #4f6cc0; box-shadow: 0 3px 0 rgba(6, 12, 34, .8), inset 0 1px 0 rgba(255, 255, 255, .14); }
-  .boost-card:hover { filter: brightness(1.12); }
-  .boost-card:active { transform: translateY(1px); }
-  .boost-card .bc-top { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 900; color: #ffe9a8; }
-  .boost-card .bc-ic { font-size: 20px; line-height: 1; }
-  .boost-card .bc-lv { align-self: flex-start; font-size: 10.5px; font-weight: 900; color: #0d1a33; background: linear-gradient(180deg, #9fe8ff, #5cc4f0); border-radius: 999px; padding: 1px 8px; }
-  .boost-card .bc-lv.max { background: linear-gradient(180deg, #ffe066, #ffb020); }
-  .boost-card.unique { border-color: #c79a3c; background: linear-gradient(180deg, rgba(90, 66, 24, .95), rgba(44, 30, 12, .95)); }
-  .boost-card.unique .bc-lv { background: linear-gradient(180deg, #ffe066, #ffb020); }
-  .boost-card .bc-desc { font-size: 12px; font-weight: 700; color: #eef3ff; line-height: 1.45; }
-  .boost-card .bc-now { font-size: 11.5px; font-weight: 800; color: #9dffe6; }
-  .boost-card .bc-item { font-size: 10.5px; font-weight: 700; color: #ffd9a8; opacity: .95; }
+  /* 升级三选一浮窗：屏幕中央小窗，约占屏幕 1/4；只显示图标 / 名字 / 等级 / 简洁效果 */
+  .overlay.lu-mode { background: rgba(6, 10, 24, .42); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+  .lu-float { width: min(92vw, 380px); min-height: 24vh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px 10px 12px; border-radius: 16px;
+    background: linear-gradient(180deg, rgba(34, 52, 108, .97), rgba(14, 24, 58, .97)); border: 2px solid #ffd166;
+    box-shadow: 0 0 0 1px rgba(255, 209, 102, .25), 0 14px 36px -12px rgba(0, 0, 0, .9), 0 0 34px -12px rgba(255, 209, 102, .6);
+    animation: luPop .16s ease-out; }
+  @keyframes luPop { from { transform: scale(.88); opacity: .35; } to { transform: scale(1); opacity: 1; } }
+  .lu-head { font-size: 13px; font-weight: 900; color: #ffe066; letter-spacing: .06em; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); line-height: 1.2; }
+  .lu-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+  .lu-card { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; padding: 9px 4px 8px; border-radius: 12px; cursor: pointer; font: inherit; text-align: center; color: #fff8e6; min-width: 0; min-height: 72px;
+    background: linear-gradient(180deg, rgba(58, 84, 152, .96), rgba(24, 38, 86, .96)); border: 1.5px solid #5573c8; box-shadow: 0 2px 0 rgba(6, 12, 34, .8), inset 0 1px 0 rgba(255, 255, 255, .14); }
+  .lu-card:hover { filter: brightness(1.14); }
+  .lu-card:active { transform: translateY(1px); }
+  .lu-card.max { border-color: #ffd166; }
+  .lu-card.unique { border-color: #d8a640; background: linear-gradient(180deg, rgba(104, 76, 28, .96), rgba(52, 36, 14, .96)); }
+  .lu-card .lu-ic { font-size: 26px; line-height: 1.1; }
+  .lu-card .lu-name { font-size: 12px; font-weight: 900; color: #ffe9a8; line-height: 1.25; word-break: break-word; }
+  .lu-card .lu-lv { font-size: 10px; font-weight: 900; color: #0d1a33; background: linear-gradient(180deg, #9fe8ff, #5cc4f0); border-radius: 999px; padding: 0 8px; line-height: 16px; white-space: nowrap; }
+  .lu-card.max .lu-lv, .lu-card.unique .lu-lv { background: linear-gradient(180deg, #ffe066, #ffb020); }
+  .lu-card .lu-fx { font-size: 11px; font-weight: 800; color: #9dffe6; line-height: 1.3; word-break: break-word; }
   .buff.lives { color: #ff9aa8; border-color: rgba(255, 130, 150, .55); background: rgba(255, 110, 130, .14); }
   .buff.lives.low { color: #ff5a6e; border-color: rgba(255, 90, 110, .8); background: rgba(255, 60, 90, .22); }
   .buff.advstage { color: #ffe08a; border-color: rgba(255, 214, 102, .55); background: rgba(255, 214, 102, .14); }
@@ -1381,6 +1384,7 @@
   const SCORP_T2_CHARGE_STEP_MS = 30;
   const SCORP_STUN_MS = 2000;            // 撞墙反弹后的眩晕时长
   const SCORP_MINE_DMG = 2;              // 冲撞撞到地雷额外扣 2 血
+  const SCORP_CHARGE_HIT_TROOPS = 5;     // 冲撞撞到我方：固定扣 5 部队（冲撞技能期间无敌、不与我方对撞；同一次冲撞最多撞伤 1 次）
   const SCORP_WALL_DMG = 3;              // 冲撞撞墙自损 3 血（血量低于 5 后不再因撞墙掉血）
   const SCORP_WALL_DMG_MIN_HP = 5;       // 血量低于该值后撞墙不再扣血
   const SCORP_SKILL_GAP = 2600;          // 两个技能之间的间隔
@@ -4649,9 +4653,12 @@
 
   // ====================== 蝎子王（沙漠地图 Boss，代替堡垒 1；Boss2 为加强版） ======================
   // 技能 1：间歇抖动尾巴——每次抖动向玩家方向扇形发射 3 颗尖刺（加强版 5 颗、更快）；
-  // 技能 2：蓄力后朝玩家直线 / 斜线冲撞——破坏路径上的一切（地雷会炸掉并让蝎王额外 −2 血；人质/道具/仙人掌/小怪/塔/监狱全被摧毁；
-  //          撞到墙则往回反弹、被眩晕 2 秒，并自损 3 血（血量低于 5 后不再因撞墙掉血）；冲撞途中撞到我方士兵会减员，且沿途扬起沙尘。
+  // 技能 2：蓄力后朝玩家直线 / 斜线冲撞——冲撞技能期间（蓄力 + 冲撞）无敌、不会被击败、不与我方发生对撞：撞到我方固定扣 5 部队（每次冲撞最多 1 次，铁头格挡可抵消）；
+  //          破坏路径上的一切（人质/道具/仙人掌/小怪/塔/监狱全被摧毁；地雷会被炸掉，但冲撞中无敌不会因此掉血）；
+  //          撞到墙则往回反弹、被眩晕 2 秒，并自损 3 血（血量低于 5 后不再因撞墙掉血）；沿途扬起沙尘。
   function isScorpionBoss(b) { return !!(b && b.kind === 'scorpion'); }
+  // 蝎子王的冲撞技能（蓄力 chargeWind + 冲撞 charging）期间处于无敌状态：免疫一切伤害、不会被击败，也不会与我方发生对撞
+  function bossInvincible(b) { return !!(b && b.kind === 'scorpion' && (b.scState === 'chargeWind' || b.scState === 'charging')); }
   function updateScorpionBoss(b, dt) {
     const t2 = b.tier === 2;
     const gap = t2 ? SCORP_T2_SKILL_GAP : SCORP_SKILL_GAP;
@@ -4671,6 +4678,7 @@
           b.scWindMax = t2 ? SCORP_T2_CHARGE_WIND_MS : SCORP_CHARGE_WIND_MS;
           b.scWind = b.scWindMax;
           b.scSeq = (b.scSeq || 0) + 1;
+          b.chargeHitDone = false; // 本次冲撞技能尚未撞伤我方（同一次冲撞只扣一次 5 部队）
           // 锁定冲撞方向：朝蛇头方向（支持 8 方向：斜线冲撞；明显偏移主轴时仍走水平 / 垂直）
           const head = G.snake[0];
           const dx = head ? head.x - (b.x + (BOSS_SIZE - 1) / 2) : 1;
@@ -4770,7 +4778,7 @@
     }
   }
   // 蝎王冲撞走 1 格（8 方向，含斜线）：撞墙反弹 + 眩晕 2 秒 + 自损 3 血（血量低于 5 后不再掉血）；
-  // 路上摧毁地雷(−2 血)/人质/道具/仙人掌/小怪/塔/监狱，并撞伤我方士兵；沿途扬起沙尘
+  // 路上摧毁地雷(冲撞中无敌不掉血)/人质/道具/仙人掌/小怪/塔/监狱；撞到我方固定扣 5 部队（每次冲撞 1 次）；沿途扬起沙尘
   function scorpionChargeStep(b) {
     const dir = b.scDir || { x: 1, y: 0 };
     const diag = dir.x !== 0 && dir.y !== 0;
@@ -4831,11 +4839,16 @@
       burstCell(m.x, m.y, ['#ff5a36', '#ffb703', '#fff3b0', '#ffffff'], 20, 1.35);
       G.shock = { x: mx, y: my, t: 0 };
       G.shake = Math.max(G.shake, 10);
-      b.hp = Math.max(0, b.hp - SCORP_MINE_DMG);
-      b.hitT = Math.max(b.hitT || 0, 170);
-      addFloater(mx, my - 14, `踩雷! 蝎王 −${SCORP_MINE_DMG} 血`, '#ff9a8f');
+      if (bossInvincible(b)) {
+        // 冲撞中无敌：踩到地雷也不会受伤
+        addFloater(mx, my - 14, '冲撞中 · 无敌!', '#ffe066');
+      } else {
+        b.hp = Math.max(0, b.hp - SCORP_MINE_DMG);
+        b.hitT = Math.max(b.hitT || 0, 170);
+        addFloater(mx, my - 14, `踩雷! 蝎王 −${SCORP_MINE_DMG} 血`, '#ff9a8f');
+        if (b.hp <= 0) { defeatBoss(b, 'skill'); return; }
+      }
       sfx('boom');
-      if (b.hp <= 0) { defeatBoss(b, 'skill'); return; }
     }
     // 人质：撞飞
     for (let i = G.hostages.length - 1; i >= 0; i--) {
@@ -4888,18 +4901,18 @@
         G.prison = null;
       }
     }
-    // 撞到我方士兵：每个撞上的士兵 −1 兵（铁头可挡）
-    let hitSquad = 0;
-    for (const s of G.snake) if (setC.has(keyOf(s.x, s.y))) hitSquad++;
-    if (hitSquad > 0) {
-      const res = damageSquad(hitSquad, 'bossCharge');
+    // 冲撞中无敌、不会与我方对撞：撞到我方就固定扣 5 部队（铁头格挡可抵消；同一次冲撞最多撞伤我方 1 次）
+    const hitSquad = G.snake.some(s => setC.has(keyOf(s.x, s.y)));
+    if (hitSquad && !b.chargeHitDone) {
+      b.chargeHitDone = true;
+      const res = damageSquad(SCORP_CHARGE_HIT_TROOPS, 'bossCharge');
       if (res.lost > 0) {
         burstAt(bc.x, bc.y, ['#ff5a36', '#ffb703', '#ffe066', '#ffffff'], 16, 1.2);
         addFloater(bc.x, bc.y - 10, `被蝎王撞飞 −${res.lost} 兵`, '#ff9a8f');
         G.shake = Math.max(G.shake, 9);
         sfx('hurt');
       } else if (res.blocked > 0) {
-        addFloater(bc.x, bc.y - 10, '铁头格挡!', '#bfe4ff');
+        addFloater(bc.x, bc.y - 10, `铁头格挡 ${res.blocked}!`, '#bfe4ff');
         sfx('clank');
       }
       if (G.snake.length <= 0) { die('bossCharge', Math.floor(bc.x / CELL), Math.floor(bc.y / CELL)); return; }
@@ -5158,6 +5171,17 @@
     ctx.fillStyle = '#ffffff';
     ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 3;
     ctx.fillText(`${b.hp} / ${b.maxHp}`, barX + barW / 2, barY + barH / 2 + 0.8);
+    if (bossInvincible(b)) {
+      // 冲撞技能（蓄力 / 冲撞）期间：血条上方显示「无敌」标记
+      ctx.shadowBlur = 0;
+      const pulse = 0.72 + 0.28 * Math.sin(t / 90);
+      const iy = barY > 18 ? barY - 11 : (y0 + W + 10);
+      ctx.font = '900 12px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(40, 24, 0, 0.95)';
+      ctx.strokeText('⚡ 无敌', cx, iy + 0.8);
+      ctx.fillStyle = 'rgba(255, 230, 102, ' + pulse.toFixed(2) + ')';
+      ctx.fillText('⚡ 无敌', cx, iy + 0.8);
+    }
     ctx.restore();
   }
 
@@ -5258,6 +5282,7 @@
   // 击败堡垒（强攻击破 mode='assault' / 力竭自毁 mode='skill' / 狙击或火箭或炸药包击杀）
   function defeatBoss(b, mode, cost) {
     if (G.boss !== b) return;
+    if (bossInvincible(b)) { b.hp = Math.max(1, b.hp); return; } // 冲撞技能期间无敌：不会被击败
     const bcx = (b.x + BOSS_SIZE / 2) * CELL, bcy = (b.y + BOSS_SIZE / 2) * CELL;
     const wasTier = b.tier || 1;
     G.boss = null;
@@ -5720,6 +5745,13 @@
     if (!a) return;
     const ref = a.ref;
     if (a.done >= a.cost) return;
+    if (a.kind === 'boss' && bossInvincible(ref)) {
+      // 蝎子王冲撞（蓄力/冲撞）中无敌：强攻被打断，不造成伤害
+      G.assault = null; G.cam = null;
+      addFloater(a.cx, a.cy - 30, '冲撞中 · 无敌!', '#ffe066');
+      updateHUD();
+      return;
+    }
     // 队首原地不动、位置不变：由队首身后的士兵依次补位到最前面（紧贴队首的位置）起飞冲锋 ——
     // 第一个冲完，第二个补上冲，后面以此类推；只剩队首一人时由队首本人最后冲锋
     if (G.snake.length) {
@@ -5889,6 +5921,26 @@
     // 撞上 BOSS-A（4x4，单命）：消耗 = 当前血量 +（该面有护甲且不在破绽窗口 ? 3 : 0）
     if (G.boss && G.boss.state === 'active' && nx >= G.boss.x && nx < G.boss.x + BOSS_SIZE && ny >= G.boss.y && ny < G.boss.y + BOSS_SIZE) {
       const b = G.boss;
+      if (bossInvincible(b)) {
+        // 蝎子王冲撞（蓄力/冲撞）中无敌：不会与我方发生对撞 —— 蛇头不进入其身体（不强攻 / 不斩杀），我方被撞飞固定 −5 部队（铁头可挡；每次冲撞只撞伤 1 次）
+        if (!b.chargeHitDone) {
+          b.chargeHitDone = true;
+          const res = damageSquad(SCORP_CHARGE_HIT_TROOPS, 'bossCharge');
+          const bc = bossCenterPixel(b);
+          if (res.lost > 0) {
+            burstAt((nx + 0.5) * CELL, (ny + 0.5) * CELL, ['#ff5a36', '#ffb703', '#ffe066', '#ffffff'], 16, 1.2);
+            addFloater(bc.x, bc.y - 10, `撞上冲撞的蝎王! −${res.lost} 兵`, '#ff9a8f');
+            G.shake = Math.max(G.shake, 9);
+            sfx('hurt');
+          } else if (res.blocked > 0) {
+            addFloater(bc.x, bc.y - 10, `铁头格挡 ${res.blocked}!`, '#bfe4ff');
+            sfx('clank');
+          }
+          if (G.snake.length <= 0) { die('bossCharge', nx, ny); return; }
+          updateHUD();
+        }
+        return; // 蛇头停在原地（不进入蝎王身体）
+      }
       if (G.hero === 'assassin' && b.hp <= 1) {
         // 刺客：头部撞击 1 血堡垒 → 直接斩杀（无视护甲、不损兵），计入连斩
         const bcx = (b.x + BOSS_SIZE / 2) * CELL, bcy = (b.y + BOSS_SIZE / 2) * CELL;
@@ -7129,6 +7181,13 @@
       const b = G.boss;
       if (b !== ref || b.state !== 'active') return;
       const c = bossCenterPixel(b);
+      if (bossInvincible(b)) { // 冲撞中无敌：子弹被弹开，不受伤
+        addFloater(c.x - 42, b.y * CELL + 44, '冲撞中 · 无敌!', '#ffe066');
+        pushShotHitFx(c.x, c.y, dirX, dirY, ice, true);
+        sfx('clank');
+        updateHUD();
+        return;
+      }
       // 打在带装甲且不在破绽窗口的一面：装甲抵挡值 −1（不掉血）；抵挡值归零后装甲破碎
       if (bossSideArmored(b, side)) {
         chipArmor(b, side, BOSS_ARMOR_DURA, c.x, c.y - 10);
@@ -7447,9 +7506,13 @@
     if (b && b.state === 'active') {
       const c = bossCenterPixel(b);
       if (Math.hypot(c.x - cx, c.y - cy) <= bombRadiusNow() + (BOSS_SIZE * CELL) / 2) {
-        b.hp = Math.max(0, b.hp - bombDmgNow());
-        addFloater(c.x - 42, b.y * CELL + 44, `−${bombDmgNow()} 血`, '#ffb37a');
-        if (b.hp <= 0) defeatBoss(b, 'bomb');
+        if (bossInvincible(b)) {
+          addFloater(c.x - 42, b.y * CELL + 44, '冲撞中 · 无敌!', '#ffe066'); // 冲撞中无敌：炸弹不造成伤害
+        } else {
+          b.hp = Math.max(0, b.hp - bombDmgNow());
+          addFloater(c.x - 42, b.y * CELL + 44, `−${bombDmgNow()} 血`, '#ffb37a');
+          if (b.hp <= 0) defeatBoss(b, 'bomb');
+        }
       }
     }
 
@@ -7632,6 +7695,11 @@
       G.shock = { x: c.x, y: c.y, t: 0 };
       burstAt(c.x, c.y, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63', '#ffffff'], 64, 1.85);
       burstAt(c.x, c.y, ['#9aa4b5', '#6b7482', '#c7cfdb'], 16, 1.2);
+      if (bossInvincible(b)) {
+        addFloater(c.x - 42, b.y * CELL + 44, '冲撞中 · 无敌!', '#ffe066'); // 冲撞中无敌：火箭弹不造成伤害
+        updateHUD();
+        return;
+      }
       const rdmgB = rocketDamageNow();
       b.hp = Math.max(0, b.hp - rdmgB);
       addFloater(c.x - 42, b.y * CELL + 44, `−${rdmgB} 血`, '#ffb37a');
@@ -13940,42 +14008,49 @@
       </div>`;
   }
 
-  // 升级三选一面板：暂停战斗，选择一项永久能力
+  // 升级三选一：简洁浮窗（屏幕中央，约占屏幕 1/4），只显示图标、名字、等级与简洁效果
+  function boostShortEffect(id, lv) {
+    switch (id) {
+      case 'gun_ammo': return '子弹 +' + boostVal(id, 2, lv) + ' 发';
+      case 'rocket_dmg': return '伤害 +' + boostVal(id, 1, lv);
+      case 'rocket_range': return '射程 +' + boostVal(id, 1, lv) + ' 格';
+      case 'item_speed': return '道具速度 +' + boostVal(id, 10, lv) + '%';
+      case 'score_up': return '分数 +' + boostVal(id, 15, lv) + '%';
+      case 'bomb_up': return '伤害 +' + boostVal(id, 1, lv) + ' · 范围 +' + boostVal(id, 20, lv) + '%';
+      case 'double_up': return '×2 概率 +' + boostVal(id, 3, lv) + '% · 额外 +' + boostVal(id, 1, lv) + ' 兵';
+      case 'rescue_plus': return '每 5 人 +' + boostVal(id, 1, lv) + ' 人质';
+      case 'block_timer': return '每 15 秒 +' + boostVal(id, 1, lv) + ' 格挡';
+    }
+    return '';
+  }
   function levelUpHtml() {
     const a = advLoad() || advNew();
     const chs = G.levelupChoices || [];
-    const need = boostXpNeed(a.lvups || 0);
     const cardHtml = (id, i) => {
       const m = BOOST_META[id];
       if (m) {
         const cur = (a.b && a.b[id]) | 0, next = Math.min(BOOST_MAX_LV, cur + 1);
-        const lvTag = cur <= 0 ? '新能力 · Lv.1' : (next >= BOOST_MAX_LV ? `Lv.${cur} → Lv.${next} 满级! 效果 ×1.5` : `Lv.${cur} → Lv.${next}`);
-        const it = BOOST_ITEM[id];
-        const itemTag = it ? `<div class="bc-item">🔁 道具关联：${ITEM_KIND_LABEL[it]} 获得额外刷新概率${next >= BOOST_MAX_LV ? '；满级后不再刷新' : ''}${it === 'rocket' ? '（火箭伤害 / 射程全部满级后不再刷新）' : ''}</div>` : '';
-        return `<button type="button" class="boost-card" id="ovBoost_${i}">
-          <div class="bc-top"><span class="bc-ic">${m.icon}</span><span class="bc-name">${m.name}</span></div>
-          <div class="bc-lv${next >= BOOST_MAX_LV ? ' max' : ''}">${lvTag}</div>
-          <div class="bc-desc">${m.desc}</div>
-          <div class="bc-now">${cur > 0 ? boostEffectText(id, cur) : '未获得'} → <b>${boostEffectText(id, next)}</b></div>
-          ${itemTag}
+        const lvTag = next >= BOOST_MAX_LV ? ('Lv.' + next + ' 满') : ('Lv.' + next);
+        return `<button type="button" class="lu-card${next >= BOOST_MAX_LV ? ' max' : ''}" id="ovBoost_${i}">
+          <span class="lu-ic">${m.icon}</span>
+          <span class="lu-name">${m.name}</span>
+          <span class="lu-lv">${lvTag}</span>
+          <span class="lu-fx">${boostShortEffect(id, next)}</span>
         </button>`;
       }
       const u = BOOST_UNIQUES[id] || { icon: '✨', name: id, desc: '' };
-      return `<button type="button" class="boost-card unique" id="ovBoost_${i}">
-        <div class="bc-top"><span class="bc-ic">${u.icon}</span><span class="bc-name">${u.name}</span></div>
-        <div class="bc-lv">一次性 · 不可升级</div>
-        <div class="bc-desc">${u.desc}</div>
+      const shortFx = id === 'squad4' ? '部队 +4' : (id === 'life1' ? '生命 +1' : (id === 'towerHostage' ? '击毁塔 +1 人质' : ''));
+      return `<button type="button" class="lu-card unique" id="ovBoost_${i}">
+        <span class="lu-ic">${u.icon}</span>
+        <span class="lu-name">${u.name}</span>
+        <span class="lu-lv">一次性</span>
+        <span class="lu-fx">${shortFx}</span>
       </button>`;
     };
     return `
-      <div class="home-scene">
-        <div class="panel over-panel levelup-panel">
-          <div class="eyebrow">LEVEL UP · 升级！</div>
-          <h2 class="result-title win">选择一项能力</h2>
-          <div class="lu-sub">第 ${a.lvups || 0} 次升级 · 下一次升级需要 ${need} 经验（每获得 300 + 100×已升级次数 分升 1 级）</div>
-          <div class="boost-cards">${chs.map(cardHtml).join('')}</div>
-          <div class="hint">三选一 · 能力在本次冒险内永久生效；可升级能力最高 3 级，满级额外增强：效果 ×1.5（取整）</div>
-        </div>
+      <div class="lu-float" role="dialog" aria-label="升级三选一">
+        <div class="lu-head">⬆ 升级！选一项</div>
+        <div class="lu-cards">${chs.map(cardHtml).join('')}</div>
       </div>`;
   }
   function updateTutorialSkipBtn() {
@@ -13990,6 +14065,7 @@
       return;
     }
     overlay.classList.remove('hidden');
+    overlay.classList.toggle('lu-mode', G.state === 'levelup');
 
     if (G.state === 'ready') {
       if (ui.view === 'leaderboard') overlay.innerHTML = leaderboardHtml();
