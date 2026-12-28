@@ -3235,6 +3235,20 @@
   }
   // ====================== 关卡胜利撤离演出 ======================
   // 胜利后：自动清除战场敌人 → 我方部队变胜利表情 → 飞机飞到 Boss 位置 → 部队依次登机 → 飞机飞走 → 胜利喝彩特效与结算面板
+  // 关卡胜利：地图上剩余的人质自动获救（不加入部队），每名按正常救援折算 +10 分
+  function rescueRemainingHostages() {
+    const hs = (G.hostages || []).slice();
+    if (!hs.length) return 0;
+    for (const h of hs) burstCell(h.x, h.y, ['#ffd166', '#9dffe6', '#ffffff', '#ffb020'], 10, 0.9);
+    G.hostages = [];
+    G.rescued += hs.length;
+    const before = G.score;
+    for (let k = 0; k < hs.length; k++) addScore(10);
+    const gain = G.score - before;
+    addFloater(SIZE_W / 2, SIZE_H * 0.34, '🧍 剩余人质获救 ×' + hs.length + (gain > 0 ? '  +' + gain : ''), '#ffd166');
+    sfx('eat');
+    return hs.length;
+  }
   function clearBattleEnemiesForVictory() {
     const poof = ['#ffd166', '#ffffff', '#9dffe6'];
     for (const e of G.enemies) burstAt((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL, poof, 10, 0.85);
@@ -3257,7 +3271,9 @@
     G.awaitInput = false;
   }
   function beginVictoryExtraction(next) {
+    rescueRemainingHostages(); // 兜底：其它入口进入胜利演出时也先救下剩余人质
     clearBattleEnemiesForVictory();
+    G.squadExtracted = true; // 部队即将登机：登机后不再在战场上绘制
     // 飞机悬停点：Boss 位置（未记录时用战场中央）
     const tc = G.lastBossCenter || { x: WALL + SIZE_W / 2, y: WALL + SIZE_H / 2 - 40 };
     const tx = Math.max(WALL + 130, Math.min(VIEW_W - WALL - 130, tc.x));
@@ -3276,17 +3292,13 @@
     if (G.state === 'victoryfly') G.vflyT = VFLY_TOTAL;
   }
   function finishVictoryFlight() {
-    // 撤离演出结束 → 进入过关喝彩特效（礼花 + 喝彩文字），播完再弹出结算面板
+    // 撤离演出结束（部队已登机飞走）→ 直接弹出结算面板，不再播放过关喝彩特效
     G.vflyT = 0;
-    G.state = 'levelwin';
-    G.victoryT = VICTORY_ANIM_MS;
-    G.victoryMax = VICTORY_ANIM_MS;
-    G.victorySpawnT = 0;
-    G.victoryCheerT = 140;
-    G.victoryBurstN = 0;
-    G.shake = Math.max(G.shake, 10);
-    burstAt(SIZE_W / 2, SIZE_H * 0.4, ['#ffd166', '#7dffe0', '#ffffff', '#ff8a3c'], 40, 1.5);
+    const next = G.victoryNext;
+    G.victoryNext = null;
+    G.state = next === 'chapterclear' ? 'chapterclear' : 'levelclear';
     sfx('victory');
+    renderOverlay();
     updateHUD();
   }
   // 子章节通关（击败 Boss1 即结束）；全章连战：击败 boss2 后全章通关
@@ -3297,6 +3309,7 @@
     const idx = Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0));
     const group = SUBS[idx].group;
     let unlockedHero = null;
+    rescueRemainingHostages(); // 先把地图上剩余的人质自动救下并折算积分，再累计进本关成绩
     if (adv) {
       advCommitStageClear(idx); // 冒险模式：累计统计并保存下一关进度（下一关继承本关结束时的部队）
       if (SUBS[idx].sub === CHAPTER_SUB_COUNT - 1) unlockedHero = unlockHeroByScene(group); // 通关一张地图（下篇）→ 解锁新角色
@@ -3498,6 +3511,7 @@
     G.victorySpawnT = 0;
     G.victoryCheerT = 0;
     G.victoryBurstN = 0;
+    G.squadExtracted = false; // 部队是否已登机飞走（胜利撤离演出后不再在战场上绘制）
     G.controlAt = 0;
     G.eatFlash = 0;
     G.slowMs = 0;
@@ -4230,6 +4244,7 @@
     const firstClear = !prog.cleared[i - 1];
     const playMs = Math.max(0, Date.now() - (G.controlAt || (G.runLog && G.runLog.startedAt) || Date.now()));
     const squadEnd = G.snake.length;
+    rescueRemainingHostages(); // 地图上剩余的人质自动获救并折算积分
     prog.cleared[i - 1] = true;
     levelsSave(prog);
     G.levelClearInfo = { idx: i, firstClear, unlockedEndless: i === LEVEL_COUNT, playMs, squadEnd };
@@ -11048,6 +11063,7 @@
 
   function drawSquad(t) {
     if (!G.snake.length) return;
+    if (G.squadExtracted && G.state !== 'victoryfly') return; // 部队已登机飞走：不再在战场上绘制
     const pts = snakePoints();
     const dying = G.state === 'dying' || G.state === 'over';
     const n = pts.length;
