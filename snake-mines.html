@@ -1278,7 +1278,7 @@
   const HEROES = [
     {
       id: 'assassin', name: '刺客', icon: '🪖', cost: 0,
-      short: '现代士兵造型；接近巡逻兵自动刺杀，斩杀 1 血敌人连斩加分',
+      short: '铁血老兵造型（头巾 + 胡茬）；接近巡逻兵自动刺杀，斩杀 1 血敌人连斩加分',
       skill: '头部接近已激活的巡逻兵/猎犬（约 1.8 格内）自动挥刀刺杀，造成 1 点伤害；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵）；4 秒内连续斩杀触发连斩，第 2 连斩起每次额外 +15 分',
     },
     {
@@ -8608,38 +8608,99 @@
         ctx.lineTo(cx + sgn * r * 0.54, cy - r * 0.1);
         ctx.stroke();
       }
-    } else if (expr === 'soldier') {
-      // 现代士兵：坚定有神的双眼 + 自信微笑（默认英雄「刺客」的脸）
+    } else if (expr === 'veteran') {
+      // 铁血老兵（默认英雄「刺客」）：浓眉紧锁 + 微微眯起的坚毅眼神 + 一脸胡茬的硬汉脸 + 脸颊旧疤
+      const hairInk = '#2a1c10';
+      // 眼睛：微微眯起的坚毅双眼
       if (blink) {
-        closedEyesDown(0.02);
+        closedEyesDown(0.03);
       } else {
-        // 坚毅眉（微微下压）
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = lw * 1.15;
-        ctx.beginPath();
-        ctx.moveTo(cx - r * 0.54, cy - r * 0.27);
-        ctx.lineTo(cx - r * 0.16, cy - r * 0.17);
-        ctx.moveTo(cx + r * 0.54, cy - r * 0.27);
-        ctx.lineTo(cx + r * 0.16, cy - r * 0.17);
-        ctx.stroke();
-        openEyes(0.03, 0.1, 0.155, true);
-        // 眼中高光小点（更有神）
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-        for (const sgn of [-1, 1]) { ctx.beginPath(); ctx.arc(cx + sgn * r * 0.27, cy + r * 0.09, r * 0.03, 0, Math.PI * 2); ctx.fill(); }
+        for (const sgn of [-1, 1]) {
+          // 眼白（略窄）
+          ctx.fillStyle = '#fffdf2';
+          ctx.beginPath();
+          ctx.ellipse(cx + sgn * r * 0.3, cy + r * 0.03, r * 0.19, r * 0.115, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // 瞳孔 + 高光
+          ctx.fillStyle = hairInk;
+          ctx.beginPath();
+          ctx.ellipse(cx + sgn * r * 0.28, cy + r * 0.035, r * 0.085, r * 0.1, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+          ctx.beginPath(); ctx.arc(cx + sgn * r * 0.255, cy + r * 0.0, r * 0.03, 0, Math.PI * 2); ctx.fill();
+          // 上眼睑：压低的粗眼线（显得深沉坚毅）
+          ctx.strokeStyle = hairInk;
+          ctx.lineWidth = lw * 1.3;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx + sgn * r * 0.1, cy - r * 0.04);
+          ctx.quadraticCurveTo(cx + sgn * r * 0.3, cy - r * 0.13, cx + sgn * r * 0.54, cy - r * 0.04);
+          ctx.stroke();
+        }
       }
-      // 自信的微笑（嘴角上扬）
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = lw * 1.1;
+      // 浓眉紧锁（粗眉向眉心下压 + 眉心竖纹）
+      ctx.strokeStyle = '#3a2a18';
+      ctx.lineWidth = lw * 1.85;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(cx - r * 0.34, cy + r * 0.4);
-      ctx.quadraticCurveTo(cx - r * 0.02, cy + r * 0.66, cx + r * 0.38, cy + r * 0.34);
+      ctx.moveTo(cx - r * 0.6, cy - r * 0.17);
+      ctx.lineTo(cx - r * 0.11, cy - r * 0.33);
+      ctx.moveTo(cx + r * 0.6, cy - r * 0.17);
+      ctx.lineTo(cx + r * 0.11, cy - r * 0.33);
       ctx.stroke();
-      ctx.lineWidth = lw * 0.8;
+      ctx.lineWidth = lw * 0.75;
       ctx.beginPath();
-      ctx.moveTo(cx + r * 0.38, cy + r * 0.34);
-      ctx.lineTo(cx + r * 0.46, cy + r * 0.27);
+      ctx.moveTo(cx - r * 0.05, cy - r * 0.31); ctx.lineTo(cx - r * 0.05, cy - r * 0.18);
+      ctx.moveTo(cx + r * 0.05, cy - r * 0.31); ctx.lineTo(cx + r * 0.05, cy - r * 0.18);
       ctx.stroke();
+      // 络腮胡茬：下半张脸罩一层胡青（渐变由淡到浓）+ 短须点
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, r * 0.985, 0, Math.PI * 2); ctx.clip();
+      const bg = ctx.createLinearGradient(cx, cy + r * 0.2, cx, cy + r * 1.0);
+      bg.addColorStop(0, 'rgba(46, 34, 22, 0)');
+      bg.addColorStop(0.4, 'rgba(46, 34, 22, 0.34)');
+      bg.addColorStop(1, 'rgba(36, 26, 16, 0.6)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 1.04, cy + r * 0.14);
+      ctx.quadraticCurveTo(cx - r * 0.6, cy + r * 0.3, cx - r * 0.22, cy + r * 0.3);
+      ctx.quadraticCurveTo(cx, cy + r * 0.24, cx + r * 0.22, cy + r * 0.3);
+      ctx.quadraticCurveTo(cx + r * 0.6, cy + r * 0.3, cx + r * 1.04, cy + r * 0.14);
+      ctx.lineTo(cx + r * 1.04, cy + r * 1.06);
+      ctx.lineTo(cx - r * 1.04, cy + r * 1.06);
+      ctx.closePath();
+      ctx.fill();
+      // 胡茬小点（嘴周、下巴、两腮）
+      ctx.fillStyle = 'rgba(30, 20, 12, 0.55)';
+      const chinDots = [[-0.36, 0.48], [-0.28, 0.64], [-0.42, 0.68], [-0.16, 0.8], [-0.32, 0.84], [-0.06, 0.9], [0.06, 0.8], [0.2, 0.88], [0.34, 0.82], [0.14, 0.64], [0.3, 0.66], [0.42, 0.54], [0.36, 0.46], [-0.2, 0.72], [0.24, 0.74], [-0.46, 0.58], [0.46, 0.6], [-0.5, 0.36], [0.5, 0.38]];
+      for (const [dx, dy] of chinDots) { ctx.beginPath(); ctx.ellipse(cx + r * dx, cy + r * dy, r * 0.03, r * 0.055, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+      // 唇上胡（八字胡，压在嘴上）
+      ctx.strokeStyle = 'rgba(40, 28, 16, 0.8)';
+      ctx.lineWidth = lw * 1.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.32, cy + r * 0.42);
+      ctx.quadraticCurveTo(cx - r * 0.12, cy + r * 0.33, cx, cy + r * 0.37);
+      ctx.quadraticCurveTo(cx + r * 0.12, cy + r * 0.33, cx + r * 0.32, cy + r * 0.42);
+      ctx.stroke();
+      // 嘴：紧抿的坚毅直线（微微下压）
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = lw * 1.05;
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.26, cy + r * 0.53);
+      ctx.quadraticCurveTo(cx, cy + r * 0.48, cx + r * 0.27, cy + r * 0.54);
+      ctx.stroke();
+      // 右脸颊旧伤疤（一道斜疤 + 小横疤）
+      ctx.strokeStyle = 'rgba(150, 62, 40, 0.8)';
+      ctx.lineWidth = lw * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(cx + r * 0.5, cy + r * 0.18);
+      ctx.lineTo(cx + r * 0.62, cy + r * 0.46);
+      ctx.moveTo(cx + r * 0.45, cy + r * 0.3);
+      ctx.lineTo(cx + r * 0.68, cy + r * 0.26);
+      ctx.stroke();
+    } else if (expr === 'blaze') {
     } else if (expr === 'blaze') {
       // 火焰塔专属表情「熔炉脸」：斜挑凶眉 + 燃烧的火焰瞳孔（火苗外冒）+ 张开的熔炉大口（炉火翻涌）
       ctx.strokeStyle = ink;
@@ -10713,12 +10774,12 @@
 
   // 队首英雄：4 名英雄有各自的表情形象
   //   指挥官（正常）：墨镜 + 大檐军帽 + 金星帽徽 + 金环
-  //   刺客（默认英雄 · 现代士兵）：战术头盔 + 护目镜 + 夜视仪底座 + 战术耳机 + 迷彩领口 + 青色光环
+  //   刺客（默认英雄 · 铁血老兵）：深灰蓝头巾 + 向右飘动的巾尾 + 乱发 + 浓眉胡茬 + 军大衣翻领 + 喉部通讯器 + 冷青光环
   //   爆破鬼才（疯狂）：乱翘刺猬头 + 额头护目镜 + 一大一小血丝眼 + 咧嘴狂笑 + 烟灰印 + 橙色光环
   //   神枪手（冷静）：银白短发 + 单眼瞄准镜片（青色十字准星）+ 狭长眼 + 直线嘴 + 冰蓝光环
   function drawCommander(t, cx, cy, r, dying, shielded, gun) {
     const hero = heroById(G.hero).id;
-    const aura = hero === 'assassin' ? '110, 230, 200' : hero === 'demolition' ? '255, 140, 50' : hero === 'sharpshooter' ? '110, 200, 255' : '255, 212, 94';
+    const aura = hero === 'assassin' ? '150, 215, 230' : hero === 'demolition' ? '255, 140, 50' : hero === 'sharpshooter' ? '110, 200, 255' : '255, 212, 94';
     // 气场光环（颜色随英雄变化）
     if (!dying) {
       drawHeroAura(t, cx, cy, r, aura);
@@ -10774,144 +10835,137 @@
       ctx.fill();
       ctx.stroke();
     } else if (hero === 'assassin') {
-      // ---- 默认英雄「刺客」：现代士兵表情（战术头盔 + 护目镜 + 夜视仪底座 + 战术耳机 + 迷彩领口） ----
-      // 脸（坚定有神的双眼 + 自信微笑）
+      // ---- 默认英雄「刺客」：铁血老兵表情（参考硬汉老兵形象：深灰蓝头巾 + 向右飘动的巾尾 + 乱发 + 胡茬 + 军大衣翻领 + 喉部通讯器） ----
+      // 脸（浓眉紧锁 + 坚毅眼神 + 胡茬 + 旧疤）
       ctx.save();
-      ctx.shadowColor = 'rgba(125, 255, 224, 0.45)';
+      ctx.shadowColor = 'rgba(150, 215, 230, 0.42)';
       ctx.shadowBlur = 10;
-      drawQQFace(cx, cy, r, squadFaceExpr('soldier'), t, null);
+      drawQQFace(cx, cy, r, squadFaceExpr('veteran'), t, null);
       ctx.restore();
-      // 下巴托带（头盔两侧沿脸颊收向下巴）
-      ctx.strokeStyle = '#1a241f';
-      ctx.lineWidth = Math.max(1.4, r * 0.095);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx - r * 0.9, cy - r * 0.1);
-      ctx.quadraticCurveTo(cx - r * 0.76, cy + r * 0.56, cx - r * 0.16, cy + r * 0.9);
-      ctx.moveTo(cx + r * 0.9, cy - r * 0.1);
-      ctx.quadraticCurveTo(cx + r * 0.76, cy + r * 0.56, cx + r * 0.16, cy + r * 0.9);
-      ctx.stroke();
-      // 现代战术头盔（哑光橄榄绿盔体）
-      const hg = ctx.createLinearGradient(cx, cy - r * 1.34, cx, cy - r * 0.2);
-      hg.addColorStop(0, '#667f68');
-      hg.addColorStop(0.5, '#32463a');
-      hg.addColorStop(1, '#18241e');
-      ctx.fillStyle = hg;
-      ctx.beginPath();
-      ctx.moveTo(cx - r * 1.1, cy - r * 0.3);
-      ctx.quadraticCurveTo(cx - r * 1.18, cy - r * 1.34, cx, cy - r * 1.34);
-      ctx.quadraticCurveTo(cx + r * 1.18, cy - r * 1.34, cx + r * 1.1, cy - r * 0.3);
-      ctx.quadraticCurveTo(cx + r * 0.58, cy - r * 0.6, cx, cy - r * 0.62);
-      ctx.quadraticCurveTo(cx - r * 0.58, cy - r * 0.6, cx - r * 1.1, cy - r * 0.3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(5, 12, 10, 0.85)';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      // 盔顶高光
-      ctx.strokeStyle = 'rgba(210, 240, 220, 0.4)';
-      ctx.lineWidth = Math.max(1, r * 0.075);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx - r * 0.72, cy - r * 1.0);
-      ctx.quadraticCurveTo(cx - r * 0.2, cy - r * 1.2, cx + r * 0.32, cy - r * 1.14);
-      ctx.stroke();
-      // 盔沿（深色护边）
-      ctx.strokeStyle = '#0e1714';
-      ctx.lineWidth = Math.max(1.6, r * 0.13);
-      ctx.beginPath();
-      ctx.moveTo(cx - r * 1.04, cy - r * 0.42);
-      ctx.quadraticCurveTo(cx - r * 0.56, cy - r * 0.68, cx, cy - r * 0.7);
-      ctx.quadraticCurveTo(cx + r * 0.56, cy - r * 0.68, cx + r * 1.04, cy - r * 0.42);
-      ctx.stroke();
-      // 护目镜（推在盔沿上方：金色镜框 + 青蓝反光镜片）
+      // 脸上的风霜污渍（额头 / 脸颊淡褐色泥痕，裁在脸盘内）
       ctx.save();
-      const gy = cy - r * 0.56;
-      ctx.fillStyle = '#1b2624';
-      roundRectPath(cx - r * 1.06, gy - r * 0.2, r * 2.12, r * 0.42, r * 0.15);
-      ctx.fill();
-      const lens = ctx.createLinearGradient(cx, gy - r * 0.16, cx, gy + r * 0.16);
-      lens.addColorStop(0, '#d8fbff');
-      lens.addColorStop(0.45, '#39b9d8');
-      lens.addColorStop(1, '#0c4a63');
-      ctx.fillStyle = lens;
-      roundRectPath(cx - r * 0.9, gy - r * 0.13, r * 1.8, r * 0.28, r * 0.1);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-      ctx.beginPath();
-      ctx.ellipse(cx - r * 0.4, gy - r * 0.05, r * 0.3, r * 0.05, -0.06, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffd166';
-      ctx.lineWidth = Math.max(1, r * 0.06);
-      roundRectPath(cx - r * 0.9, gy - r * 0.13, r * 1.8, r * 0.28, r * 0.1);
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, r * 0.96, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = 'rgba(70, 52, 34, 0.22)';
+      ctx.beginPath(); ctx.ellipse(cx - r * 0.46, cy + r * 0.1, r * 0.2, r * 0.09, 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + r * 0.3, cy - r * 0.08, r * 0.16, r * 0.06, -0.4, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-      // 夜视仪底座（额头正中）
-      ctx.fillStyle = '#1e2a27';
-      roundRectPath(cx - r * 0.22, cy - r * 1.12, r * 0.44, r * 0.3, r * 0.08);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(8, 14, 12, 0.9)'; ctx.lineWidth = 1;
-      roundRectPath(cx - r * 0.22, cy - r * 1.12, r * 0.44, r * 0.3, r * 0.08); ctx.stroke();
-      ctx.fillStyle = '#ffd166';
-      ctx.beginPath(); ctx.arc(cx, cy - r * 0.97, r * 0.055, 0, Math.PI * 2); ctx.fill();
-      // 盔侧金色军衔标（V 形臂章）
-      ctx.strokeStyle = '#ffd166';
-      ctx.lineWidth = Math.max(1.2, r * 0.07);
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      for (let k = 0; k < 2; k++) {
-        ctx.beginPath();
-        ctx.moveTo(cx + r * 0.4, cy - r * (1.02 - k * 0.17));
-        ctx.lineTo(cx + r * 0.56, cy - r * (0.86 - k * 0.17));
-        ctx.lineTo(cx + r * 0.72, cy - r * (1.02 - k * 0.17));
-        ctx.stroke();
-      }
-      // 战术耳机（两侧耳罩）
-      for (const sgn of [-1, 1]) {
-        const ex = cx + sgn * r * 1.04, ey = cy + r * 0.06;
-        const eg = ctx.createLinearGradient(ex, ey - r * 0.26, ex, ey + r * 0.26);
-        eg.addColorStop(0, '#3a4a44'); eg.addColorStop(1, '#141d1a');
-        ctx.fillStyle = eg;
-        roundRectPath(ex - r * 0.17, ey - r * 0.26, r * 0.34, r * 0.52, r * 0.13);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(5, 10, 8, 0.85)'; ctx.lineWidth = 1;
-        roundRectPath(ex - r * 0.17, ey - r * 0.26, r * 0.34, r * 0.52, r * 0.13); ctx.stroke();
-      }
-      // 右耳罩上的青色指示灯
-      ctx.fillStyle = '#7dffe0';
-      ctx.beginPath(); ctx.arc(cx + r * 1.04, cy + r * 0.02, r * 0.06, 0, Math.PI * 2); ctx.fill();
-      // 麦克风杆（从右耳罩弯到嘴角旁）
-      ctx.strokeStyle = '#1b2623';
-      ctx.lineWidth = Math.max(1.3, r * 0.09);
-      ctx.lineCap = 'round';
+      // 乱发（深棕，向后上方抓起，额前几缕垂发）
+      const hairG = ctx.createLinearGradient(cx, cy - r * 1.62, cx, cy - r * 0.6);
+      hairG.addColorStop(0, '#7a5d3e');
+      hairG.addColorStop(0.45, '#4a3623');
+      hairG.addColorStop(1, '#261a10');
+      ctx.fillStyle = hairG;
       ctx.beginPath();
-      ctx.moveTo(cx + r * 0.98, cy + r * 0.3);
-      ctx.quadraticCurveTo(cx + r * 0.82, cy + r * 0.64, cx + r * 0.56, cy + r * 0.62);
-      ctx.stroke();
-      ctx.fillStyle = '#26342f';
-      ctx.beginPath();
-      ctx.ellipse(cx + r * 0.5, cy + r * 0.61, r * 0.13, r * 0.085, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-      // 迷彩战术领口（下颌下方的护肩）
-      const cg = ctx.createLinearGradient(cx, cy + r * 0.8, cx, cy + r * 1.42);
-      cg.addColorStop(0, '#48604f');
-      cg.addColorStop(1, '#18241e');
-      ctx.fillStyle = cg;
-      ctx.beginPath();
-      ctx.moveTo(cx - r * 1.0, cy + r * 1.42);
-      ctx.quadraticCurveTo(cx - r * 0.94, cy + r * 0.92, cx - r * 0.36, cy + r * 0.9);
-      ctx.lineTo(cx + r * 0.36, cy + r * 0.9);
-      ctx.quadraticCurveTo(cx + r * 0.94, cy + r * 0.92, cx + r * 1.0, cy + r * 1.42);
+      ctx.moveTo(cx - r * 0.99, cy - r * 0.6);
+      ctx.quadraticCurveTo(cx - r * 1.24, cy - r * 1.04, cx - r * 0.84, cy - r * 1.34);
+      ctx.quadraticCurveTo(cx - r * 0.62, cy - r * 1.58, cx - r * 0.24, cy - r * 1.46);
+      ctx.quadraticCurveTo(cx - r * 0.1, cy - r * 1.68, cx + r * 0.22, cy - r * 1.52);
+      ctx.quadraticCurveTo(cx + r * 0.46, cy - r * 1.64, cx + r * 0.66, cy - r * 1.34);
+      ctx.quadraticCurveTo(cx + r * 1.1, cy - r * 1.24, cx + r * 1.0, cy - r * 0.6);
+      ctx.quadraticCurveTo(cx + r * 0.8, cy - r * 0.84, cx + r * 0.4, cy - r * 0.86);
+      ctx.quadraticCurveTo(cx, cy - r * 0.9, cx - r * 0.4, cy - r * 0.84);
+      ctx.quadraticCurveTo(cx - r * 0.76, cy - r * 0.82, cx - r * 0.99, cy - r * 0.6);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(5, 12, 10, 0.85)'; ctx.lineWidth = 1.2; ctx.stroke();
-      // 领口迷彩斑块
-      ctx.fillStyle = 'rgba(120, 160, 110, 0.55)';
-      ctx.beginPath(); ctx.ellipse(cx - r * 0.46, cy + r * 1.2, r * 0.16, r * 0.08, -0.4, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(cx + r * 0.48, cy + r * 1.16, r * 0.13, r * 0.07, 0.35, 0, Math.PI * 2); ctx.fill();
-      // 胸前青色身份灯
-      ctx.fillStyle = '#7dffe0';
-      roundRectPath(cx - r * 0.17, cy + r * 1.2, r * 0.34, r * 0.1, r * 0.05);
+      ctx.strokeStyle = 'rgba(10, 6, 2, 0.8)'; ctx.lineWidth = 1.1; ctx.stroke();
+      // 发丝分缕高光
+      ctx.strokeStyle = 'rgba(170, 136, 92, 0.55)';
+      ctx.lineWidth = Math.max(1, r * 0.06); ctx.lineCap = 'round';
+      const locks = [[-0.74, -0.88, -0.52, -1.28, -0.18, -1.38], [-0.22, -0.96, 0.02, -1.42, 0.36, -1.38], [0.28, -0.94, 0.52, -1.32, 0.84, -1.04], [-0.92, -0.74, -1.04, -1.0, -0.9, -1.2], [0.5, -0.96, 0.76, -1.2, 0.94, -0.86]];
+      for (const [x1, y1, x2, y2, x3, y3] of locks) {
+        ctx.beginPath(); ctx.moveTo(cx + r * x1, cy + r * y1); ctx.quadraticCurveTo(cx + r * x2, cy + r * y2, cx + r * x3, cy + r * y3); ctx.stroke();
+      }
+      // 额前垂下的几缕乱发（压在头巾上沿）
+      ctx.strokeStyle = '#33241a'; ctx.lineWidth = Math.max(1.4, r * 0.085); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - r * 0.3, cy - r * 0.86); ctx.quadraticCurveTo(cx - r * 0.22, cy - r * 0.68, cx - r * 0.34, cy - r * 0.56); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + r * 0.08, cy - r * 0.88); ctx.quadraticCurveTo(cx + r * 0.2, cy - r * 0.7, cx + r * 0.1, cy - r * 0.58); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + r * 0.46, cy - r * 0.84); ctx.quadraticCurveTo(cx + r * 0.56, cy - r * 0.7, cx + r * 0.44, cy - r * 0.58); ctx.stroke();
+      // 两鬓短发
+      ctx.fillStyle = '#33251a';
+      ctx.beginPath(); ctx.moveTo(cx - r * 0.98, cy - r * 0.64); ctx.quadraticCurveTo(cx - r * 1.12, cy - r * 0.32, cx - r * 0.94, cy - r * 0.02); ctx.lineTo(cx - r * 0.85, cy - r * 0.2); ctx.quadraticCurveTo(cx - r * 0.9, cy - r * 0.42, cx - r * 0.82, cy - r * 0.6); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(cx + r * 0.98, cy - r * 0.64); ctx.quadraticCurveTo(cx + r * 1.12, cy - r * 0.32, cx + r * 0.94, cy - r * 0.02); ctx.lineTo(cx + r * 0.85, cy - r * 0.2); ctx.quadraticCurveTo(cx + r * 0.9, cy - r * 0.42, cx + r * 0.82, cy - r * 0.6); ctx.closePath(); ctx.fill();
+      // 头巾（深灰蓝布带，压在眉上）
+      const bandG = ctx.createLinearGradient(cx, cy - r * 0.9, cx, cy - r * 0.26);
+      bandG.addColorStop(0, '#5d6a76');
+      bandG.addColorStop(0.45, '#3a444e');
+      bandG.addColorStop(1, '#1c242b');
+      ctx.fillStyle = bandG;
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 1.01, cy - r * 0.28);
+      ctx.quadraticCurveTo(cx - r * 0.5, cy - r * 0.42, cx, cy - r * 0.44);
+      ctx.quadraticCurveTo(cx + r * 0.5, cy - r * 0.46, cx + r * 1.01, cy - r * 0.4);
+      ctx.lineTo(cx + r * 0.99, cy - r * 0.78);
+      ctx.quadraticCurveTo(cx + r * 0.5, cy - r * 0.88, cx, cy - r * 0.86);
+      ctx.quadraticCurveTo(cx - r * 0.5, cy - r * 0.84, cx - r * 0.99, cy - r * 0.7);
+      ctx.closePath();
       ctx.fill();
+      ctx.strokeStyle = 'rgba(8, 12, 16, 0.82)'; ctx.lineWidth = 1.1; ctx.stroke();
+      // 头巾布褶高光
+      ctx.strokeStyle = 'rgba(195, 215, 230, 0.36)'; ctx.lineWidth = Math.max(1, r * 0.055); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - r * 0.74, cy - r * 0.5); ctx.quadraticCurveTo(cx - r * 0.2, cy - r * 0.64, cx + r * 0.3, cy - r * 0.66); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + r * 0.46, cy - r * 0.74); ctx.quadraticCurveTo(cx + r * 0.68, cy - r * 0.72, cx + r * 0.84, cy - r * 0.64); ctx.stroke();
+      // 头巾结（右侧）+ 两条向右飘动的巾尾
+      ctx.fillStyle = '#2f3841';
+      ctx.strokeStyle = 'rgba(8, 12, 16, 0.85)'; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.ellipse(cx + r * 0.97, cy - r * 0.54, r * 0.17, r * 0.13, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      const ribbon = (pts, w0) => {
+        const draw = (wid, col) => {
+          ctx.strokeStyle = col; ctx.lineWidth = wid; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx + r * pts[0][0], cy + r * pts[0][1]);
+          ctx.quadraticCurveTo(cx + r * pts[1][0], cy + r * pts[1][1], cx + r * pts[2][0], cy + r * pts[2][1]);
+          ctx.quadraticCurveTo(cx + r * pts[3][0], cy + r * pts[3][1], cx + r * pts[4][0], cy + r * pts[4][1]);
+          ctx.stroke();
+        };
+        draw(w0 + 2.2, 'rgba(8, 12, 16, 0.85)');
+        draw(w0, '#3d4853');
+        ctx.save(); ctx.globalAlpha = 0.4; draw(Math.max(1, w0 * 0.28), '#9fb6c8'); ctx.restore();
+      };
+      ribbon([[1.04, -0.58], [1.36, -0.94], [1.62, -0.74], [1.86, -0.92], [2.14, -0.66]], Math.max(2.6, r * 0.24));
+      ribbon([[1.0, -0.46], [1.3, -0.3], [1.52, -0.12], [1.7, -0.24], [1.9, -0.12]], Math.max(2.2, r * 0.19));
+      // 颈部围巾卷边（深灰）
+      ctx.fillStyle = '#28313a';
+      roundRectPath(cx - r * 0.56, cy + r * 0.8, r * 1.12, r * 0.36, r * 0.18);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(6, 10, 12, 0.85)'; ctx.lineWidth = 1.1;
+      roundRectPath(cx - r * 0.56, cy + r * 0.8, r * 1.12, r * 0.36, r * 0.18); ctx.stroke();
+      // 军大衣肩部与翻领（橄榄棕）
+      const coatG = ctx.createLinearGradient(cx, cy + r * 0.86, cx, cy + r * 1.62);
+      coatG.addColorStop(0, '#66604a');
+      coatG.addColorStop(0.55, '#3e3a2b');
+      coatG.addColorStop(1, '#1e1c14');
+      ctx.fillStyle = coatG;
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 1.06, cy + r * 1.62);
+      ctx.quadraticCurveTo(cx - r * 1.02, cy + r * 1.08, cx - r * 0.58, cy + r * 0.94);
+      ctx.lineTo(cx - r * 0.3, cy + r * 0.84);
+      ctx.lineTo(cx, cy + r * 1.16);
+      ctx.lineTo(cx + r * 0.3, cy + r * 0.84);
+      ctx.lineTo(cx + r * 0.58, cy + r * 0.94);
+      ctx.quadraticCurveTo(cx + r * 1.02, cy + r * 1.08, cx + r * 1.06, cy + r * 1.62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(5, 8, 8, 0.85)'; ctx.lineWidth = 1.2; ctx.stroke();
+      // 翻领折线与磨损高光
+      ctx.strokeStyle = 'rgba(200, 186, 140, 0.38)'; ctx.lineWidth = Math.max(1, r * 0.06); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.5, cy + r * 1.0); ctx.lineTo(cx - r * 0.22, cy + r * 1.32); ctx.lineTo(cx, cy + r * 1.16);
+      ctx.moveTo(cx + r * 0.5, cy + r * 1.0); ctx.lineTo(cx + r * 0.22, cy + r * 1.32); ctx.lineTo(cx, cy + r * 1.16);
+      ctx.stroke();
+      // 喉部圆形通讯器 + 线缆
+      ctx.fillStyle = '#4a5762';
+      ctx.beginPath(); ctx.arc(cx - r * 0.02, cy + r * 1.07, r * 0.17, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(6, 10, 12, 0.9)'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#8ff2dc';
+      ctx.beginPath(); ctx.arc(cx - r * 0.02, cy + r * 1.07, r * 0.055, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#1a2126'; ctx.lineWidth = Math.max(1.2, r * 0.075); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - r * 0.16, cy + r * 1.14); ctx.quadraticCurveTo(cx - r * 0.48, cy + r * 1.28, cx - r * 0.66, cy + r * 1.54); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + r * 0.12, cy + r * 1.14); ctx.quadraticCurveTo(cx + r * 0.4, cy + r * 1.28, cx + r * 0.46, cy + r * 1.54); ctx.stroke();
+      // 左肩上的一小块通讯器天线（老兵装备细节）
+      ctx.strokeStyle = '#161c20'; ctx.lineWidth = Math.max(1.3, r * 0.08); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - r * 0.78, cy + r * 1.1); ctx.lineTo(cx - r * 0.9, cy + r * 0.72); ctx.stroke();
+      ctx.fillStyle = '#8ff2dc';
+      ctx.beginPath(); ctx.arc(cx - r * 0.9, cy + r * 0.7, r * 0.055, 0, Math.PI * 2); ctx.fill();
     } else if (hero === 'demolition') {
       // ---- 爆破鬼才：疯狂（乱翘刺猬头 + 额头护目镜 + 血丝眼狂笑 + 烟灰印） ----
       ctx.shadowColor = 'rgba(255, 150, 60, 0.6)';
