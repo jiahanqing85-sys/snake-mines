@@ -110,6 +110,7 @@
   .buff.perm { color: #ffc58a; border-color: rgba(255, 170, 100, .45); background: rgba(255, 170, 100, .1); }
   .buff.elastic { color: #7dffe0; border-color: rgba(125, 255, 224, .45); background: rgba(125, 255, 224, .1); }
   .buff.fire { color: #ffb37a; border-color: rgba(255, 150, 80, .5); background: rgba(255, 138, 60, .14); }
+  .buff.revive-inv { color: #ffe066; border-color: rgba(255, 224, 102, .55); background: rgba(255, 224, 102, .14); }
   .buff.shoot { color: #ffb3d9; border-color: rgba(255, 105, 180, .5); background: rgba(255, 105, 180, .12); }
   .buff.shoot.ice { color: #bfe8ff; border-color: rgba(110, 200, 255, .55); background: rgba(110, 200, 255, .12); }
   .buff.rocket { color: #ffbe7a; border-color: rgba(255, 150, 70, .5); background: rgba(255, 150, 70, .12); }
@@ -2242,6 +2243,10 @@
     bossDeathFx: null,   // Boss 被击败时的全屏特效：{ t, dur, x, y }（约 0.8 秒）
     adjShots: [],        // 副官·神枪手自动狙击的弹道特效：{ x0, y0, x1, y1, t, dur }
     sharpAdjT: 0,        // 副官·神枪手：下一次自动狙击的计时（每 3 秒一次）
+    reviveInvMs: 0,      // 看广告复活后的无敌剩余时间（期间不受伤、不和高血量单位碰撞）
+    deathPos: null,      // 最近一次阵亡的位置（格坐标）：看广告复活时在这里原地复活
+    burningRoamers: [],  // 着火的巡逻兵引用列表（用于检测死亡 → 触发小范围爆炸）
+    artyShells: [],      // 火炮塔发射的岩浆炮（预警 → 落地爆炸 + 留下岩浆）
     vflyTarget: null,    // 撤离飞机悬停点（Boss 位置）
     vflyFrom: null,      // 飞机入场起点（画布外）
     vflyExit: null,      // 飞机飞走终点（画布外）
@@ -2552,6 +2557,7 @@
 
   // 对小队造成 n 点伤害：优先消耗「铁头」格挡次数（每次抵挡 1 点即失效），其余从队尾减员（老兵有 2 点生命，先掉 1 点生命）
   function damageSquad(n, src) {
+    if (G.reviveInvMs > 0) return { blocked: 0, lost: 0 }; // 复活无敌期间：不受伤
     let blocked = 0, lost = 0, absorbed = 0;
     for (let k = 0; k < n; k++) {
       if (!G.snake.length) break;
@@ -2864,15 +2870,20 @@
     // 血量：有护甲的塔固定 2 血（靠护甲挡伤害）；第一章无护甲塔固定 3 血；
     // 其他章节无护甲塔保持原规则：最低 2 血，随机 2 ~ 3（击败 BOSS 后全体 +1 → 3 ~ 4）
     const hpBonus = G.bossDefeated ? 1 : 0;
-    const hp = nArmor > 0
+    // 每进入一章新地图，塔的血量 +1（第一章月光森林 +0、第二章黄沙荒漠 +1、第三章熔岩火山 +2）
+    const chapterHpBonus = Math.max(0, chapterGroup);
+    const hp = (nArmor > 0
       ? FIRST_CHAP_ARMORED_HP
-      : (firstChapter ? FIRST_CHAP_PLAIN_HP : (ENEMY_HP_MIN + Math.floor(Math.random() * (ENEMY_HP_MAX - ENEMY_HP_MIN + 1)) + hpBonus));
+      : (firstChapter ? FIRST_CHAP_PLAIN_HP : (ENEMY_HP_MIN + Math.floor(Math.random() * (ENEMY_HP_MAX - ENEMY_HP_MIN + 1)) + hpBonus))) + chapterHpBonus;
     for (let i = 0; i < nArmor; i++) { armor[sides[i]] = true; armorHp[sides[i]] = ARMOR_DURA; }
+    // 火山地图：少量塔变成「火炮塔」（3×3，间歇发射岩浆炮）
+    const isArty = G.mapTheme === 'volcano' && G.mode !== 'level' && Math.random() < ARTILLERY_CHANCE;
     G.enemies.push({
       x: spot.x, y: spot.y,
       state: 'arming', armT: ENEMY_ARM_MS,
       hp, maxHp: hp, armor, armorHp,
-      shotTimer: enemyFirstShot(), flash: 0, seed: Math.random(),
+      artillery: isArty || undefined,
+      shotTimer: isArty ? ARTILLERY_FIRST_SHOT_MS : enemyFirstShot(), flash: 0, seed: Math.random(),
       noXp: bossBattleActive() || undefined, // Boss 战期间新刷的塔：被击败不给经验
     });
     addFloater((spot.x + ENEMY_SIZE / 2) * CELL, spot.y * CELL + 62, '⚠ 敌袭!', '#ff8a5a');
@@ -3014,14 +3025,17 @@
     let kind = (G.bossDefeated && Math.random() < houndSpawnChance()) ? 'hound' : 'roamer';
     if (kind === 'hound' && isForest12() && houndFieldCount() >= FOREST12_HOUND_CAP) kind = 'roamer'; // 1-2：场上猎犬已达上限 → 改刷普通巡逻兵
     if (kind === 'hound' && G.mapTheme === 'desert') kind = 'scorpion';
+    // 火山地图：少量普通巡逻兵变成「着火的巡逻兵」（死亡时小范围爆炸，波及我方 −1 兵）
+    const burning = G.mapTheme === 'volcano' && kind === 'roamer' && Math.random() < BURNING_ROAMER_CHANCE;
     const r = {
-      x: cell.x, y: cell.y, px: cell.x, py: cell.y, kind: kind,
+      x: cell.x, y: cell.y, px: cell.x, py: cell.y, kind: kind, burning: burning || undefined,
       state: 'arming', armT: ROAMER_ARM_MS, hp: ROAMER_HP,
       moveTimer: 0, stepMs: ROAMER_STEP_MS, seed: Math.random(),
       noXp: bossBattleActive() || undefined, // Boss 战期间新刷的小怪：被击败不给经验
     };
     r.stepMs = roamerStepBase(r);
     G.roamers.push(r);
+    if (burning) { if (!G.burningRoamers) G.burningRoamers = []; G.burningRoamers.push(r); }
     return true;
   }
   const CARDINAL = [[0, -1], [0, 1], [-1, 0], [1, 0]];
@@ -3354,6 +3368,8 @@
     G.items = [];
     G.fireCells = [];
     G.lavaErupt = [];
+    G.artyShells = [];
+    G.burningRoamers = [];
     G.boss = null;
     G.bossWarn = null;
     G.assault = null;
@@ -3633,6 +3649,7 @@
     G.lastBossCenter = null;
     G.vflyT = 0; G.vflyTarget = null; G.vflyFrom = null; G.vflyExit = null;
     G.vcheerT = 0; G.vcheerSpawnT = 0; G.bossDeathFx = null; G.adjShots = []; G.sharpAdjT = 0;
+    G.reviveInvMs = 0; G.deathPos = null; G.burningRoamers = []; G.artyShells = [];
     G.rescueProgress = 0;
     G.cmdSpecialBag = null;
     G.chain = 0;
@@ -3681,6 +3698,18 @@
   const ADV_LIVES_MAX = 3; // 初始 / 每次重新开始的生命数
   const AD_REVIVE_PER_CHAPTER = 1; // 每章「看广告复活」次数上限（失败后可用：返还本次阵亡扣掉的 1 条命并重开本关）
   const AD_LIFE_PER_CHAPTER = 3;   // 每章「看广告恢复生命」次数上限（生命耗尽时可用：恢复 1 条生命）
+  const REVIVE_INVINCIBLE_MS = 2000; // 看广告复活：在阵亡位置以 1 个部队原地复活，并获得 2 秒无敌（期间不受伤、不和高血量单位碰撞）
+  // 火山关卡：着火的巡逻兵 / 3×3 火炮塔（岩浆炮）
+  const BURNING_ROAMER_CHANCE = 0.28;    // 火山地图刷出的普通巡逻兵中变成「着火的巡逻兵」的概率
+  const BURNING_ROAMER_BLAST_R = 1.5;    // 着火的巡逻兵死亡爆炸半径（格）
+  const ARTILLERY_CHANCE = 0.32;         // 火山地图刷出的塔中变成「火炮塔」的概率
+  const ARTILLERY_FIRST_SHOT_MS = 2600;  // 火炮塔首次开炮延迟
+  const ARTILLERY_FIRE_MIN = 4200, ARTILLERY_FIRE_VAR = 1600; // 之后每 4.2~5.8 秒一发岩浆炮
+  const ARTILLERY_SHELL_FALL_MS = 1000;  // 岩浆炮预警 / 下落时间
+  const ARTILLERY_BLAST_R = 1.6;         // 爆炸半径（格）
+  const ARTILLERY_DMG = 2;               // 爆炸本身造成的伤害
+  const ARTILLERY_LAVA_R = 1.45;         // 炸后留下的岩浆范围半径（格）
+  const ARTILLERY_LAVA_MS = 4500;        // 岩浆持续约 4.5 秒
   // 自动存档（每次关卡开始时写入）：记录当前应该继续的关卡（教学关 or 冒险关）
   const RUN_KEY = 'snake-squad-run-checkpoint-v1';
   function runCheckpointLoad() { try { const v = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return (v && v.v === 1) ? v : null; } catch (e) { return null; } }
@@ -5097,7 +5126,44 @@
     if (G.queue.length < 2) G.queue.push(d);
   }
 
+  // 看广告复活：在阵亡的位置原地复活，只带 1 个部队，并获得 2 秒无敌（期间不受伤、不和高血量单位碰撞）
+  function reviveInPlace() {
+    const dp = G.deathPos || { x: START_X, y: Math.floor(ROWS / 2) };
+    // 死亡位置若被塔 / Boss / 仙人掌 / 岩浆占据，就就近挪到最近的空格
+    let spot = null;
+    try {
+      const cands = findFreeCellsNear(dp.x, dp.y, 40) || [];
+      for (const c of cands) {
+        if (typeof isCactus === 'function' && isCactus(c.x, c.y)) continue;
+        if (typeof isLavaHazard === 'function' && isLavaHazard(c.x, c.y)) continue;
+        spot = c; break;
+      }
+      if (!spot) spot = cands[0] || null;
+    } catch (e) { spot = null; }
+    if (!spot) spot = { x: dp.x, y: dp.y };
+    G.snake = [{ x: spot.x, y: spot.y, px: spot.x, py: spot.y }]; // 只有 1 个部队
+    G.queue = [];
+    G.blocks = 0;
+    G.assault = null; G.cam = null; G.cutscene = null; G.dialogue = null; G.awaitInput = false;
+    G.dyingT = 0; G.hitStop = 0; G.deathTaunt = null; G.cause = null;
+    G.ghostDir = null;
+    G.reviveInvMs = REVIVE_INVINCIBLE_MS; // 无敌 2 秒
+    G.pendingLevelUps = 0; G.levelupChoices = null;
+    G.state = 'playing';
+    const hp = currentHeadPixel();
+    burstAt(hp.x, hp.y, ['#9dffe6', '#7dffe0', '#ffd166', '#ffe066', '#ffffff'], 34, 1.35);
+    G.shock = { x: hp.x, y: hp.y, t: 0 };
+    addFloater(hp.x, hp.y - 20, '复活! 无敌 2 秒', '#9dffe6');
+    sfx('powerup');
+    renderOverlay();
+    updateHUD();
+  }
   function die(cause, x, y) {
+    if (G.reviveInvMs > 0) return; // 复活无敌期间：不会死亡
+    // 记录死亡位置（格坐标）：看广告复活时在这里原地复活
+    const dpx = (typeof x === 'number' && isFinite(x)) ? x : (G.snake[0] ? G.snake[0].x : Math.floor(COLS / 2));
+    const dpy = (typeof y === 'number' && isFinite(y)) ? y : (G.snake[0] ? G.snake[0].y : Math.floor(ROWS / 2));
+    G.deathPos = { x: Math.max(0, Math.min(COLS - 1, Math.round(dpx))), y: Math.max(0, Math.min(ROWS - 1, Math.round(dpy))) };
     // 冒险模式（连续关卡）：每次阵亡消耗 1 条命（教学关卡不消耗）
     if (G.advRun && G.mode !== 'level' && G.chapterIdx >= 0 && G.state === 'playing') advOnDeath();
     G.state = 'dying';
@@ -5462,6 +5528,169 @@
     }
   }
   // 蝎子王绘制（4x4 区域）：沙金色蝎子——双螯、八足、分节甲壳、上翘毒尾 + 毒刺；眩晕时头顶转星星；冲撞前有方向预警
+  // 喷火堡垒（火山地图 Boss）：暗红重甲堡体 + 旋转喷火炮口；喷火前摇显示橙色扇面预警，喷火时显示旋转火焰；受击闪白 + 血条
+  function drawFlameFortBoss(b, t) {
+    const x0 = b.x * CELL, y0 = b.y * CELL, W = BOSS_SIZE * CELL;
+    const cx = x0 + W / 2, cy = y0 + W / 2;
+    const t2 = b.tier === 2;
+    if (b.state === 'arming') {
+      // 登场预警：中心 4x4 红色斜纹区 + 倒计时条
+      const blink = 0.55 + 0.45 * Math.sin(t / 70);
+      ctx.save();
+      roundRectPath(x0 + 4, y0 + 4, W - 8, W - 8, 12); ctx.clip();
+      ctx.fillStyle = 'rgba(255, 60, 60, 0.10)'; ctx.fillRect(x0, y0, W, W);
+      const off = (t / 26) % 26;
+      ctx.strokeStyle = 'rgba(255, 90, 90, 0.24)'; ctx.lineWidth = 8;
+      ctx.beginPath();
+      for (let k = -W - 26; k < W + 26; k += 26) { ctx.moveTo(x0 + k + off, y0 + W); ctx.lineTo(x0 + k + off + W, y0); }
+      ctx.stroke(); ctx.restore();
+      ctx.save();
+      ctx.setLineDash([10, 6]); ctx.lineDashOffset = -(t / 36) % 16;
+      ctx.strokeStyle = `rgba(255, 100, 90, ${0.55 + 0.45 * blink})`; ctx.lineWidth = 3.5;
+      roundRectPath(x0 + 4, y0 + 4, W - 8, W - 8, 12); ctx.stroke();
+      const prog = 1 - Math.max(0, b.armT) / BOSS_ARM_MS;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRectPath(cx - 48, cy - 6, 96, 8, 4); ctx.fill();
+      ctx.fillStyle = '#ff5a5a'; roundRectPath(cx - 48, cy - 6, Math.max(6, 96 * prog), 8, 4); ctx.fill();
+      ctx.restore();
+      return;
+    }
+    const lenPx = FF_FLAME_LEN * CELL;
+    const ang = (typeof b.ffAngle === 'number' && isFinite(b.ffAngle)) ? b.ffAngle : 0;
+    // ---- 火焰扇面：前摇时显示橙色预警扇面；喷火时显示跳动的真实火焰 ----
+    if (b.ffState === 'flameWind' || b.ffState === 'flame') {
+      const active = b.ffState === 'flame';
+      ctx.save();
+      ctx.translate(cx, cy);
+      const grad = ctx.createRadialGradient(0, 0, 20, 0, 0, lenPx);
+      if (active) {
+        grad.addColorStop(0, 'rgba(255, 245, 190, 0.95)');
+        grad.addColorStop(0.25, 'rgba(255, 190, 70, 0.85)');
+        grad.addColorStop(0.7, 'rgba(255, 100, 30, 0.62)');
+        grad.addColorStop(1, 'rgba(255, 60, 20, 0.06)');
+      } else {
+        grad.addColorStop(0, 'rgba(255, 140, 60, 0.28)');
+        grad.addColorStop(1, 'rgba(255, 90, 40, 0.06)');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, lenPx, ang - FF_FLAME_HALF, ang + FF_FLAME_HALF);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = active ? 'rgba(255, 236, 160, 0.9)' : 'rgba(255, 170, 90, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 8]); ctx.lineDashOffset = -(t / 30) % 18;
+      for (const sgn of [-1, 1]) {
+        const a = ang + sgn * FF_FLAME_HALF;
+        ctx.beginPath(); ctx.moveTo(Math.cos(a) * 26, Math.sin(a) * 26); ctx.lineTo(Math.cos(a) * lenPx, Math.sin(a) * lenPx); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      if (active) {
+        ctx.shadowColor = 'rgba(255, 130, 40, 0.9)'; ctx.shadowBlur = 18;
+        const layers = [
+          { half: FF_FLAME_HALF, col: 'rgba(255, 80, 20, 0.78)', k0: 0.45 },
+          { half: FF_FLAME_HALF * 0.72, col: 'rgba(255, 160, 40, 0.88)', k0: 0.35 },
+          { half: FF_FLAME_HALF * 0.42, col: 'rgba(255, 240, 150, 0.92)', k0: 0.25 },
+        ];
+        for (let li = 0; li < layers.length; li++) {
+          const L = layers[li];
+          ctx.fillStyle = L.col;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          const N = 7;
+          for (let i = 0; i <= N; i++) {
+            const a = ang - L.half + (2 * L.half) * (i / N);
+            const wob = 1 + 0.06 * Math.sin(t / 70 + i * 1.7 + li) + 0.04 * Math.sin(t / 31 + i * 2.9);
+            const r = lenPx * (L.k0 + (1 - L.k0) * (0.75 + 0.25 * Math.abs(Math.sin(t / 95 + i * 1.1 + li * 0.8)))) * wob;
+            ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+      }
+      ctx.restore();
+    }
+    // ---- 堡体 ----
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    roundRectPath(x0 + 9, y0 + 12, W - 18, W - 15, 20); ctx.fill();
+    const glow = 0.5 + 0.5 * Math.sin(t / (t2 ? 120 : 170) + (b.seed || 0) * 6.28);
+    ctx.shadowColor = t2 ? 'rgba(255, 70, 120, 0.85)' : 'rgba(255, 90, 50, 0.8)';
+    ctx.shadowBlur = 20 + glow * 12;
+    const g = ctx.createLinearGradient(x0, y0, x0, y0 + W);
+    if (t2) { g.addColorStop(0, '#7a2a44'); g.addColorStop(0.45, '#451226'); g.addColorStop(1, '#1c0710'); }
+    else { g.addColorStop(0, '#6a5a56'); g.addColorStop(0.45, '#3d2c2c'); g.addColorStop(1, '#160c0c'); }
+    ctx.fillStyle = g;
+    roundRectPath(x0 + 5, y0 + 5, W - 10, W - 10, 16); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = t2 ? 'rgba(255, 140, 180, 0.75)' : 'rgba(255, 170, 120, 0.65)';
+    ctx.lineWidth = 3;
+    roundRectPath(x0 + 5, y0 + 5, W - 10, W - 10, 16); ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 210, 170, 0.8)';
+    for (const [ox, oy] of [[14, 14], [W - 14, 14], [14, W - 14], [W - 14, W - 14]]) { ctx.beginPath(); ctx.arc(x0 + ox, y0 + oy, 3.2, 0, Math.PI * 2); ctx.fill(); }
+    // 熔炉口（喷火 / 炮击时更亮）
+    const hot = (b.ffState === 'flame' || b.ffState === 'flameWind' || b.ffState === 'barrage' || b.ffState === 'barrageWind') ? 1 : 0.45;
+    for (const [vx, vy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const px = cx + vx * (W * 0.32), py = cy + vy * (W * 0.32);
+      const vg = ctx.createRadialGradient(px, py, 1, px, py, 13);
+      vg.addColorStop(0, 'rgba(255, 240, 170, ' + (0.65 * hot + 0.3 * glow).toFixed(3) + ')');
+      vg.addColorStop(0.55, 'rgba(255, 130, 40, ' + (0.55 * hot).toFixed(3) + ')');
+      vg.addColorStop(1, 'rgba(120, 20, 10, 0)');
+      ctx.fillStyle = vg;
+      ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI * 2); ctx.fill();
+    }
+    // 中央炮塔环
+    ctx.fillStyle = '#1a0d0d'; ctx.beginPath(); ctx.arc(cx, cy, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 150, 80, 0.75)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(cx, cy, 30, 0, Math.PI * 2); ctx.stroke();
+    // 喷火炮管（朝 ffAngle 方向）
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ang);
+    const cannonGrad = ctx.createLinearGradient(0, -9, 0, 9);
+    cannonGrad.addColorStop(0, '#8a8f9c'); cannonGrad.addColorStop(0.5, '#3c414e'); cannonGrad.addColorStop(1, '#14161c');
+    ctx.fillStyle = cannonGrad;
+    roundRectPath(10, -9, 40, 18, 6); ctx.fill();
+    ctx.strokeStyle = 'rgba(10, 8, 8, 0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#ffd166';
+    roundRectPath(44, -11, 8, 22, 3); ctx.fill();
+    ctx.restore();
+    if (b.ffState === 'flame') {
+      ctx.fillStyle = 'rgba(255, 240, 180, 0.9)';
+      ctx.shadowColor = 'rgba(255, 160, 60, 0.95)'; ctx.shadowBlur = 16;
+      ctx.beginPath(); ctx.arc(cx + Math.cos(ang) * 52, cy + Math.sin(ang) * 52, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+    if (b.hitT > 0) {
+      const hk = Math.min(1, b.hitT / 170);
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.3 * hk).toFixed(3)})`;
+      roundRectPath(x0 + 5, y0 + 5, W - 10, W - 10, 16); ctx.fill();
+    }
+    ctx.restore();
+    // ---- 血条 ----
+    const barX = x0 + 14, barY = y0 + W - 24, barW = W - 28, barH = 13;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.68)';
+    roundRectPath(barX, barY, barW, barH, 6.5); ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 224, 204, 0.55)'; ctx.lineWidth = 1.6;
+    roundRectPath(barX, barY, barW, barH, 6.5); ctx.stroke();
+    const frac = Math.max(0, Math.min(1, b.hp / b.maxHp));
+    if (frac > 0) {
+      const hg = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+      hg.addColorStop(0, t2 ? '#ff4f9e' : '#ff6a4a');
+      hg.addColorStop(0.5, t2 ? '#ff86c2' : '#ffb24a');
+      hg.addColorStop(1, t2 ? '#ffd1ea' : '#ffe18a');
+      ctx.fillStyle = hg;
+      roundRectPath(barX, barY, Math.max(8, barW * frac), barH, 6.5); ctx.fill();
+    }
+    ctx.font = '900 13px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(24, 6, 10, 0.95)';
+    ctx.strokeText(`${b.hp} / ${b.maxHp}`, barX + barW / 2, barY + barH / 2 + 0.8);
+    ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 3;
+    ctx.fillText(`${b.hp} / ${b.maxHp}`, barX + barW / 2, barY + barH / 2 + 0.8);
+    ctx.restore();
+  }
   function drawScorpionBoss(b, t) {
     const x0 = b.x * CELL, y0 = b.y * CELL, W = BOSS_SIZE * CELL;
     const cx = x0 + W / 2, cy = y0 + W / 2;
@@ -5854,7 +6083,7 @@
     burstAt(bcx, bcy, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 60, 1.6);
     burstAt(bcx, bcy, ['#7fd65a', '#a9e38a', '#3ef0c0'], 18, 1.2);
     burstAt(bcx, bcy, ['#dbe4f2', '#93a1ba'], 12, 1.1);
-    const bn = b.kind === 'scorpion' ? '蝎王' : '堡垒';
+    const bn = b.kind === 'scorpion' ? '蝎王' : (b.kind === 'flamefort' ? '喷火堡垒' : '堡垒');
     const killGain = Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT));
     const head = mode === 'skill' ? `${bn}力竭自毁! +${killGain}`
       : mode === 'execute' ? `斩杀${bn}! +${killGain}`
@@ -6053,7 +6282,8 @@
       skill: 'gun', skillTimer: BOSS_SPAWN_SKILL_DELAY, windup: 0, windupTotal: 0,
       burstLeft: 0, burstFired: 0, burstTimer: 0, burstAngle: 0,
       shells: [], flash: 0, seed: Math.random(),
-      kind: G.mapTheme === 'desert' ? 'scorpion' : 'fortress', // 沙漠地图 Boss 为蝎子王
+      kind: G.mapTheme === 'desert' ? 'scorpion' : (G.mapTheme === 'volcano' ? 'flamefort' : 'fortress'), // 沙漠地图 Boss 为蝎子王；火山地图 Boss 为喷火堡垒
+      ffState: 'idle', ffTimer: 1500, ffAngle: 0, ffDir: 1, ffTickT: 0, ffBarrageT: 0, ffNextSkill: 'flame', // 喷火堡垒：技能状态机
       scState: 'idle', scTimer: BOSS_SPAWN_SKILL_DELAY, scSeq: 0, scDir: { x: 1, y: 0 }, scWind: 0, scWindMax: 0, tailFxT: 0, stunT: 0, stunTMax: 0, chargeT: 0,
     };
     fillHostages();
@@ -6071,6 +6301,22 @@
     volcanoMaxOut(); // 第二个堡垒出现：火山外围岩浆海涨到最大 3 圈
     const b = G.boss;
     if (b) {
+      if (b.kind === 'flamefort') {
+        // 喷火堡垒进入更强形态：血量提升、技能节奏更快
+        b.tier = 2;
+        const hp2 = bossHpForTier(2);
+        b.maxHp = hp2; b.hp = hp2;
+        b.shells = [];
+        b.ffState = 'idle'; b.ffTimer = 900; b.ffNextSkill = 'flame'; b.ffTickT = 0; b.ffBarrageT = 0;
+        const c0 = bossCenterPixel(b);
+        burstAt(c0.x, c0.y, ['#ff5f9e', '#ffb703', '#fff3b0'], 38, 1.35);
+        G.shock = { x: c0.x, y: c0.y, t: 0 };
+        G.shake = Math.max(G.shake, 15);
+        addFloater(c0.x, b.y * CELL - 26, '喷火堡垒进入更强形态!', '#ff9fd0');
+        sfx('bossPhase');
+        updateHUD();
+        return;
+      }
       if (b.kind === 'scorpion') {
         // 蝎子王进入加强版（狂暴形态）：5 颗尖刺、蓄力与冲撞更快
         b.tier = 2;
@@ -6111,12 +6357,135 @@
     }
   }
 
+  // ====================== 火山地图 Boss：喷火堡垒 ======================
+  // 技能 1（喷火）：朝玩家方向持续喷出火焰（扇形范围，每 0.42 秒灼烧我方 −1 兵），并缓慢顺时针或逆时针转动；
+  // 技能 2（无差别炮击）：持续对地图上随机位置落下炮弹（先预警落点，落地爆炸）。
+  const FF_FLAME_WIND = 900;        // 喷火前摇（ms，显示扇面预警）
+  const FF_FLAME_DUR = 4200;        // 喷火持续时间（ms）
+  const FF_FLAME_LEN = 7.0;         // 火焰射程（格）
+  const FF_FLAME_HALF = 0.24;       // 火焰半角（弧度）
+  const FF_ROT_SPEED = 0.42;        // 火焰旋转速度（弧度/秒，缓慢转动）
+  const FF_FLAME_TICK = 420;        // 喷火灼烧伤害节拍（ms）
+  const FF_BARRAGE_WIND = 600;      // 炮击前摇（ms）
+  const FF_BARRAGE_DUR = 3600;      // 炮击持续时间（ms）
+  const FF_BARRAGE_GAP = 520;       // 每发随机炮弹间隔（ms）
+  const FF_REST_MS = 1100;          // 两个技能之间的停顿（ms）
+  function updateFlameFortBoss(b, dt) {
+    // 待落地的炮弹（无差别炮击：落点预警 → 落地爆炸）
+    for (let i = b.shells.length - 1; i >= 0; i--) {
+      const sh = b.shells[i];
+      sh.timer -= dt;
+      if (sh.timer <= 0) {
+        b.shells.splice(i, 1);
+        explodeBossShell(sh);
+        if (G.state !== 'playing') return;
+      }
+    }
+    if (b.state === 'arming') {
+      b.armT -= dt;
+      if (b.armT <= 0) {
+        const occupied = G.snake.some(s => s.x >= b.x && s.x < b.x + BOSS_SIZE && s.y >= b.y && s.y < b.y + BOSS_SIZE);
+        if (!occupied) {
+          b.state = 'active'; b.armT = 0;
+          b.ffState = 'idle'; b.ffTimer = 1100; b.ffNextSkill = 'flame';
+          b.ffAngle = angleFromBossToPlayer(b); b.ffDir = Math.random() < 0.5 ? 1 : -1; b.ffTickT = 0; b.ffBarrageT = 0;
+          const c = bossCenterPixel(b);
+          burstAt(c.x, c.y, ['#ff5a36', '#8a2436', '#ffb703', '#fff3b0'], 38, 1.35);
+          G.shake = 12;
+          sfx('bossDeploy');
+        }
+      }
+      return;
+    }
+    const t2 = b.tier === 2;
+    const rotSpd = FF_ROT_SPEED * (t2 ? 1.3 : 1);
+    if (b.ffState === 'idle') {
+      b.ffTimer -= dt;
+      if (b.ffTimer <= 0) {
+        const next = b.ffNextSkill || 'flame';
+        b.ffNextSkill = next === 'flame' ? 'barrage' : 'flame';
+        if (next === 'flame') {
+          b.ffState = 'flameWind'; b.ffTimer = FF_FLAME_WIND * (t2 ? 0.82 : 1);
+          b.ffAngle = angleFromBossToPlayer(b);
+          b.ffDir = Math.random() < 0.5 ? 1 : -1; // 随机选择顺时针 / 逆时针缓慢转动
+          b.ffTickT = 0;
+          sfx('gunCharge');
+        } else {
+          b.ffState = 'barrageWind'; b.ffTimer = FF_BARRAGE_WIND * (t2 ? 0.85 : 1);
+          sfx('shellCharge');
+        }
+      }
+      return;
+    }
+    if (b.ffState === 'flameWind') {
+      b.ffTimer -= dt;
+      b.ffAngle = angleFromBossToPlayer(b); // 前摇期间瞄准玩家方向
+      if (b.ffTimer <= 0) { b.ffState = 'flame'; b.ffTimer = FF_FLAME_DUR * (t2 ? 1.1 : 1); b.ffTickT = 0; b.flash = 160; sfx('gunCharge'); }
+      return;
+    }
+    if (b.ffState === 'flame') {
+      b.ffTimer -= dt;
+      b.ffAngle += b.ffDir * rotSpd * (dt / 1000); // 持续喷火，同时缓慢顺 / 逆时针转动
+      b.ffTickT -= dt;
+      if (b.ffTickT <= 0) {
+        const c = bossCenterPixel(b);
+        const cosLim = Math.cos(FF_FLAME_HALF);
+        const lenPx = FF_FLAME_LEN * CELL;
+        let hit = false, hcell = { x: b.x, y: b.y };
+        for (const s of G.snake) {
+          const sx = (s.x + 0.5) * CELL, sy = (s.y + 0.5) * CELL;
+          const dx = sx - c.x, dy = sy - c.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > lenPx + CELL * 0.35) continue;
+          if (dist > 1 && (dx * Math.cos(b.ffAngle) + dy * Math.sin(b.ffAngle)) / dist < cosLim) continue;
+          hit = true; hcell = { x: s.x, y: s.y }; break;
+        }
+        if (hit) {
+          b.ffTickT = FF_FLAME_TICK;
+          const res = damageSquad(1, 'flame');
+          if (res.blocked > 0) {
+            addFloater(c.x, c.y - 86, `铁头格挡 ${res.blocked}!`, '#bfe4ff');
+          } else if (res.lost > 0) {
+            addFloater(c.x, c.y - 86, '喷火灼烧! −' + res.lost + ' 兵', '#ff9a5b');
+            G.hitStop = Math.max(G.hitStop || 0, 25);
+          }
+          G.shake = Math.max(G.shake, 4);
+          sfx(res.lost > 0 ? 'hurt' : 'clank');
+          if (G.snake.length <= 0) { die('flame', hcell.x, hcell.y); return; }
+          updateHUD();
+        } else {
+          b.ffTickT = 100; // 当前扇面里没有我方：很快再检测
+        }
+      }
+      if (b.ffTimer <= 0) { b.ffState = 'idle'; b.ffTimer = FF_REST_MS; }
+      return;
+    }
+    if (b.ffState === 'barrageWind') {
+      b.ffTimer -= dt;
+      if (b.ffTimer <= 0) { b.ffState = 'barrage'; b.ffTimer = FF_BARRAGE_DUR * (t2 ? 1.15 : 1); b.ffBarrageT = 0; b.flash = 160; sfx('shellLaunch'); }
+      return;
+    }
+    if (b.ffState === 'barrage') {
+      b.ffTimer -= dt;
+      b.ffBarrageT -= dt;
+      if (b.ffBarrageT <= 0) {
+        b.ffBarrageT = FF_BARRAGE_GAP * (t2 ? 0.8 : 1);
+        // 无差别炮击：在地图上随机挑一个位置落弹
+        const tx = Math.floor(Math.random() * COLS), ty = Math.floor(Math.random() * ROWS);
+        b.shells.push({ tx, ty, timer: BOSS_SHELL_FALL_MS, total: BOSS_SHELL_FALL_MS, r: bossShellRadius(b) });
+        sfx('shellLaunch');
+      }
+      if (b.ffTimer <= 0) { b.ffState = 'idle'; b.ffTimer = FF_REST_MS; }
+      return;
+    }
+  }
   function updateBoss(dt) {
     const b = G.boss;
     if (!b) return;
     if (b.flash > 0) b.flash = Math.max(0, b.flash - dt);
     if (b.hitT > 0) b.hitT = Math.max(0, b.hitT - dt);
     if (b.kind === 'scorpion') { updateScorpionBoss(b, dt); return; }
+    if (b.kind === 'flamefort') { updateFlameFortBoss(b, dt); return; }
 
     if (b.state === 'arming') {
       b.armT -= dt;
@@ -6474,7 +6843,8 @@
     }
 
     // 撞上 BOSS-A（4x4，单命）：消耗 = 当前血量 +（该面有护甲且不在破绽窗口 ? 3 : 0）
-    if (G.boss && G.boss.state === 'active' && nx >= G.boss.x && nx < G.boss.x + BOSS_SIZE && ny >= G.boss.y && ny < G.boss.y + BOSS_SIZE) {
+    if (G.boss && G.boss.state === 'active' && !(G.reviveInvMs > 0) && nx >= G.boss.x && nx < G.boss.x + BOSS_SIZE && ny >= G.boss.y && ny < G.boss.y + BOSS_SIZE) {
+      // （复活无敌期间跳过：不和 Boss 发生碰撞，可直接穿过）
       const b = G.boss;
       if (bossInvincible(b)) {
         // 蝎子王冲撞（蓄力/冲撞）中无敌：不会与我方发生对撞 —— 蛇头不进入其身体（不强攻 / 不斩杀），我方被撞飞固定 −5 部队（铁头可挡；每次冲撞只撞伤 1 次）
@@ -6675,7 +7045,7 @@
     // 撞上已激活的敌军阵地：消耗 = 血量 +（撞到带护甲的一面 ? 3 : 0）
     // 刺客：头部撞击 1 血敌人时直接斩杀（无视护甲、不损兵），并计入连斩
     const e = enemyAt(nx, ny, true);
-    if (e) {
+    if (e && !(G.reviveInvMs > 0)) { // 复活无敌期间：不和塔（高血量单位）碰撞，可直接穿过
       const side = hitSideOf(G.dir);
       const armored = !!(e.armor && e.armor[side]);
       const cost = assaultCost(e, side);
@@ -6769,7 +7139,7 @@
 
     // 撞上火焰塔（防御塔）：强攻需兵力 > 耐久（消耗 = 耐久）；刺客可斩杀 1 血残塔（不损兵、计入连斩）
     const ftHit = G.flameTowers.find(f => nx >= f.x && nx < f.x + FLAME_SIZE && ny >= f.y && ny < f.y + FLAME_SIZE);
-    if (ftHit) {
+    if (ftHit && !(G.reviveInvMs > 0)) {
       if (G.hero === 'assassin' && ftHit.hp <= 1) {
         destroyFlameTower(ftHit, 'execute');
       } else if (squadPower() > ftHit.hp) {
@@ -6800,7 +7170,7 @@
 
     // 碰到地雷：平时踩到已引爆的地雷即失败；工程师的弹性墙生效期间，地雷变成可拆除的（+30 分并移除）
     const mine = G.mines.find(m => m.x === nx && m.y === ny);
-    if (mine) {
+    if (mine && !(G.reviveInvMs > 0)) { // 复活无敌期间：不会踩雷
       if (G.elasticMs > 0) {
         G.mines.splice(G.mines.indexOf(mine), 1);
         addScore(DEFUSE_SCORE);
@@ -6878,6 +7248,95 @@
     }));
   }
 
+  // ====================== 火炮塔：岩浆炮 ======================
+  function fireArtilleryShell(e) {
+    const head = G.snake[0];
+    if (!head) return;
+    const tx = Math.max(0, Math.min(COLS - 1, head.x)), ty = Math.max(0, Math.min(ROWS - 1, head.y));
+    const fx0 = (e.x + ENEMY_SIZE / 2) * CELL, fy0 = (e.y + ENEMY_SIZE / 2) * CELL;
+    if (!G.artyShells) G.artyShells = [];
+    G.artyShells.push({ x0: fx0, y0: fy0, tx, ty, timer: ARTILLERY_SHELL_FALL_MS, total: ARTILLERY_SHELL_FALL_MS, r: ARTILLERY_BLAST_R * CELL });
+    e.flash = 180;
+    burstAt(fx0, fy0, ['#ffb703', '#ff5a2e', '#fff3b0'], 14, 1.0);
+    sfx('shellLaunch');
+  }
+  // 把炸到的区域变成小范围岩浆（持续一段时间；复用火山岩浆池：踩上去持续扣兵）
+  function spawnMiniLavaPool(tx, ty, r, durMs) {
+    if (!G.lavaErupt) G.lavaErupt = [];
+    const p = { cx: tx + 0.5, cy: ty + 0.5, r, cells: [], t: 0, warnMs: 0, durMs, seed: Math.random() };
+    p.cells = lavaEruptCells(p);
+    if (!p.cells.length) p.cells.push({ x: tx, y: ty });
+    G.lavaErupt.push(p);
+  }
+  function explodeArtilleryShell(sh) {
+    const cx = (sh.tx + 0.5) * CELL, cy = (sh.ty + 0.5) * CELL;
+    const rad = sh.r || ARTILLERY_BLAST_R * CELL;
+    let hits = 0;
+    for (const s of G.snake) {
+      const sx = (s.x + 0.5) * CELL, sy = (s.y + 0.5) * CELL;
+      if (Math.hypot(sx - cx, sy - cy) <= rad) hits += 1;
+    }
+    G.shock = { x: cx, y: cy, t: 0 };
+    G.shellFx.push({ x: cx, y: cy, t: 0, dur: 680, r: rad, seed: Math.random() });
+    G.scorchMarks.push({ x: cx, y: cy, r: rad * 0.95, t: 0, dur: 3000 });
+    G.shake = Math.max(G.shake, hits > 0 ? 16 : 9);
+    G.flashFx = { t: 0, dur: hits > 0 ? 180 : 120, r: 255, g: 150, b: 80, a: hits > 0 ? 0.3 : 0.2 };
+    burstAt(cx, cy, ['#fff3b0', '#ffd166', '#ff8a3c', '#ff5a2e', '#ffffff'], hits > 0 ? 34 : 22, 1.55);
+    burstAt(cx, cy, ['#ffe066', '#fff3b0', '#ffffff'], 14, 2.0);
+    // 把炸到的区域变成小范围岩浆（持续一段时间）
+    spawnMiniLavaPool(sh.tx, sh.ty, ARTILLERY_LAVA_R, ARTILLERY_LAVA_MS);
+    if (hits > 0) {
+      // 爆炸本身造成 2 点伤害（铁头护盾可逐次抵挡，老兵可吸收）
+      const res = damageSquad(ARTILLERY_DMG, 'shell');
+      if (res.blocked > 0) {
+        burstAt(cx, cy, ['#dbe8ff', '#9fd0ff', '#ffffff'], 10 * res.blocked, 1.0);
+        addFloater(cx, cy - 24, `铁头格挡 ${res.blocked}!`, '#bfe4ff');
+      }
+      if (res.lost > 0) addFloater(cx, cy - 10, '岩浆炮! −' + res.lost + ' 兵', '#ff8f8f');
+      if (G.snake.length <= 0) { die('shell', sh.tx, sh.ty); return; }
+      sfx(res.lost > 0 ? 'boom' : 'clank');
+      updateHUD();
+    } else {
+      sfx('thud');
+    }
+  }
+  function updateArtillery(dt) {
+    if (!G.artyShells || !G.artyShells.length) return;
+    for (let i = G.artyShells.length - 1; i >= 0; i--) {
+      const sh = G.artyShells[i];
+      sh.timer -= dt;
+      if (sh.timer <= 0) {
+        G.artyShells.splice(i, 1);
+        explodeArtilleryShell(sh);
+        if (G.state !== 'playing') return;
+      }
+    }
+  }
+  function drawArtyShells(t) {
+    if (!G.artyShells || !G.artyShells.length) return;
+    for (const sh of G.artyShells) {
+      const cx = (sh.tx + 0.5) * CELL, cy = (sh.ty + 0.5) * CELL;
+      const k = 1 - Math.max(0, sh.timer) / sh.total; // 0 → 1 落地进度
+      const blink = 0.5 + 0.5 * Math.sin(t / 55);
+      const fast = sh.timer < 320;
+      const R = sh.r || ARTILLERY_BLAST_R * CELL;
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 120, 50, ${0.10 + 0.12 * (fast ? blink : k)})`;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(255, 160, 80, ${0.65 + 0.35 * (fast ? blink : 0)})`;
+      ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.lineDashOffset = -(t / 50) % 11;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(255, 220, 120, 0.95)'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(cx, cy, Math.max(3, R * (1 - k)), 0, Math.PI * 2); ctx.stroke();
+      // 陨落的岩浆弹：从上方斜落的火球
+      const fy = cy - (1 - k) * 220, fx = cx + (1 - k) * 70;
+      ctx.fillStyle = 'rgba(255, 210, 120, 0.95)';
+      ctx.shadowColor = 'rgba(255, 120, 40, 0.95)'; ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.arc(fx, fy, 5 + 3 * k, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
   function fireBullet(e) {
     if (!G.snake.length) return;
     const target = currentHeadPixel();
@@ -6931,7 +7390,7 @@
           if (!occupied) {
             e.state = 'active';
             e.armT = 0;
-            e.shotTimer = enemyFirstShot();
+            e.shotTimer = e.artillery ? ARTILLERY_FIRST_SHOT_MS : enemyFirstShot();
             burstAt((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL,
               ['#ff5a5a', '#8a2436', '#ffb703'], 18, 1.0);
           }
@@ -6939,8 +7398,14 @@
       } else {
         e.shotTimer -= dt;
         if (e.shotTimer <= 0) {
-          fireBullet(e);
-          e.shotTimer = enemyFireInterval();
+          if (e.artillery) {
+            // 火炮塔：向玩家所在位置发射岩浆炮（预警后落地爆炸，并把该区域变成小范围岩浆）
+            fireArtilleryShell(e);
+            e.shotTimer = ARTILLERY_FIRE_MIN + Math.random() * ARTILLERY_FIRE_VAR;
+          } else {
+            fireBullet(e);
+            e.shotTimer = enemyFireInterval();
+          }
         }
       }
     }
@@ -8449,6 +8914,7 @@
         if (G.slowMs > 0) G.slowMs = Math.max(0, G.slowMs - dt);
         if (G.elasticMs > 0) G.elasticMs = Math.max(0, G.elasticMs - dt);
         if (G.fireSuitMs > 0) G.fireSuitMs = Math.max(0, G.fireSuitMs - dt);
+        if (G.reviveInvMs > 0) G.reviveInvMs = Math.max(0, G.reviveInvMs - dt);
         if (G.chainT > 0) {
           G.chainT -= dt;
           if (G.chainT <= 0) { G.chainT = 0; G.chain = 0; updateHUD(); }
@@ -8494,9 +8960,11 @@
           updateRocket(wdt); // 演出期间也允许火箭筒自动发射/飞行（教学 3 火箭演示）
           if (!cutNow && G.state === 'playing') updateMines(wdt);
           if (!cutNow) updateEnemies(sdt);
+          if (!cutNow && G.state === 'playing') updateArtillery(sdt);
           if (!cutNow && G.state === 'playing') updateBoss(sdt);
           if (!cutNow && G.state === 'playing') updateAssassinAttack(wdt);
           if (!cutNow && G.state === 'playing') updateRoamers(sdt);
+          if (!cutNow && G.state === 'playing') updateBurningRoamers();
           if (!cutNow && G.state === 'playing') updateFlameTowers(sdt);
           if (!cutNow && G.state === 'playing') updateFireCells(wdt);
           if (!cutNow && G.state === 'playing') updateRoamerWaves(wdt);
@@ -11006,10 +11474,11 @@
           ctx.restore();
         } else {
           ctx.save();
-          ctx.shadowColor = 'rgba(255, 70, 50, 0.85)';
+          ctx.shadowColor = r.burning ? 'rgba(255, 130, 30, 0.95)' : 'rgba(255, 70, 50, 0.85)';
           ctx.shadowBlur = 12;
           drawQQFace(cx, cy + bob, CELL * 0.43, 'angry', t, 'red');
           ctx.restore();
+          if (r.burning) drawBurningFlames(cx, cy + bob, t, seed); // 着火的巡逻兵：头顶火焰
         }
       }
     }
@@ -11030,6 +11499,73 @@
     ctx.restore();
   }
 
+  // 着火的巡逻兵：头顶跳动的火焰（火舌 + 火星）
+  function drawBurningFlames(cx, cy, t, seed) {
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const ph = t / 110 + seed + i * 2.1;
+      const fx = cx + Math.sin(ph) * (6 + i * 2.5) * 0.55;
+      const h = 16 + Math.sin(ph * 1.7) * 4 + (i === 1 ? 6 : 0);
+      const fg = ctx.createLinearGradient(fx, cy - 2, fx, cy - 2 - h);
+      fg.addColorStop(0, 'rgba(255, 90, 30, 0.95)');
+      fg.addColorStop(0.55, 'rgba(255, 170, 40, 0.95)');
+      fg.addColorStop(1, 'rgba(255, 240, 150, 0.15)');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.moveTo(fx - 5, cy - 2);
+      ctx.quadraticCurveTo(fx - 6, cy - h * 0.55, fx + Math.sin(ph * 2.3) * 2.5, cy - h);
+      ctx.quadraticCurveTo(fx + 6, cy - h * 0.5, fx + 5, cy - 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    for (let i = 0; i < 3; i++) {
+      const ph = (t / 420 + seed * 1.7 + i * 0.37) % 1;
+      ctx.fillStyle = 'rgba(255, 220, 120, ' + (0.9 * (1 - ph)).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(cx + Math.sin(seed * 9 + i * 3.1) * 10, cy - 6 - ph * 22, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  // 着火的巡逻兵死亡 → 小范围爆炸：波及范围内的我方 −1 兵
+  function explodeBurningRoamer(r) {
+    const cx = (r.x + 0.5) * CELL, cy = (r.y + 0.5) * CELL;
+    const R = BURNING_ROAMER_BLAST_R * CELL;
+    G.shock = { x: cx, y: cy, t: 0 };
+    G.shellFx.push({ x: cx, y: cy, t: 0, dur: 520, r: R, seed: Math.random() });
+    G.scorchMarks.push({ x: cx, y: cy, r: R * 0.85, t: 0, dur: 2200 });
+    burstAt(cx, cy, ['#ffd166', '#ff8a3c', '#ff5a2e', '#fff3b0', '#ffffff'], 26, 1.35);
+    G.shake = Math.max(G.shake, 8);
+    sfx('boom');
+    if (G.reviveInvMs > 0) return; // 复活无敌
+    let inBlast = false;
+    for (const s of G.snake) {
+      const sx = (s.x + 0.5) * CELL, sy = (s.y + 0.5) * CELL;
+      if (Math.hypot(sx - cx, sy - cy) <= R) { inBlast = true; break; }
+    }
+    if (!inBlast) return;
+    const res = damageSquad(1, 'fire');
+    if (res.blocked > 0) {
+      burstAt(cx, cy, ['#dbe8ff', '#9fd0ff', '#ffffff'], 10 * res.blocked, 1.0);
+      addFloater(cx, cy - 24, `铁头格挡 ${res.blocked}!`, '#bfe4ff');
+    } else if (res.lost > 0) {
+      addFloater(cx, cy - 10, '着火巡逻兵爆炸! −' + res.lost + ' 兵', '#ff9a5b');
+      G.hitStop = Math.max(G.hitStop || 0, 30);
+    }
+    if (G.snake.length <= 0) { die('flame', r.x, r.y); return; }
+    updateHUD();
+  }
+  // 每帧检测：着火的巡逻兵是否已阵亡（被击毙 / 被岩浆吞没等）→ 触发死亡爆炸
+  function updateBurningRoamers() {
+    if (!G.burningRoamers || !G.burningRoamers.length) return;
+    for (let i = G.burningRoamers.length - 1; i >= 0; i--) {
+      const r = G.burningRoamers[i];
+      if (G.roamers.indexOf(r) >= 0) continue;
+      G.burningRoamers.splice(i, 1);
+      if (G.state !== 'playing') continue;
+      explodeBurningRoamer(r);
+    }
+  }
   // 普通士兵：QQ「微笑」黄脸 + 绿色钢盔
   // 持枪形态：士兵手中的紧凑狙击步枪（枪口指向锁定目标，没目标时顺着行进方向端枪）
   function drawSoldierRifle(cx, cy, r, angle, recoil, gold) {
@@ -11496,6 +12032,16 @@
     }
     const hop0 = cheering ? Math.abs(Math.sin(t / 120)) * 8 * hopBase : 0;
     drawCommander(t, pts[0].x, pts[0].y - hop0, CELL * 0.5, dying, blocks >= n, gunOf(0), vetOf(0));
+    if (G.reviveInvMs > 0) {
+      // 复活无敌：队首周围的金色护盾光环（闪烁）
+      const ip = 0.5 + 0.5 * Math.sin(t / 85);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 230, 120, ' + (0.5 + 0.4 * ip).toFixed(3) + ')';
+      ctx.shadowColor = 'rgba(255, 220, 100, 0.95)'; ctx.shadowBlur = 12;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y - hop0, CELL * (0.58 + 0.05 * ip), 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // ====================== 渲染：BOSS-A ======================
@@ -11590,6 +12136,7 @@
     const x0 = b.x * CELL, y0 = b.y * CELL, W = BOSS_SIZE * CELL;
     const cx = x0 + W / 2, cy = y0 + W / 2;
     if (b.kind === 'scorpion') { drawScorpionBoss(b, t); return; }
+    if (b.kind === 'flamefort') { drawFlameFortBoss(b, t); return; }
 
     if (b.state === 'arming') {
       // 登场预警：中心 4x4 红色斜纹区 + 倒计时
@@ -13844,6 +14391,7 @@
     drawEnemies(t);
     drawBoss(t);
     drawBossShells(t);
+    drawArtyShells(t);
     drawRoamers(t);
     drawFlameTowers(t);
     drawBullets();
@@ -14400,6 +14948,7 @@
     if (G.slowMs > 0) parts.push(`<span class="buff slow" title="减速敌人剩余时间（敌方单位/炮塔射速/堡垒技能/敌方子弹变慢，我方不受影响）">🐢 ${(Math.ceil(G.slowMs / 100) / 10).toFixed(1)}s</span>`);
     if (G.elasticMs > 0) parts.push(`<span class="buff elastic" title="弹性墙剩余时间（可拆雷）">🧱 ${(Math.ceil(G.elasticMs / 100) / 10).toFixed(1)}s</span>`);
     if (G.fireSuitMs > 0) parts.push(`<span class="buff fire" title="防火服剩余时间（无视岩浆 / 火海等火焰地形）">🧯 ${(Math.ceil(G.fireSuitMs / 100) / 10).toFixed(1)}s</span>`);
+    if (G.reviveInvMs > 0) parts.push(`<span class="buff revive-inv" title="复活无敌剩余时间（不会受伤，也不会和塔 / Boss 等碰撞）">🛡 无敌 ${(Math.ceil(G.reviveInvMs / 100) / 10).toFixed(1)}s</span>`);
     const sharpSkill = G.hero === 'sharpshooter';
     if (G.ammo > 0) parts.push(`<span class="buff shoot${sharpSkill ? ' ice' : ''}" title="狙击枪可发射次数${sharpSkill ? ' / 射击间隔' : ''}">🎯 ×${G.ammo}${sharpSkill ? ` ${(shootIntervalMs() / 1000).toFixed(1)}s` : ''}</span>`);
     if (G.rocket) parts.push(`<span class="buff rocket" title="火箭筒存量">🚀 ×1</span>`);
@@ -14562,7 +15111,7 @@
             <span><i class="dot gunner"></i>狙击枪（道具·限时 12 秒）：不占兵力、不加兵；全军持枪，每人从自己头上发 1 弹（≤部队数），钢板可挡</span>
             <span><i class="dot rocket"></i>火箭筒（道具·限时 12 秒）：不占兵力、不加兵；存 1 发，靠近 3×3 及以上敌人 5 格内自动发射 −4 血</span>
             <span><i class="dot ironhead"></i>铁头：按当前兵力获得等量格挡（挡 1 次即失效）</span>
-            <span><i class="dot bush"></i>草丛（丛林）：里面的东西看不见；沙漠仙人掌：像墙一样阻挡，撞上持续 −1 兵，可被炸药包炸毁；沙漠会间歇刮起局部沙尘暴（区域内能见度约 36%）；火山会间歇喷发几块小区域岩浆（先预警再喷发，踩上去持续扣兵），火山分上下篇：上篇战场上下最外围会被岩浆海随分数向内淹没（0~3 格，Boss 出现时涨满 3 格）；下篇继承上篇进度（上下已淹 3 格），左右最外围随分数淹没 0~2 格；被吞噬的区域不再喷发岩浆</span>
+            <span><i class="dot bush"></i>草丛（丛林）：里面的东西看不见；沙漠仙人掌：像墙一样阻挡，撞上持续 −1 兵，可被炸药包炸毁；沙漠会间歇刮起局部沙尘暴（区域内能见度约 36%）；火山会间歇喷发几块小区域岩浆（先预警再喷发，踩上去持续扣兵），火山分上下篇：上篇战场上下最外围会被岩浆海随分数向内淹没（0~3 格，Boss 出现时涨满 3 格）；下篇继承上篇进度（上下已淹 3 格），左右最外围随分数淹没 0~2 格；被吞噬的区域不再喷发岩浆；火山关卡里少量巡逻兵是<b>着火的巡逻兵</b>（死亡时小范围爆炸，波及我方 −1 兵），少量塔是 3×3 <b>火炮塔</b>（间歇发射岩浆炮：爆炸造成 2 点伤害并把落点变成一小片岩浆），Boss 是<b>喷火堡垒</b>（技能 1：朝我方方向持续喷火并缓慢顺/逆时针转动；技能 2：持续对地图上随机位置无差别炮击）</span>
             <span><i class="dot prison"></i>监狱（小概率 · 我方 3×3 · 占人质名额不占塔名额）：碰到解救 3 名人质 +3 兵 +30 分</span>
             <span><i class="dot bomb"></i>炸药包（道具·限时 12 秒）：失去一半部队（可格挡），大范围敌人 −5 血，并炸毁范围内地雷/人质/监狱</span>
             <span><i class="dot hostage"></i>道具类（炸药包 / 狙击枪 / 火箭筒）统一为限时道具：约 12 秒消失、带倒计时环、最后 3.5 秒闪烁、场景上最多同时 1 个随机刷新<br>我方有利物（人质 / 监狱 / 道具）场上最多同时 4 个</span>
@@ -15212,10 +15761,11 @@
       a.adLife = Array.isArray(a.adLife) ? a.adLife : [0, 0, 0];
       if ((a.adLife[grp] | 0) < AD_LIFE_PER_CHAPTER) a.adLife[grp] = (a.adLife[grp] | 0) + 1;
     }
-    // 广告奖励：复活 / 恢复 1 条生命（返还本次阵亡扣掉的命），然后继续本关（沿用进入本关时的部队）
+    // 广告奖励：复活 / 恢复 1 条生命（返还本次阵亡扣掉的命）
     a.lives = Math.min(ADV_LIVES_MAX, (a.lives || 0) + 1);
     advSave(a);
-    advRetryOrRestart();
+    if (kind === 'revive') { reviveInPlace(); return; } // 看广告复活：在阵亡位置以 1 个部队原地复活（无敌 2 秒）
+    advRetryOrRestart(); // 看广告恢复生命：继续本关（沿用进入本关时的部队）
   }
   // 升级三选一：简洁浮窗（屏幕中央，约占屏幕 1/4），只显示图标、名字、等级与简洁效果
   function boostShortEffect(id, lv) {
