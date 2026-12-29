@@ -1059,6 +1059,18 @@
   /* 过关 / 失败面板的按钮组：同一组里的按钮规格完全一致（同宽、同高、同字体） */
   .btn-stack { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 100%; max-width: 320px; margin: 0 auto; }
   .btn-stack .btn { width: 100%; min-width: 0; box-sizing: border-box; }
+  /* 失败面板：剩余生命（❤️/🤍 图形单独显示）、橙色「继续挑战」、广告恢复生命按钮、占位广告 */
+  .fail-lives { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 2px; }
+  .fail-lives .life-heart { font-size: 30px; line-height: 1; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .6)); }
+  .fail-lives .life-heart.off { opacity: .26; filter: grayscale(1); }
+  .btn.btn-orange { background: linear-gradient(135deg, #ffd166, #ff9f1c 55%, #ff7a14); color: #3a1e00; box-shadow: 0 10px 28px -8px rgba(255, 150, 40, .62), inset 0 1px 0 rgba(255, 255, 255, .6); }
+  .btn.btn-ad { background: linear-gradient(135deg, #ffb36b, #ff7a45 52%, #ff4d6d); color: #fffdf5; box-shadow: 0 10px 28px -8px rgba(255, 110, 90, .62), inset 0 1px 0 rgba(255, 255, 255, .5); }
+  .ad-screen { width: 100%; max-width: 320px; height: 116px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    background: linear-gradient(180deg, rgba(20, 46, 46, .95), rgba(8, 22, 24, .96)); border: 1.5px dashed rgba(125, 255, 224, .55); color: #cfe6ff; }
+  .ad-screen-ic { font-size: 40px; line-height: 1; }
+  .ad-screen-txt { font-size: 12.5px; font-weight: 800; letter-spacing: .08em; }
+  .ad-bar { width: 100%; max-width: 320px; height: 10px; border-radius: 999px; background: rgba(4, 14, 18, .9); border: 1.5px solid rgba(125, 255, 224, .5); overflow: hidden; }
+  .ad-bar i { display: block; height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #1f9d86, #35d3b0 50%, #7dffe0); transition: width .9s linear; }
 </style>
 </head>
 <body>
@@ -2388,10 +2400,10 @@
   // ====================== 英雄技能 ======================
   // 指挥官技能：特殊人质品种（×2 翻倍 / 工程师 / 铁头 / 减速）与中文名
   const COMMANDER_SPECIAL_TYPES = ['double', 'engineer', 'ironhead', 'slow'];
-  const COMMANDER_SPECIAL_NAMES = { double: '×2 翻倍', engineer: '工程师', ironhead: '铁头', slow: '减速' };
+  const COMMANDER_SPECIAL_NAMES = { double: '升级人质', engineer: '工程师', ironhead: '铁头', slow: '减速' };
   // 伪随机袋：一轮内 4 种特殊人质各出一次、不重复（部队 > 20 时不再出 ×2，避免被动态难度降级成普通人质）
   function nextCommanderSpecialType() {
-    const pool = COMMANDER_SPECIAL_TYPES.filter(t => !(t === 'double' && G.snake.length > DOUBLE_HOSTAGE_MAX_SQUAD));
+    const pool = COMMANDER_SPECIAL_TYPES.filter(t => !(t === 'double' && squadPower() > DOUBLE_HOSTAGE_MAX_SQUAD));
     for (let tries = 0; tries < 8; tries++) {
       if (!G.cmdSpecialBag || !G.cmdSpecialBag.length) {
         const bag = pool.slice();
@@ -2460,20 +2472,46 @@
     return dec;
   }
 
-  // 对小队造成 n 点伤害：优先消耗「铁头」格挡次数（每次抵挡 1 点即失效），其余从队尾减员
+  // ====================== 老兵（部队数超过 15 后，救人质改为把士兵升级为老兵） ======================
+  //  · 部队数超过 15（超过 15 见下方常量）：拯救人质不再新增士兵，而是从第一名士兵（队首）开始升级一名老兵
+  //  · 老兵：2 点生命（受到 2 点伤害才会阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队
+  //  · 原 ×2 人质 → 升级人质：不新增士兵，把当前全部部队变成老兵
+  const VET_UPGRADE_POWER = 15;   // 部队有效人数 > 15 时：救人质改为升级老兵
+  function soldierWeight(s) { return (s && s.vet) ? 2 : 1; }        // 老兵按 2 个部队计算
+  function squadPower() { let p = 0; for (const s of G.snake) p += soldierWeight(s); return p; } // 部队有效人数（老兵计 2）
+  function veteranCount() { let c = 0; for (const s of G.snake) if (s.vet) c++; return c; }
+  function makeVeteran(s) { if (!s || s.vet) return false; s.vet = true; s.hp = 2; return true; }
+  // 从第一名士兵（队首）开始，把第一个还不是老兵的士兵升级为老兵
+  function upgradeFirstSoldier() { for (const s of G.snake) if (!s.vet) return makeVeteran(s); return false; }
+  // 对队尾 1 名士兵造成 1 点伤害：老兵有 2 点生命，第一次受击只掉 1 点生命、士兵不消失；返回是否真的减员
+  function hitTailOnce() {
+    const s = G.snake[G.snake.length - 1];
+    if (!s) return false;
+    if (s.vet && (s.hp || 2) > 1) { s.hp = (s.hp || 2) - 1; return false; }
+    G.snake.pop();
+    return true;
+  }
+  // 从队尾消耗 n 点兵力的伤害（老兵每个要 2 点）；返回实际减员人数
+  function popTailDamage(n) { let lost = 0; for (let k = 0; k < n && G.snake.length; k++) { if (hitTailOnce()) lost++; } return lost; }
+  // 狙击枪子弹：普通兵每人 1 发、老兵每人 2 发 → 按部队有效人数（老兵计 2）× 成长倍率 + 能力「枪械弹药 +2」
+  function gunAmmoForSquad() { return Math.round(squadPower() * growthAmmoMul()) + boostGunExtra(); }
+
+  // 对小队造成 n 点伤害：优先消耗「铁头」格挡次数（每次抵挡 1 点即失效），其余从队尾减员（老兵有 2 点生命，先掉 1 点生命）
   function damageSquad(n, src) {
-    let blocked = 0, lost = 0;
+    let blocked = 0, lost = 0, absorbed = 0;
     for (let k = 0; k < n; k++) {
       if (!G.snake.length) break;
       if (G.blocks > 0) {
         G.blocks -= 1;
         blocked += 1;
-      } else {
-        G.snake.pop();
+      } else if (hitTailOnce()) {
         lost += 1;
+      } else {
+        absorbed += 1; // 老兵吸收这 1 点伤害（2 点生命 → 1 点生命）
       }
     }
-    if (G.blocks > G.snake.length) G.blocks = G.snake.length; // 格挡次数不超过当前兵力
+    if (G.blocks > squadPower()) G.blocks = squadPower(); // 格挡次数不超过当前兵力（老兵计 2）
+    if (absorbed > 0 && lost === 0 && G.snake.length) { const hd = G.snake[0]; addFloater((hd.x + 0.5) * CELL, hd.y * CELL - 8, '老兵 −1 命', '#ffd166'); }
     if (G.runLog && (lost > 0 || blocked > 0)) {
       const key = src || 'other';
       G.runLog.stats.damage[key] = (G.runLog.stats.damage[key] || 0) + lost;
@@ -2489,7 +2527,7 @@
   // 动态：部队很少时，地图上会刷新更多的人质
   function hostageCap() {
     let cap = G.bossSpawned ? POST_BOSS_HOSTAGE_CAP : MAX_HOSTAGES;
-    const n = G.snake.length;
+    const n = squadPower(); // 部队有效人数（老兵计 2）
     if (n <= 3) cap += 2;       // 兵力很少（≤3）：+2 个人质
     else if (n <= 6) cap += 1;  // 兵力偏少（4~6）：+1 个人质
     return cap;
@@ -2497,7 +2535,7 @@
   // 动态：部队越多，敌人堡垒上限可提高到 3 个（≥15 兵）
   function enemyCap() {
     if (G.mode === 'level' && G.level === 4) return 1; // 第 4 关：场上最多只有 1 座塔
-    return G.snake.length >= FORTRESS_3_SQUAD ? 3 : MAX_ENEMIES;
+    return squadPower() >= FORTRESS_3_SQUAD ? 3 : MAX_ENEMIES;
   }
   // 我方有利的东西（人质 + 监狱）总数与名额；道具独立刷新，不占这个名额、也不影响人质刷新
   function beneficialCount() {
@@ -2517,14 +2555,14 @@
   // 动态：部队越多，巡逻兵刷新越快（每多 1 名士兵间隔 −2%，最多 −55%）
   function roamerInterval() {
     if (G.mode === 'level' && (G.level === 3 || G.level === 4)) {
-      const f0 = Math.max(0.45, 1 - Math.max(0, G.snake.length - 5) * 0.02);
+      const f0 = Math.max(0.45, 1 - Math.max(0, squadPower() - 5) * 0.02);
       return (2600 + Math.random() * 1100) * f0;
     }
     let base;
     if (G.bossDefeated) base = 3600 + Math.random() * 1200;
     else if (G.bossSpawned) base = BOSS_ROAMER_INTERVAL + Math.random() * 2000;
     else base = ROAMER_SPAWN_INTERVAL + Math.random() * 1500;
-    const f = Math.max(0.45, 1 - Math.max(0, G.snake.length - 5) * 0.02);
+    const f = Math.max(0.45, 1 - Math.max(0, squadPower() - 5) * 0.02);
     return base * f;
   }
 
@@ -2565,7 +2603,7 @@
     const c = free[(Math.random() * free.length) | 0];
     let t = type || rollHostageType();
     // 动态难度：部队数 > 20 时，不再刷出 ×2 人质（自然刷新与击杀奖励都一样）
-    if (t === 'double' && G.snake.length > DOUBLE_HOSTAGE_MAX_SQUAD) t = 'normal';
+    if (t === 'double' && squadPower() > DOUBLE_HOSTAGE_MAX_SQUAD) t = 'normal';
     G.hostages.push({ x: c.x, y: c.y, seed: Math.random(), type: t });
     return true;
   }
@@ -3588,7 +3626,7 @@
   }
   function advNew() {
     return { v: 1, stage: 0, lives: ADV_LIVES_MAX, squad: 0, cleared: false, kills: 0, rescued: 0, score: 0, deaths: 0, bossKills: 0,
-      xp: 0, lvups: 0, b: {}, u: { towerHostage: false }, rescueAcc: 0 };
+      xp: 0, lvups: 0, b: {}, u: { towerHostage: false }, rescueAcc: 0, vets: 0 };
   }
   function advLoad() {
     try {
@@ -3598,6 +3636,7 @@
         a.stage = Math.max(0, Math.min(SUBS.length - 1, v.stage | 0));
         a.lives = Math.max(0, Math.min(ADV_LIVES_MAX, (v.lives == null ? ADV_LIVES_MAX : v.lives) | 0));
         a.squad = Math.max(0, v.squad | 0);
+        a.vets = Math.max(0, Math.min(a.squad, v.vets | 0)); // 其中有多少名老兵（从队首开始）
         a.cleared = !!v.cleared;
         a.kills = Math.max(0, v.kills | 0); a.rescued = Math.max(0, v.rescued | 0); a.score = Math.max(0, v.score | 0);
         a.deaths = Math.max(0, v.deaths | 0); a.bossKills = Math.max(0, v.bossKills | 0);
@@ -3605,7 +3644,7 @@
         a.xp = Math.max(0, v.xp | 0); a.lvups = Math.max(0, v.lvups | 0); a.rescueAcc = Math.max(0, Math.min(4, v.rescueAcc | 0));
         if (v.b && typeof v.b === 'object') { for (const id of BOOST_IDS) { const lv = Math.max(0, Math.min(boostMaxLv(id), v.b[id] | 0)); if (lv > 0) a.b[id] = lv; } }
         a.u = { towerHostage: !!(v.u && v.u.towerHostage) };
-        if (a.cleared) { a.stage = SUBS.length - 1; a.squad = 0; }
+        if (a.cleared) { a.stage = SUBS.length - 1; a.squad = 0; a.vets = 0; }
         return a;
       }
     } catch (e) { /* ignore */ }
@@ -3617,6 +3656,13 @@
   function livesText(n) {
     n = Math.max(0, n | 0);
     return n > 0 ? ('❤️'.repeat(n) + ' ×' + n) : '💔 ×0';
+  }
+  // 失败面板：用 ❤️ / 🤍 图形表示剩余生命（不放在按钮文字里）
+  function livesHeartsHtml(n) {
+    n = Math.max(0, Math.min(ADV_LIVES_MAX, n | 0));
+    let h = '';
+    for (let i = 0; i < ADV_LIVES_MAX; i++) h += `<span class="life-heart${i < n ? '' : ' off'}">${i < n ? '❤️' : '🤍'}</span>`;
+    return h;
   }
   // ====================== 升级能力（经验条 · 三选一 · 本次冒险内永久生效） ======================
   // 经验条：每获得 400 + 200×已升级次数×1.1^已升级次数 分 → 升 1 级 → 暂停战斗，从三个选项中选一项能力（永久持续到本次冒险结束）。
@@ -3636,7 +3682,7 @@
     item_speed:   { icon: '🤩', name: '道具发现加速',  desc: '发现道具的速度提升（刷新间隔缩短 10%）', base: 10, unit: n => '速度 +' + n + '%' },
     score_up:     { icon: '🤑', name: '分数加速 +15%', desc: '获得的分数 +15%', base: 15, unit: n => '分数 +' + n + '%' },
     bomb_up:      { icon: '💣', name: '爆破强化',      desc: '炸弹伤害 +1，爆炸范围扩大 20%', base: 1,  unit: n => '伤害 +' + n.d + ' · 范围 +' + n.r + '%' },
-    double_up:    { icon: '👯', name: '双倍人质强化',  desc: '发现 ×2 人质的几率提升，且解救任何人质额外 +1 兵', base: 1, unit: n => '×2 概率 +' + n.c + '% · 人质额外 +' + n.e + ' 兵' },
+    double_up:    { icon: '👯', name: '老兵人质强化',  desc: '发现「升级人质」的几率提升，且解救任何人质额外 +1 兵', base: 1, unit: n => '升级人质概率 +' + n.c + '% · 人质额外 +' + n.e + ' 兵' },
     rescue_plus:  { icon: '🤗', name: '人质号召',      desc: '每营救 5 个人质，额外获得 1 个人质', base: 1,  unit: n => '每 5 人额外 +' + n + ' 人质' },
     block_timer:  { icon: '🛡️', name: '铁头护盾',      desc: '每 15 秒获得 1 次格挡', base: 1,  unit: n => '每 15 秒 +' + n + ' 格挡' },
     rambo_arc:    { icon: '💢', name: '蓝波·攻击范围',  desc: '蓝波的攻击朝向范围从 ' + RAMBO_ARC_DEG + '° 扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°', base: 0, unit: () => '范围扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°' },
@@ -3679,7 +3725,7 @@
   function boostRescuePlusN() { return boostVal('rescue_plus', 1); }  // 每 5 人额外 +1 人质/级
   function boostBlockN() { return boostVal('block_timer', 1); }       // 每 15 秒 +1 格挡/级
   function ramboArcDeg() { return (G.advRun && boostLv('rambo_arc') > 0) ? RAMBO_ARC_UPGRADED_DEG : RAMBO_ARC_DEG; } // 蓝波攻击朝向范围（°）
-  function ammoCapNow() { return Math.ceil(G.snake.length * 1.5) + (G.advRun ? boostGunExtra() : 0); }
+  function ammoCapNow() { return Math.ceil(squadPower() * 1.5) + (G.advRun ? boostGunExtra() : 0); } // 可发射数上限按部队有效人数（老兵计 2）
   function advHasUnique(key) { if (!G.advRun) return false; const a = advLoad(); return !!(a && a.u && a.u[key]); }
   // 升级所需经验：400 + 200 × 已升级次数 × 1.1^已升级次数（第 1 次 400，之后 620、884、1199…）
   function boostXpNeed(lvups) { const k = Math.max(0, lvups | 0); return Math.round(400 + 200 * k * Math.pow(1.1, k)); }
@@ -3787,7 +3833,7 @@
     G.boostBlockT = (G.boostBlockT || 0) + dt;
     if (G.boostBlockT >= 15000) {
       G.boostBlockT -= 15000;
-      G.blocks = Math.min(G.snake.length, (G.blocks || 0) + nb);
+      G.blocks = Math.min(squadPower(), (G.blocks || 0) + nb);
       const hp = currentHeadPixel();
       addFloater(hp.x, hp.y - 22, '🛡 铁头护盾 +' + nb + ' 格挡', '#bfe4ff');
       burstAt(hp.x, hp.y, ['#dbe8ff', '#9fd0ff', '#ffffff'], 10, 0.8);
@@ -3894,6 +3940,7 @@
     // 继承上一关结束时的部队状态（人数）；新冒险 / 从第一章重来时用默认初始部队
     G.advInherited = a.squad > 0;
     if (a.squad > 0) advPlaceSquad(a.squad);
+    if (a.squad > 0 && a.vets > 0) { const vn = Math.min(a.vets, G.snake.length); for (let vi = 0; vi < vn; vi++) makeVeteran(G.snake[vi]); } // 继承老兵（从队首开始）
     G.mode = 'endless'; G.level = 0;
     G.chapterIdx = i;
     G.chapterLinked = false;
@@ -3965,6 +4012,7 @@
     }
     a.stage = next;
     a.squad = Math.max(1, G.snake.length); // 下一关继承本关结束时的部队
+    a.vets = Math.min(a.squad, veteranCount()); // 以及其中的老兵数（从队首开始）
     advSave(a);
     return { ended: false, next: next, a: a };
   }
@@ -4093,7 +4141,7 @@
         else mtext = '第 ' + sub.code + ' 节 · ' + CHAPTERS[sub.group].name + ' · ' + sub.label;
       }
       addFloater(SIZE_W / 2, SIZE_H * 0.3, mtext, mcol);
-      if (G.advRun) addFloater(SIZE_W / 2, SIZE_H * 0.3 + 30, (G.advInherited ? '🎒 继承上一关部队 ' : '🪖 初始部队 ') + G.snake.length + ' 人', '#9dffe6');
+      if (G.advRun) addFloater(SIZE_W / 2, SIZE_H * 0.3 + 30, (G.advInherited ? '🎒 继承上一关部队 ' : '🪖 初始部队 ') + squadPower() + ' 人', '#9dffe6');
       spawnInitialEnemies();
     }
     if (G.mode === 'level' && G.level === 4 && !G.levelMiniSpawned) beginMiniBoss();
@@ -5450,7 +5498,7 @@
     ctx.restore();
     // ---- 血条（在蝎子上方） ----
     const barW = 150, barH = 11, barX = cx - barW / 2, barY = Math.max(4, y0 - 16);
-    const canKill = G.snake.length > b.hp;
+    const canKill = squadPower() > b.hp;
     ctx.save();
     ctx.fillStyle = 'rgba(12, 6, 10, 0.8)';
     roundRectPath(barX, barY, barW, barH, 6.5); ctx.fill();
@@ -6008,18 +6056,18 @@
       // （弹性墙生效期间地雷可拆除，所以不用避开地雷格）
       // 撞上巡逻兵：需要 1 名士兵去换，只有 1 名士兵时不算正确方向
       const ro = roamerAt(nx, ny, true);
-      if (ro && G.snake.length <= ro.hp) continue;
+      if (ro && squadPower() <= ro.hp) continue;
       // 撞上敌军阵地时，只有打得过才算正确方向
       const e = enemyAt(nx, ny, true);
       if (e) {
         const cost = assaultCost(e, hitSideOf(d));
-        if (G.snake.length <= cost) continue;
+        if (squadPower() <= cost) continue;
       }
       // 撞上 BOSS-A：只有当前打得过才算正确方向
       if (G.boss && G.boss.state === 'active' && nx >= G.boss.x && nx < G.boss.x + BOSS_SIZE && ny >= G.boss.y && ny < G.boss.y + BOSS_SIZE) {
         const bside = hitSideOf(d);
         const bcost = G.boss.hp + bossArmorExtra(G.boss, bside);
-        if (G.snake.length <= bcost) continue;
+        if (squadPower() <= bcost) continue;
       }
       ok.push(d);
     }
@@ -6068,7 +6116,13 @@
     // 第一个冲完，第二个补上冲，后面以此类推；只剩队首一人时由队首本人最后冲锋
     if (G.snake.length) {
       let vic;
-      if (G.snake.length > 1) {
+      const nextVic = G.snake.length > 1 ? G.snake[1] : G.snake[0];
+      if (nextVic && nextVic.vet && (nextVic.hp || 2) > 1) {
+        // 老兵有 2 点生命：第一次冲锋只扣 1 点生命，士兵留在原位不退场（下一次冲锋才会阵亡）
+        nextVic.hp = (nextVic.hp || 2) - 1;
+        vic = nextVic;
+        addFloater((vic.x + 0.5) * CELL, vic.y * CELL - 12, '老兵 −1 命', '#ffd166');
+      } else if (G.snake.length > 1) {
         vic = G.snake[1];
         // 后面的士兵依次向前补位一格（从队尾往前搬，避免覆盖）
         for (let i = G.snake.length - 1; i >= 2; i--) {
@@ -6181,19 +6235,21 @@
         sfx('bounce');
       } else {
         // 撞墙：不立即死亡 —— 每次撞墙损失 1 名部队（队尾减员），持续撞墙会一直 −1 直到部队为 0 才覆没；及时转向离开即可止损
-        if (G.snake.length <= 1) {
+        const tailW = G.snake[G.snake.length - 1];
+        const absorbW = !!(tailW && tailW.vet && (tailW.hp || 2) > 1);
+        if (G.snake.length <= 1 && !absorbW) {
           die('wall', head.x, head.y);
           return;
         }
-        G.snake.pop();
+        const wLost = hitTailOnce() ? 1 : 0; // 老兵有 2 点生命：第一次撞墙只掉 1 点生命
         for (const s of G.snake) { s.px = s.x; s.py = s.y; }
         G.shake = Math.max(G.shake, 6);
         burstCell(head.x, head.y, ['#ffd166', '#ff8f6a', '#ffffff'], 10, 0.8);
-        addFloater((head.x + 0.5) * CELL + G.dir.x * 12, (head.y + 0.5) * CELL + G.dir.y * 12, '−1 兵 撞墙!', '#ff9a8f');
-        level1HostageLoss(1, true);
+        addFloater((head.x + 0.5) * CELL + G.dir.x * 12, (head.y + 0.5) * CELL + G.dir.y * 12, wLost ? '−1 兵 撞墙!' : '老兵 −1 命', wLost ? '#ff9a8f' : '#ffd166');
+        if (wLost) level1HostageLoss(1, true);
         if (G.runLog) {
-          G.runLog.stats.damage.wall = (G.runLog.stats.damage.wall || 0) + 1;
-          runLogEvent('damage', { src: 'wall', lost: 1, blocked: 0, squad: G.snake.length });
+          G.runLog.stats.damage.wall = (G.runLog.stats.damage.wall || 0) + wLost;
+          runLogEvent('damage', { src: 'wall', lost: wLost, blocked: 0, squad: G.snake.length });
         }
         sfx('hurt');
         updateHUD();
@@ -6213,16 +6269,18 @@
         addFloater((head.x + 0.5) * CELL, (head.y + 0.5) * CELL - 10, '弹性墙 · 转向!', '#7dffe0');
         sfx('bounce');
       } else {
-        if (G.snake.length <= 1) { die('cactus', nx, ny); return; }
-        G.snake.pop();
+        const tailC = G.snake[G.snake.length - 1];
+        const absorbC = !!(tailC && tailC.vet && (tailC.hp || 2) > 1);
+        if (G.snake.length <= 1 && !absorbC) { die('cactus', nx, ny); return; }
+        const cLost = hitTailOnce() ? 1 : 0; // 老兵有 2 点生命：第一次撞上只掉 1 点生命
         for (const s of G.snake) { s.px = s.x; s.py = s.y; }
         G.shake = Math.max(G.shake, 6);
         burstCell(nx, ny, ['#7fae4a', '#c9e08a', '#ffd166', '#ffffff'], 12, 0.95);
-        addFloater((nx + 0.5) * CELL, ny * CELL + 4, '−1 兵 撞上仙人掌!', '#ffb27a');
-        level1HostageLoss(1, true);
+        addFloater((nx + 0.5) * CELL, ny * CELL + 4, cLost ? '−1 兵 撞上仙人掌!' : '老兵 −1 命', cLost ? '#ffb27a' : '#ffd166');
+        if (cLost) level1HostageLoss(1, true);
         if (G.runLog) {
-          G.runLog.stats.damage.cactus = (G.runLog.stats.damage.cactus || 0) + 1;
-          runLogEvent('damage', { src: 'cactus', lost: 1, blocked: 0, squad: G.snake.length });
+          G.runLog.stats.damage.cactus = (G.runLog.stats.damage.cactus || 0) + cLost;
+          runLogEvent('damage', { src: 'cactus', lost: cLost, blocked: 0, squad: G.snake.length });
         }
         sfx('hurt');
         updateHUD();
@@ -6265,18 +6323,18 @@
       } else {
         const side = hitSideOf(G.dir);
         const cost = b.hp + bossArmorExtra(b, side);
-        if (G.snake.length > cost) {
+        if (squadPower() > cost) {
           if (cost > 1) {
             // 需消耗 >1 名士兵的堡垒（≥2 血，或带装甲）：逐个「人头」结算，冲锋兵先破甲再击杀——蛇头保持原地不动、不进入堡垒身体
             startAssault('boss', b, side, cost);
             return;
           }
-          for (let k = 0; k < cost; k++) G.snake.pop();
+          popTailDamage(cost); // 从队尾消耗 cost 点兵力（老兵有 2 点生命，先掉 1 点生命）
           defeatBoss(b, 'assault', cost);
           // 蛇头照常进入这一格
         } else {
           // 兵力不够（≤ 耗兵数）：照样播冲锋演出——蛇头保持原地不动、不进入堡垒身体，身后士兵依次补位冲锋，直到全部撞上阵亡；刚好撞毁则同归于尽
-          startAssault('boss', b, side, G.snake.length);
+          startAssault('boss', b, side, squadPower());
           return;
         }
       }
@@ -6292,28 +6350,46 @@
       if (G.snake[i].x === nx && G.snake[i].y === ny) { selfHit = i; break; }
     }
     if (selfHit >= 0) {
-      G.snake.splice(selfHit, 1); // 移出被撞的自己人
+      const hitS = G.snake[selfHit];
+      let sLost = 1;
+      if (hitS && hitS.vet && (hitS.hp || 2) > 1) {
+        hitS.hp = (hitS.hp || 2) - 1; sLost = 0; // 老兵有 2 点生命：第一次被撞只掉 1 点生命，士兵留在原位，蛇头被挡住这一步
+      } else {
+        G.snake.splice(selfHit, 1); // 移出被撞的自己人
+      }
       G.shake = Math.max(G.shake, 6);
       burstCell(nx, ny, ['#ffd166', '#ff8f6a', '#ffffff'], 12, 0.9);
-      addFloater((nx + 0.5) * CELL, ny * CELL + 6, '−1 兵 撞到自己人!', '#ff9a8f');
+      addFloater((nx + 0.5) * CELL, ny * CELL + 6, sLost ? '−1 兵 撞到自己人!' : '老兵 −1 命', sLost ? '#ff9a8f' : '#ffd166');
       if (G.runLog) {
-        G.runLog.stats.damage.self = (G.runLog.stats.damage.self || 0) + 1;
-        runLogEvent('damage', { src: 'self', lost: 1, blocked: 0, squad: G.snake.length });
+        G.runLog.stats.damage.self = (G.runLog.stats.damage.self || 0) + sLost;
+        runLogEvent('damage', { src: 'self', lost: sLost, blocked: 0, squad: G.snake.length });
       }
-      level1HostageLoss(1, true); // 第 1 关：撞到自己人减员 → 人质计数同步减少
+      if (sLost) level1HostageLoss(1, true); // 第 1 关：撞到自己人减员 → 人质计数同步减少
       sfx('hurt');
+      if (!sLost) { for (const s of G.snake) { s.px = s.x; s.py = s.y; } updateHUD(); return; }
     }
 
     // 记录上一帧位置用于插值渲染（同时记下移动前的尾巴，强攻时用于撤回刚踏入敌人格子的头）
     for (const s of G.snake) { s.px = s.x; s.py = s.y; }
+    // 老兵属性（vet / hp）跟着「士兵编号」走：移动只是位置变化，每名士兵的老兵状态不随位置移动而变
+    const prevVetAttrs = G.snake.map(s => (s.vet ? { hp: s.hp || 2 } : null));
+    const applyVetAttrs = (attrs) => {
+      for (let i = 0; i < G.snake.length; i++) {
+        const a = (i < attrs.length) ? attrs[i] : null;
+        if (a) { G.snake[i].vet = true; G.snake[i].hp = a.hp; } else { G.snake[i].vet = false; G.snake[i].hp = undefined; }
+      }
+    };
     const tailBeforeMove = G.snake[G.snake.length - 1];
     G.snake.unshift({ x: nx, y: ny, px: head.x, py: head.y });
+    applyVetAttrs(prevVetAttrs);
     // 强攻拼血时蛇头保持原地不动、不进入敌人身体：把刚踏入敌方格子的头撤回，恢复尾巴
     const revertHeadMove = () => {
+      const curAttrs = G.snake.map(s => (s.vet ? { hp: s.hp || 2 } : null));
       if (G.snake.length && G.snake[0].x === nx && G.snake[0].y === ny) {
         G.snake.shift();
         if (tailBeforeMove) G.snake.push({ x: tailBeforeMove.x, y: tailBeforeMove.y, px: tailBeforeMove.x, py: tailBeforeMove.y });
       }
+      applyVetAttrs(curAttrs);
       for (const sg of G.snake) { sg.px = sg.x; sg.py = sg.y; }
     };
 
@@ -6330,6 +6406,9 @@
       heroRescueHook(1); // 指挥官：每营救 4 个人质额外发现 1 个特殊人质
       G.eatFlash = 1;
       const fx = (nx + 0.5) * CELL, fy = ny * CELL + 6;
+      // 部队有效人数（老兵计 2）超过 15：拯救人质不再新增士兵，改为从队首开始把一名士兵升级为老兵
+      const powerBefore = squadPower() - 1; // 本次救人前的部队有效人数（扣掉刚长出来的这名新兵）
+      const overCap = powerBefore > VET_UPGRADE_POWER;
 
       if (htype === 'slow') {
         // 减速人质：限时减速所有敌人与敌方子弹（金币养成可提升幅度与时长）+ 永久减速 1 档（自身每档 +5%，不会慢于初始速度）
@@ -6342,12 +6421,12 @@
         addFloater(fx, fy, '减速敌人 ' + (growthSlowMs() / 1000).toFixed(1) + '秒 · 永久+1档', '#8fc7ff');
         sfx('slow');
       } else if (htype === 'double') {
-        // 兵力×2 人质：不再额外 +1 兵（抵消这次的生长），直接把当前部队翻倍（n → 2n）
-        G.snake.pop(); // 抵消这次的生长：只翻倍，不再额外提供 1 名士兵
-        const extra = G.snake.length;
-        addSoldiersToTail(extra); // 新增士兵排到队尾附近的空位上（各占一格，不叠在同一格）
+        // 升级人质（原 ×2 人质）：不新增士兵，把当前部队全部升级为老兵（老兵 2 点生命、拾枪 2 发、计 2 个部队）
+        G.snake.pop(); // 抵消这次的生长：不额外增加士兵
+        let upN = 0;
+        for (const s of G.snake) { if (!s.vet) upN++; s.vet = true; s.hp = 2; }
         burstCell(nx, ny, ['#ffd43b', '#fff3b0', '#ffb020'], 18, 1.0);
-        addFloater(fx, fy, `兵力 ×2 → ${G.snake.length}`, '#ffd43b');
+        addFloater(fx, fy, upN > 0 ? `全员升级为老兵 ×${upN}!` : '全员已是老兵!', '#ffd43b');
         sfx('double');
       } else if (htype === 'engineer') {
         // 工程师：墙壁暂时变弹性，期间地雷变成可拆除的
@@ -6358,12 +6437,12 @@
       } else if (htype === 'gunner') {
         // 狙击手（枪）：不加入部队 → 部队数不增加；全军变成持枪形态：子弹数 = 部队人数 × 成长倍率
         G.snake.pop(); // 抵消这次的生长，部队人数保持不变
-        G.ammo = Math.round(G.snake.length * growthAmmoMul()) + boostGunExtra();
+        G.ammo = gunAmmoForSquad(); // 普通兵每人 1 发、老兵每人 2 发
         G.shootTimer = 0;
         G.gunRecoil = null;
         G.gunStacks += 1; // 神枪手：拾取次数 +1（射击间隔 −0.3 秒）
         burstCell(nx, ny, ['#ff69b4', '#ffb3d9', '#ffffff'], 12, 0.9);
-        addFloater(fx, fy, `狙击枪! 全军持枪 ×${G.ammo}（每人 1 发）`, '#ff9fd0');
+        addFloater(fx, fy, `狙击枪! 全军持枪 ×${G.ammo}`, '#ff9fd0');
         sfx('powerup');
       } else if (htype === 'rocket') {
         // 火箭筒：储存 1 发火箭弹（只能存 1 发）；靠近 2x2 及以上敌人时自动发射
@@ -6373,15 +6452,20 @@
         addFloater(fx, fy, had ? '火箭筒已满（最多存 1 发）' : '火箭筒! 已储存 1 发（靠近大体型敌人自动发射）', '#ffb066');
         sfx('powerup');
       } else if (htype === 'ironhead') {
-        // 铁头：按当前部队人数获得等量的格挡次数（每抵挡 1 点伤害消耗 1 次即失效，上限 = 当前兵力）
-        G.blocks = G.snake.length;
+        // 铁头：按当前兵力（部队有效人数，老兵计 2）获得等量的格挡次数（每抵挡 1 点伤害消耗 1 次即失效）
+        G.blocks = squadPower();
         burstCell(nx, ny, ['#dbe8ff', '#9fd0ff', '#ffffff'], 14, 0.9);
         addFloater(fx, fy, `铁头! 获得 ${G.blocks} 次格挡（= 当前兵力）`, '#bfe4ff');
         sfx('armorGain');
       } else {
         burstCell(nx, ny, ['#ffd166', '#ffb020', '#fff1c2'], 12, 0.9);
-        addFloater(fx, fy, '+1 兵  +10', '#7dffe0');
-        sfx('eat');
+        addFloater(fx, fy, overCap ? '+10' : '+1 兵  +10', '#7dffe0');
+        sfx(overCap ? 'powerup' : 'eat');
+      }
+      // 部队有效人数超过 15：拯救人质不再新增士兵 → 取消本次新增，改为从队首开始把一名士兵升级为老兵（升级人质 / 狙击枪人质除外）
+      if (overCap && htype !== 'double' && htype !== 'gunner') {
+        G.snake.pop(); // 取消这次新增的士兵
+        if (upgradeFirstSoldier()) addFloater(fx, fy - 14, '⭐ 老兵 +1', '#ffd43b');
       }
       // 能力「双倍人质强化」：解救任何人质额外 +N 兵（狙击手 / 火箭筒人质不加入部队，除外）
       if (G.advRun && htype !== 'gunner' && htype !== 'rocket') {
@@ -6420,7 +6504,7 @@
         boostOnTowerKilled(ecx, ecy);
         sfx('kill');
         updateHUD();
-      } else if (G.snake.length > cost) {
+      } else if (squadPower() > cost) {
         if (cost > 1) {
           // 需消耗 >1 名士兵的塔（≥2 血，或带装甲）：逐个「人头」结算，冲锋兵先破甲再击杀 —— 蛇头保持原地不动、不进入敌人身体
           revertHeadMove();
@@ -6429,8 +6513,8 @@
         }
         const idx = G.enemies.indexOf(e);
         G.enemies.splice(idx, 1);
-        // 从队尾消耗 cost 名士兵
-        for (let k = 0; k < cost; k++) G.snake.pop();
+        // 从队尾消耗 cost 点兵力（老兵有 2 点生命，先掉 1 点生命）
+        popTailDamage(cost);
         registerKill();
         addScore(50, { noXp: !!e.noXp });
         G.shake = Math.max(G.shake, 11);
@@ -6449,7 +6533,7 @@
       } else {
         // 兵力不够（≤ 耗兵数）：不直接判负 —— 照样逐个冲锋撞上去直到全部撞完（刚好撞毁则同归于尽，否则撞上后阵亡）；蛇头保持原地不动、不进入敌人身体
         revertHeadMove();
-        startAssault('enemy', e, side, G.snake.length);
+        startAssault('enemy', e, side, squadPower());
         return;
       }
     }
@@ -6471,16 +6555,16 @@
         runLogEvent('kill', { target: ro.kind || 'roamer', method: 'execute', squad: G.snake.length, score: G.score });
         sfx('kill');
         updateHUD();
-      } else if (G.snake.length > ro.hp) {
+      } else if (squadPower() > ro.hp) {
         const pts = roamerScore(ro);
         G.roamers.splice(G.roamers.indexOf(ro), 1);
-        G.snake.pop();
-        level1HostageLoss(1, true); // 第 1 关：撞掉巡逻兵损失 1 名士兵 → 人质计数同步减少
+        const roLost = hitTailOnce() ? 1 : 0; // 老兵有 2 点生命：第一次只掉 1 点生命
+        if (roLost) level1HostageLoss(1, true); // 第 1 关：撞掉巡逻兵损失 1 名士兵 → 人质计数同步减少
         registerKill();
         addScore(pts, { noXp: !!ro.noXp });
         G.shake = Math.max(G.shake, 6);
         burstCell(nx, ny, ['#ff5a36', '#ffb703', '#fff3b0', '#ff8f8f'], 18, 1.1);
-        addFloater((nx + 0.5) * CELL, ny * CELL + 6, `−1 兵  +${pts}`, '#ffd166');
+        addFloater((nx + 0.5) * CELL, ny * CELL + 6, (roLost ? '−1 兵  +' : '老兵 −1 命  +') + pts, '#ffd166');
         runLogEvent('kill', { target: ro.kind || 'roamer', method: 'ram', squad: G.snake.length, score: G.score });
         sfx('kill');
         updateHUD();
@@ -6495,9 +6579,9 @@
     if (ftHit) {
       if (G.hero === 'assassin' && ftHit.hp <= 1) {
         destroyFlameTower(ftHit, 'execute');
-      } else if (G.snake.length > ftHit.hp) {
+      } else if (squadPower() > ftHit.hp) {
         const cost = ftHit.hp;
-        for (let k = 0; k < cost; k++) G.snake.pop();
+        popTailDamage(cost);
         destroyFlameTower(ftHit, 'assault', cost);
       } else {
         die('enemy', nx, ny);
@@ -7135,7 +7219,7 @@
     // 只在“没有堡垒的时间”（场上没有堡垒、也没有堡垒预警）触发
     if (G.boss || G.bossWarn) return;
     // 只在部队数较多时触发
-    if (G.snake.length < WAVE_MIN_SQUAD) return;
+    if (squadPower() < WAVE_MIN_SQUAD) return;
     const phase = gamePhase();
     if (G.waveCounts[phase] >= WAVE_MAX_PER_PHASE) return;
     triggerRoamerWave();
@@ -7693,7 +7777,7 @@
   // 狙击枪道具：全军进入持枪形态（不占兵力、不加兵）：每人 1 发、从各自头顶发射；神枪手拾取可叠加射速
   function pickupGunItem(x, y) {
     const fx = (x + 0.5) * CELL, fy = y * CELL + 6;
-    G.ammo = Math.round(G.snake.length * growthAmmoMul()) + boostGunExtra(); // 吃枪子弹增加：受成长系统倍率影响 + 能力「枪械弹药 +2」
+    G.ammo = gunAmmoForSquad(); // 吃枪子弹：普通兵每人 1 发、老兵每人 2 发（× 成长倍率 + 能力「枪械弹药 +2」）
     G.shootTimer = 0;
     G.gunRecoil = null;
     G.gunStacks += 1; // 神枪手：每次拾取射击间隔 −0.3 秒
@@ -7721,7 +7805,7 @@
     if (G.runLog) G.runLog.stats.loot.bomb += 1;
     runLogEvent('item_pickup', { kind: 'bomb', squad: G.snake.length, score: G.score });
     const cx = (x + 0.5) * CELL, cy = (y + 0.5) * CELL;
-    const cost = Math.floor(G.snake.length / 2);
+    const cost = Math.floor(squadPower() / 2); // 失去一半兵力（按部队有效人数，老兵计 2）
     let blocked = 0, lost = 0;
     if (cost > 0) {
       const res = damageSquad(cost, 'bomb');
@@ -7738,7 +7822,7 @@
     runLogEvent('item_pickup', { kind: 'bomb', squad: G.snake.length, score: G.score });
     const cx = (x + 0.5) * CELL, cy = (y + 0.5) * CELL;
     // 与普通英雄一致：获得炸药包时失去一半部队（向下取整），铁头格挡次数可抵消
-    const cost = Math.floor(G.snake.length / 2);
+    const cost = Math.floor(squadPower() / 2); // 失去一半兵力（按部队有效人数，老兵计 2）
     let blocked = 0, lost = 0;
     if (cost > 0) {
       const res = damageSquad(cost, 'bomb');
@@ -8208,7 +8292,7 @@
           const sdt = wdt * slowTimeScale(); // 减速人质限时效果：所有敌人 / 敌方子弹变慢（我方单位与子弹仍用 wdt 正常速度）
           const cutNow = cutsceneActive() || G.awaitInput; // 开场演出 / 等待玩家首次操作期间：其它刷新与敌人暂停
           // 铁头格挡次数不超过当前部队人数（减员后超出部分作废）
-          if (G.blocks > G.snake.length) G.blocks = G.snake.length;
+          if (G.blocks > squadPower()) G.blocks = squadPower();
           if (!cutNow) updateItems(wdt);
           if (!cutNow && G.state === 'playing') updateBombCarried(wdt);
           updateRocket(wdt); // 演出期间也允许火箭筒自动发射/飞行（教学 3 火箭演示）
@@ -10416,7 +10500,7 @@
         // 是否能打掉：只看我方兵力 > 血量 + 该面剩余装甲抵挡值（不再显示耗兵数字）
         const side = approachSide(e);
         const cost = assaultCost(e, side);
-        const canKill = G.snake.length > cost;
+        const canKill = squadPower() > cost;
         ctx.save();
         // 受击反馈：被子弹命中时短暂抖动
         if (e.hitT > 0) {
@@ -10752,9 +10836,10 @@
   function squadFaceExpr(normal) {
     return (G.state === 'victoryfly' || G.state === 'levelwin' || G.state === 'levelclear' || G.state === 'chapterclear') ? 'victory' : normal;
   }
-  function drawSoldier(cx, cy, r, tt, dying, idx, t, shielded, gun) {
-    const hue = 88 + 16 * tt;
-    const sat = 42 + 16 * tt;
+  function drawSoldier(cx, cy, r, tt, dying, idx, t, shielded, gun, vet) {
+    // 老兵：头盔偏金棕色 + 粗眉 + 刀疤 + 金星徽章（2 点生命）
+    const hue = vet ? 40 : 88 + 16 * tt;
+    const sat = vet ? 58 : 42 + 16 * tt;
     const light = 38 + 16 * tt;
 
     if (!dying && shielded) drawShieldRing(cx, cy, r + 2.2, t);
@@ -10796,11 +10881,24 @@
       ctx.arc(cx, cy - r * 0.74, r * 0.1, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (!dying && vet) {
+      // 老兵标记：粗眉（严肃）+ 脸颊刀疤 + 头盔上的金色五角星
+      ctx.save();
+      ctx.strokeStyle = '#2a1808'; ctx.lineWidth = Math.max(1.2, r * 0.17); ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.54, cy - r * 0.16); ctx.lineTo(cx - r * 0.14, cy - r * 0.02);
+      ctx.moveTo(cx + r * 0.54, cy - r * 0.16); ctx.lineTo(cx + r * 0.14, cy - r * 0.02);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(160, 62, 38, 0.92)'; ctx.lineWidth = Math.max(1.1, r * 0.12);
+      ctx.beginPath(); ctx.moveTo(cx + r * 0.32, cy + r * 0.22); ctx.lineTo(cx + r * 0.58, cy + r * 0.52); ctx.stroke();
+      ctx.fillStyle = '#ffd166'; ctx.strokeStyle = 'rgba(90, 50, 0, 0.92)'; ctx.lineWidth = Math.max(0.9, r * 0.06);
+      drawStar(cx, cy - r * 0.62, r * 0.3, r * 0.13, 5); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
     // 持枪形态：手里的狙击步枪
     if (!dying && gun) drawSoldierRifle(cx, cy, r, gun.angle, gun.recoil, false);
     ctx.restore();
   }
-
   function drawStar(cx, cy, outer, inner, points) {
     ctx.beginPath();
     for (let i = 0; i < points * 2; i++) {
@@ -10843,7 +10941,7 @@
   //   蓝波（默认英雄 · 原刺客）：红头带（右上角打结 + 两条飘带）+ 粗棕怒眉 + 大白眼棕瞳 + 下撇嘴 + 暖红光环
   //   爆破鬼才（疯狂）：乱翘刺猬头 + 额头护目镜 + 一大一小血丝眼 + 咧嘴狂笑 + 烟灰印 + 橙色光环
   //   神枪手（冷静）：银白短发 + 单眼瞄准镜片（青色十字准星）+ 狭长眼 + 直线嘴 + 冰蓝光环
-  function drawCommander(t, cx, cy, r, dying, shielded, gun) {
+  function drawCommander(t, cx, cy, r, dying, shielded, gun, vet) {
     const hero = heroById(G.hero).id;
     const aura = hero === 'assassin' ? '255, 110, 90' : hero === 'demolition' ? '255, 140, 50' : hero === 'sharpshooter' ? '110, 200, 255' : '255, 212, 94';
     // 气场光环（颜色随英雄变化）
@@ -11056,6 +11154,17 @@
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)'; ctx.lineWidth = Math.max(1, r * 0.06);
       ctx.beginPath(); ctx.arc(sx, sy, r * 0.175, -2.5, -1.5); ctx.stroke();
     }
+    // 老兵标记（队首英雄升级为老兵时）：金色五角星徽章 + 脸颊刀疤
+    if (!dying && vet) {
+      ctx.save();
+      ctx.fillStyle = '#ffd166'; ctx.strokeStyle = 'rgba(90, 50, 0, 0.92)'; ctx.lineWidth = Math.max(1, r * 0.05);
+      drawStar(cx - r * 0.64, cy - r * 0.6, r * 0.32, r * 0.14, 5); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(160, 62, 38, 0.9)'; ctx.lineWidth = Math.max(1.2, r * 0.07); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx + r * 0.36, cy + r * 0.24); ctx.lineTo(cx + r * 0.58, cy + r * 0.5); ctx.stroke();
+      ctx.lineWidth = Math.max(1, r * 0.05);
+      ctx.beginPath(); ctx.moveTo(cx + r * 0.38, cy + r * 0.37); ctx.lineTo(cx + r * 0.6, cy + r * 0.33); ctx.stroke();
+      ctx.restore();
+    }
     // 持枪形态：英雄手里的狙击步枪（金饰）
     if (!dying && gun) drawSoldierRifle(cx, cy, r, gun.angle, gun.recoil, true);
     ctx.restore();
@@ -11076,6 +11185,7 @@
       const tp = tgt ? shootTargetPos(tgt.kind, tgt.ref) : null;
       if (tp) { aimX = tp.x; aimY = tp.y; hasAim = true; }
     }
+    const vetOf = (i) => !!(G.snake[i] && G.snake[i].vet); // 该士兵是否为老兵（升级过形象）
     const gunOf = (i) => {
       if (i >= armed) return null;
       const p = pts[i];
@@ -11097,8 +11207,8 @@
         ctx.rotate(ke * (i % 2 === 0 ? 0.85 : -0.85));
         ctx.scale(1 - ke * 0.12, 1 - ke * 0.12);
         ctx.globalAlpha = 1 - ke * 0.9;
-        if (isHead) drawCommander(t, 0, 0, CELL * 0.5, true, false, null);
-        else drawSoldier(0, 0, soldierRadiusAt(i, n), n === 1 ? 1 : 1 - i / (n - 1), true, i, t, false, null);
+        if (isHead) drawCommander(t, 0, 0, CELL * 0.5, true, false, null, false);
+        else drawSoldier(0, 0, soldierRadiusAt(i, n), n === 1 ? 1 : 1 - i / (n - 1), true, i, t, false, null, false);
         ctx.restore();
       };
       for (let i = n - 1; i >= 1; i--) drawFalling(i, false);
@@ -11126,8 +11236,8 @@
         ctx.translate(px, py);
         ctx.scale(sc, sc);
         ctx.globalAlpha = 1 - Math.max(0, (k - 0.8) / 0.2) * 0.9;
-        if (i === 0) drawCommander(t, 0, 0, CELL * 0.5, false, blocks >= n, null);
-        else drawSoldier(0, 0, soldierRadiusAt(i, n), tt, false, i, t, false, null);
+        if (i === 0) drawCommander(t, 0, 0, CELL * 0.5, false, blocks >= n, null, vetOf(0));
+        else drawSoldier(0, 0, soldierRadiusAt(i, n), tt, false, i, t, false, null, vetOf(i));
         ctx.restore();
       }
       return;
@@ -11135,9 +11245,9 @@
     for (let i = n - 1; i >= 1; i--) {
       const tt = n === 1 ? 1 : 1 - i / (n - 1); // 0=队尾 1=队首
       const r = soldierRadiusAt(i, n);
-      drawSoldier(pts[i].x, pts[i].y, r, tt, dying, i, t, i >= n - blocks, gunOf(i));
+      drawSoldier(pts[i].x, pts[i].y, r, tt, dying, i, t, i >= n - blocks, gunOf(i), vetOf(i));
     }
-    drawCommander(t, pts[0].x, pts[0].y, CELL * 0.5, dying, blocks >= n, gunOf(0));
+    drawCommander(t, pts[0].x, pts[0].y, CELL * 0.5, dying, blocks >= n, gunOf(0), vetOf(0));
   }
 
   // ====================== 渲染：BOSS-A ======================
@@ -11317,7 +11427,7 @@
     const hullMid = t2 ? '#55103a' : '#5d1525';
     const hullBot = t2 ? '#25081a' : '#290914';
     // 是否能打掉：只看「我方兵力 > 血量 + 该面剩余装甲抵挡值」（不再显示耗兵数字）
-    const canKill = G.snake.length > (b.hp + bossArmorExtra(b, approachSide(b, BOSS_SIZE)));
+    const canKill = squadPower() > (b.hp + bossArmorExtra(b, approachSide(b, BOSS_SIZE)));
 
     // 切角八边形路径（重型堡体轮廓）
     const oct = (ins) => {
@@ -13879,7 +13989,7 @@
   }
   function updateHUD() {
     bestEl.textContent = G.best;
-    const n = G.snake.length;
+    const n = squadPower(); // 兵力 = 部队有效人数（老兵计 2）
     troopsEl.textContent = n;
     troopsEl.classList.toggle('ok', n > ENEMY_HP_MAX);
     const mcap = mineCap();
@@ -13945,7 +14055,7 @@
   }
 
   // ====================== 界面：主菜单 / 排行榜 / 改名 / 玩法说明 / 暂停 / 结算 ======================
-  const ui = { view: 'main', lbTab: null, editDiv: 'east', toast: null, tab: 'chapter', chapterSel: 0, linkedTab: false };
+  const ui = { view: 'main', lbTab: null, editDiv: 'east', toast: null, tab: 'chapter', chapterSel: 0, linkedTab: false, ad: null };
   let menuToastTimer = null;
   // 主界面顶部提示（改名成功 / 切换英雄等），2.6 秒后自动消失
   function setMenuToast(msg) {
@@ -14086,7 +14196,7 @@
   }
   const HELP_LEGEND_HTML = `            <span><i class="dot hostage"></i>人质：+1 兵 +10 分</span>
             <span><i class="dot slow"></i>减速人质：限时减速所有敌人与敌方子弹（敌方单位、炮塔射速、堡垒/蝎王技能、敌方子弹全部变慢，我方不受影响；初始约 3.5 秒、幅度 ×1.10，金币养成可提升幅度与时长）+ 永久减速 1 档（自身每档 +10%）</span>
-            <span><i class="dot double"></i>×2 人质：当前兵力直接翻倍（不再额外 +1 兵）</span>
+            <span><i class="dot double"></i>升级人质：不新增士兵，把当前部队全部升级为老兵（老兵 2 点生命、拾枪 2 发、计 2 个部队）</span>
             <span><i class="dot engineer"></i>工程师：弹性墙 9 秒（撞墙转向 + 可拆雷 +30）</span>
             <span><i class="dot gunner"></i>狙击枪（道具·限时 12 秒）：不占兵力、不加兵；全军持枪，每人从自己头上发 1 弹（≤部队数），钢板可挡</span>
             <span><i class="dot rocket"></i>火箭筒（道具·限时 12 秒）：不占兵力、不加兵；存 1 发，靠近 3×3 及以上敌人 5 格内自动发射 −4 血</span>
@@ -14099,7 +14209,7 @@
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：月光森林章节 600 分刷新（第一只 15 血、强化形态 25 血）；其他地图 600 分刷新（第一只 20 血、强化形态 30 血）；4×4 · 刷新前先全屏警报；击败后再获得 600+100×轮次 分刷新下一轮；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“每名士兵 1 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br>铁头：吃下时按当前兵力获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>角色系统</b>：默认角色蓝波（红头带怒脸，原刺客）；每通关一张地图（场景）解锁一个新角色：月光森林→指挥官、黄沙荒漠→爆破鬼才、熔岩火山→神枪手。每次开始游戏后（有多个角色可选时）在角色选择界面选择一次出战角色，本次冒险内生效。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、蓝波（愤怒·红头带怒脸）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（×2 翻倍 / 工程师 / 铁头 / 减速 轮换不重复）；蓝波：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「蓝波·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷 ×2 人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“普通兵每人 1 发、老兵每人 2 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br><b>老兵</b>：部队有效人数（老兵计 2）超过 15 后，拯救人质不再新增士兵，而是从第一名士兵（队首）开始把一名士兵升级为老兵——老兵有 2 点生命（受到 2 点伤害才阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队；原 ×2 人质变为「升级人质」：把当前部队全部变成老兵<br>铁头：吃下时按当前兵力（部队有效人数）获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>角色系统</b>：默认角色蓝波（红头带怒脸，原刺客）；每通关一张地图（场景）解锁一个新角色：月光森林→指挥官、黄沙荒漠→爆破鬼才、熔岩火山→神枪手。每次开始游戏后（有多个角色可选时）在角色选择界面选择一次出战角色，本次冒险内生效。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、蓝波（愤怒·红头带怒脸）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（升级人质 / 工程师 / 铁头 / 减速 轮换不重复）；蓝波：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「蓝波·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷升级人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   // ====================== 主界面美术素材（内联 SVG：金币 / 钻石 / 宝箱 / 各章节浮空岛插画） ======================
@@ -14587,7 +14697,7 @@
         </div>`;
     }
     if (inChapter) {
-      // 冒险模式（连续关卡）：阵亡时已消耗 1 条命；还有命 → 重试本关（沿用进入本关时的部队）；命用完 → 从第一章重新开始
+      // 冒险模式（连续关卡）：阵亡时已消耗 1 条命；还有命 → 继续挑战（沿用进入本关时的部队）；命用完 → 看广告恢复生命 / 从第一章重新开始
       const subF = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
       const ch = CHAPTERS[subF.group] || CHAPTERS[0];
       const advF = advLoad() || advNew();
@@ -14596,9 +14706,9 @@
       return `
         <div class="panel over-panel level-result">
           <div class="eyebrow">STAGE FAILED · 第 ${subF.code} 节 · ${ch.name} ${subF.label}</div>
-          <h2 class="result-title lose">${outOfLives ? '💔 生命耗尽' : '挑战失败'}</h2>
+          <h2 class="result-title lose"${outOfLives ? ' style="font-size:clamp(30px, 9vw, 50px); white-space:nowrap; letter-spacing:.1em; text-indent:.1em"' : ''}>${outOfLives ? '💔 生命耗尽' : '挑战失败'}</h2>
           <div class="fail-reason">${escHtml(failReasonText())}</div>
-          <div class="adv-info adv-fail-info"><span class="adv-lives">${livesText(livesLeft)}</span><span>${outOfLives ? '生命耗尽 · 将从第一章重新开始' : ('本次阵亡消耗 1 条命 · 重试沿用' + (advF.squad > 0 ? (' ' + advF.squad + ' 人部队') : '初始部队'))}</span></div>
+          <div class="fail-lives" title="剩余生命">${livesHeartsHtml(livesLeft)}</div>
           <div class="over-stats">
             <div class="box"><div class="k">本关得分</div><div class="v" style="color:#3ef0c0">${G.score}</div></div>
             <div class="box"><div class="k">击败Boss</div><div class="v" style="color:#ffd166">${Math.min(CHAPTER_MIN_BOSS, G.bossKills || 0)}/${CHAPTER_MIN_BOSS}</div></div>
@@ -14606,11 +14716,11 @@
           </div>
           <div class="btn-stack">
             ${outOfLives
-              ? '<button type="button" class="btn" id="ovAdvRestartCh1">💔 从第一章重新开始</button>'
-              : `<button type="button" class="btn" id="ovBtn">❤️ 重试本关（剩余 ${livesLeft} 条命）</button>`}
-            <button type="button" class="btn" id="ovBackTitle">🏠 返回标题</button>
+              ? `<button type="button" class="btn btn-ad" id="ovAdRevive">📺 看广告恢复生命</button>
+            <button type="button" class="btn" id="ovAdvRestartCh1">💔 从第一章重新开始</button>`
+              : '<button type="button" class="btn btn-orange" id="ovBtn">继续挑战</button>'}
+            <button type="button" class="btn" id="ovBackTitle">😴 休息一下</button>
           </div>
-          <div class="hint">${outOfLives ? ('生命已耗尽：将从第一章「月光森林 · 上篇」重新开始（生命恢复 ' + ADV_LIVES_MAX + ' 条 · 部队回到初始状态）') : ('重试将沿用进入本关时的部队状态（' + (advF.squad > 0 ? '🪖 ' + advF.squad + ' 人' : '初始部队') + '）')}</div>
         </div>`;
     }
     const causeText = {
@@ -14669,6 +14779,43 @@
       </div>`;
   }
 
+  // ====================== 广告恢复生命（占位广告） ======================
+  // 玩家没有命时，失败面板出现「📺 看广告恢复生命」按钮：播放约 3 秒的占位广告 → 恢复 1 条生命 → 继续本关。
+  // 接入真实广告平台时，只需把 startPlaceholderAd / finishPlaceholderAd 换成平台的激励视频回调。
+  const AD_DURATION_S = 3;
+  function adHtml() {
+    return `
+      <div class="panel over-panel level-result ad-panel">
+        <div class="eyebrow">AD · 激励广告</div>
+        <h2 class="result-title win" style="font-size:32px;letter-spacing:.06em;text-indent:.06em">📺 广告播放中…</h2>
+        <div class="ad-screen"><div class="ad-screen-ic">📺</div><div class="ad-screen-txt">广告位（占位）</div></div>
+        <div class="ad-bar"><i id="adFill" style="width:0%"></i></div>
+        <div class="hint">看完广告恢复 1 条生命 · 剩余 <b id="adLeft">${AD_DURATION_S}</b> 秒</div>
+      </div>`;
+  }
+  function startPlaceholderAd() {
+    if (G.state !== 'over' || ui.ad) return;
+    ui.ad = { left: AD_DURATION_S, timer: null };
+    renderOverlay();
+    ui.ad.timer = setInterval(() => {
+      if (!ui.ad) return;
+      ui.ad.left -= 1;
+      const el = typeof document !== 'undefined' ? document.getElementById('adLeft') : null;
+      if (el) el.textContent = String(Math.max(0, ui.ad.left));
+      const fill = typeof document !== 'undefined' ? document.getElementById('adFill') : null;
+      if (fill) fill.style.width = Math.min(100, (1 - Math.max(0, ui.ad.left) / AD_DURATION_S) * 100) + '%';
+      if (ui.ad.left <= 0) finishPlaceholderAd();
+    }, 1000);
+  }
+  function finishPlaceholderAd() {
+    if (ui.ad && ui.ad.timer) clearInterval(ui.ad.timer);
+    ui.ad = null;
+    // 广告奖励：恢复 1 条生命，然后继续本关（沿用进入本关时的部队）
+    const a = advLoad() || advNew();
+    a.lives = Math.min(ADV_LIVES_MAX, (a.lives || 0) + 1);
+    advSave(a);
+    advRetryOrRestart();
+  }
   // 升级三选一：简洁浮窗（屏幕中央，约占屏幕 1/4），只显示图标、名字、等级与简洁效果
   function boostShortEffect(id, lv) {
     switch (id) {
@@ -14678,7 +14825,7 @@
       case 'item_speed': return '道具速度 +' + boostVal(id, 10, lv) + '%';
       case 'score_up': return '分数 +' + boostVal(id, 15, lv) + '%';
       case 'bomb_up': return '伤害 +' + boostVal(id, 1, lv) + ' · 范围 +' + boostVal(id, 20, lv) + '%';
-      case 'double_up': return '×2 概率 +' + boostVal(id, 3, lv) + '% · 额外 +' + boostVal(id, 1, lv) + ' 兵';
+      case 'double_up': return '升级人质概率 +' + boostVal(id, 3, lv) + '% · 额外 +' + boostVal(id, 1, lv) + ' 兵';
       case 'rescue_plus': return '每 5 人 +' + boostVal(id, 1, lv) + ' 人质';
       case 'block_timer': return '每 15 秒 +' + boostVal(id, 1, lv) + ' 格挡';
       case 'rambo_arc': return '攻击朝向 ' + RAMBO_ARC_DEG + '° → ' + RAMBO_ARC_UPGRADED_DEG + '°';
@@ -14722,6 +14869,7 @@
   }
   function renderOverlay() {
     hideChestPreview();
+    if (G.state !== 'over' && ui.ad) { if (ui.ad.timer) clearInterval(ui.ad.timer); ui.ad = null; } // 离开失败界面：停止占位广告计时
     updateTutorialSkipBtn();
     if (G.state === 'playing' || G.state === 'dying' || G.state === 'intro' || G.state === 'victoryfly' || G.state === 'levelwin') {
       overlay.classList.remove('title-mode');
@@ -14751,7 +14899,8 @@
           <div class="hint">按 空格 也可以继续</div>
         </div>`;
     } else if (G.state === 'over') {
-      if (ui.view === 'leaderboard') overlay.innerHTML = leaderboardHtml();
+      if (ui.ad) overlay.innerHTML = adHtml();
+      else if (ui.view === 'leaderboard') overlay.innerHTML = leaderboardHtml();
       else overlay.innerHTML = overHtml();
     } else if (G.state === 'levelclear') {
       overlay.innerHTML = levelClearHtml();
@@ -14779,7 +14928,7 @@
       ensureAudio();
       if (G.state === 'paused') resume();
       else if (G.state === 'ready') advBeginOrContinue();
-      else if (G.state === 'over') restartRun();
+      else if (G.state === 'over' && !ui.ad) restartRun();
       else if (G.state === 'levelclear') finishTutorialToMain();
       else startGame();
     });
@@ -14969,6 +15118,7 @@
       onEl('ovBackTitle', () => { ensureAudio(); backToTitle(); });
       onEl('ovReplayLevel', () => { ensureAudio(); restartRun(); }); // 关卡失败：重来
       onEl('ovAdvRestartCh1', () => { ensureAudio(); advRestartCh1(); }); // 冒险模式：生命耗尽 → 从第一章重新开始
+      onEl('ovAdRevive', () => { ensureAudio(); startPlaceholderAd(); }); // 没有命时：看广告恢复 1 条生命
       onEl('ovBackMenu', backToMenu);
       onEl('ovLevelsBack', backToLevels);
       onEl('ovLb', () => { ui.view = 'leaderboard'; ui.lbTab = LB.div; renderOverlay(); });
@@ -15095,7 +15245,7 @@
       ensureAudio();
       if (G.state === 'intro') skipIntro();
       else if (G.state === 'paused') resume();
-      else if (G.state === 'over') restartRun();
+      else if (G.state === 'over' && !ui.ad) restartRun();
       else if (G.state === 'victoryfly') skipVictoryFly();
       else if (G.state === 'levelwin') { G.victoryT = 0; } // 跳过喝彩演出，直接进结算
       else if (G.state === 'levelclear') advanceLevelAfterClear();
@@ -15272,7 +15422,7 @@
     if (G.state === 'intro') skipIntro();
     else if (G.state === 'playing') pause();
     else if (G.state === 'paused') resume();
-    else if (G.state === 'over') restartRun();
+    else if (G.state === 'over' && !ui.ad) restartRun();
     else if (G.state === 'victoryfly') skipVictoryFly();
     else if (G.state === 'levelwin') { G.victoryT = 0; } // 跳过喝彩演出，直接进结算
     else if (G.state === 'levelclear') advanceLevelAfterClear();
