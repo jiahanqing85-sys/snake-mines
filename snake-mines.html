@@ -109,6 +109,7 @@
   .buff.slow { color: #8fc7ff; border-color: rgba(111, 183, 255, .45); background: rgba(111, 183, 255, .12); }
   .buff.perm { color: #ffc58a; border-color: rgba(255, 170, 100, .45); background: rgba(255, 170, 100, .1); }
   .buff.elastic { color: #7dffe0; border-color: rgba(125, 255, 224, .45); background: rgba(125, 255, 224, .1); }
+  .buff.fire { color: #ffb37a; border-color: rgba(255, 150, 80, .5); background: rgba(255, 138, 60, .14); }
   .buff.shoot { color: #ffb3d9; border-color: rgba(255, 105, 180, .5); background: rgba(255, 105, 180, .12); }
   .buff.shoot.ice { color: #bfe8ff; border-color: rgba(110, 200, 255, .55); background: rgba(110, 200, 255, .12); }
   .buff.rocket { color: #ffbe7a; border-color: rgba(255, 150, 70, .5); background: rgba(255, 150, 70, .12); }
@@ -1937,7 +1938,7 @@
   const GROWTH_META = {
     squad:   { name: '初始部队数',     icon: '🪖', big: true,  desc: '开局上阵的士兵数量（每升 1 级直接 +1 人）', base: 3,      max: 7,     fmt: v => Math.round(v) + ' 人' },
     item:    { name: '道具发现速度',   icon: '🎁', big: false, desc: '道具刷新间隔更短',                   base: 0.8333, max: 1.25,  fmt: v => '×' + v.toFixed(2) },
-    elastic: { name: '工程兵持续时间', icon: '🔧', big: false, desc: '工程师人质的弹性墙持续时间',         base: 7.5,    max: 11.25, fmt: v => v.toFixed(1) + ' 秒' },
+    elastic: { name: '工程兵持续时间', icon: '🔧', big: false, desc: '工程师的弹性墙 / 火焰山地图消防队的防火服持续时间',         base: 7.5,    max: 11.25, fmt: v => v.toFixed(1) + ' 秒' },
     slow:    { name: '减速幅度与时长', icon: '🐢', big: false, desc: '减速所有敌人与敌方子弹的幅度与持续时间（越升越慢越久）', base: 3.5, max: 8.0, fmt: v => { const p = Math.max(0, Math.min(1, (v - 3.5) / (8.0 - 3.5))); const f = 1.10 + (1.32 - 1.10) * p; return '×' + f.toFixed(2) + ' · ' + v.toFixed(1) + ' 秒'; } },
     rocket:  { name: '火箭筒射程',     icon: '🚀', big: false, desc: '靠近敌人自动发射的距离',             base: 4,      max: 6,     fmt: v => v.toFixed(1) + ' 格' },
     ammo:    { name: '吃枪子弹增加',   icon: '🎯', big: false, desc: '拾取狙击枪后获得子弹的倍率',         base: 0.8333, max: 1.25,  fmt: v => '×' + v.toFixed(2) },
@@ -2289,6 +2290,7 @@
     slowWaves: [],    // 获得减速人质时的扩散特效：{ x, y, t, dur, maxR, seed }
     permSlow: 0,      // 永久减速档数（每救一个减速人质 +1 档）
     elasticMs: 0,     // 弹性墙剩余时间（期间地雷可拆除）
+    fireSuitMs: 0,    // 防火服剩余时间（火焰山地图 · 消防队效果：无视岩浆 / 火海等火焰地形）
     ammo: 0,          // 狙击枪可发射数（打一发少一发）：吃枪时 = 当时部队人数；最靠前的 ammo 名士兵持枪（有枪形态），由队尾向队首每人从自己头上发 1 弹；始终 ≤ 部队人数
     shootTimer: 0,    // 下一次自动射击的冷却
     gunRecoil: null,  // 狙击枪最近一次开火的士兵后坐表现：{ i: 士兵下标（0=队首首领）, k: 1→0 }
@@ -2387,7 +2389,7 @@
   }
   // 战场中不再显示的「规则文字」：机制 / 规则说明类飘字（结果反馈、警告、关卡名等不在此列）
   const RULE_TEXT_HIDE = [
-    '狙击枪! 全军持枪', '火箭筒! 已储存', '火箭筒已满', '铁头! 获得', '工程师 · 弹性墙', '减速敌人 ',
+    '狙击枪! 全军持枪', '火箭筒! 已储存', '火箭筒已满', '铁头! 获得', '工程师 · 弹性墙', '消防队 · 防火服', '减速敌人 ',
     '爆破鬼才 · 把炸弹带在身上', '又捡到一包!', '冲撞中 · 无敌', '撞墙反弹 · 眩晕', '弹性墙 · 转向',
     '上篇通关! 直接进入下篇', '再击败强化形态 Boss', '分 · 宝箱可领取', '击杀奖励 · 特殊人质', '指挥官技能 · 发现特殊人质',
     '巡逻增援', '小心炮塔开火', '经验已满 · 升级', '人质号召：额外', '击败塔获得 1 人质',
@@ -2448,6 +2450,11 @@
   // 指挥官技能：特殊人质品种（×2 翻倍 / 工程师 / 铁头 / 减速）与中文名
   const COMMANDER_SPECIAL_TYPES = ['double', 'engineer', 'ironhead', 'slow'];
   const COMMANDER_SPECIAL_NAMES = { double: '升级人质', engineer: '工程师', ironhead: '铁头', slow: '减速' };
+  // 特殊人质显示名：火焰山地图里「工程师」变成「消防队」（吃掉后获得防火服，一段时间内无视火焰地形）
+  function hostageTypeLabel(type) {
+    if (type === 'engineer' && G.mapTheme === 'volcano') return '消防队';
+    return COMMANDER_SPECIAL_NAMES[type] || '特殊人质';
+  }
   // 伪随机袋：一轮内 4 种特殊人质各出一次、不重复（部队 > 20 时不再出 ×2，避免被动态难度降级成普通人质）
   function nextCommanderSpecialType() {
     const pool = COMMANDER_SPECIAL_TYPES.filter(t => !(t === 'double' && squadPower() > DOUBLE_HOSTAGE_MAX_SQUAD));
@@ -2472,7 +2479,7 @@
         if (canAddBeneficial() && spawnHostage(stype)) {
           const nh = G.hostages[G.hostages.length - 1];
           if ((nh.type || 'normal') === 'normal') nh.type = (stype === 'double' ? 'ironhead' : stype); // 兜底：保证是特殊人质
-          const label = COMMANDER_SPECIAL_NAMES[nh.type] || '特殊人质';
+          const label = hostageTypeLabel(nh.type);
           burstCell(nh.x, nh.y, ['#ffd166', '#ff69b4', '#9dffe6', '#dbe8ff'], 14, 0.95);
           addFloater((nh.x + 0.5) * CELL, nh.y * CELL + 2, '指挥官技能 · 发现特殊人质（' + label + '）!', '#ffd166');
           sfx('powerup');
@@ -3615,6 +3622,7 @@
     G.slowWaves = [];
     G.permSlow = 0;
     G.elasticMs = 0;
+    G.fireSuitMs = 0;
     G.ammo = 0;
     G.shootTimer = 0;
     G.gunRecoil = null;
@@ -6606,11 +6614,19 @@
         addFloater(fx, fy, upN > 0 ? `全员升级为老兵 ×${upN}!` : '全员已是老兵!', '#ffd43b');
         sfx('double');
       } else if (htype === 'engineer') {
-        // 工程师：墙壁暂时变弹性，期间地雷变成可拆除的
-        G.elasticMs = growthElasticMs();
-        burstCell(nx, ny, ['#64f0c8', '#b9f58f', '#ffffff'], 12, 0.9);
-        addFloater(fx, fy, '工程师 · 弹性墙 ' + Math.round(growthElasticMs() / 1000) + ' 秒（地雷可拆）', '#7dffe0');
-        sfx('engineer');
+        if (G.mapTheme === 'volcano') {
+          // 火焰山地图：工程师变成「消防队」→ 获得防火服，一段时间内无视火焰地形（岩浆池 / 岩浆海 / 火海）
+          G.fireSuitMs = growthElasticMs();
+          burstCell(nx, ny, ['#ff8a5c', '#ffd166', '#ffffff'], 12, 0.9);
+          addFloater(fx, fy, '消防队 · 防火服 ' + Math.round(growthElasticMs() / 1000) + ' 秒（无视火焰地形）', '#ffb37a');
+          sfx('engineer');
+        } else {
+          // 工程师：墙壁暂时变弹性，期间地雷变成可拆除的
+          G.elasticMs = growthElasticMs();
+          burstCell(nx, ny, ['#64f0c8', '#b9f58f', '#ffffff'], 12, 0.9);
+          addFloater(fx, fy, '工程师 · 弹性墙 ' + Math.round(growthElasticMs() / 1000) + ' 秒（地雷可拆）', '#7dffe0');
+          sfx('engineer');
+        }
       } else if (htype === 'gunner') {
         // 狙击手（枪）：不加入部队 → 部队数不增加；全军变成持枪形态：子弹数 = 部队人数 × 成长倍率
         G.snake.pop(); // 抵消这次的生长，部队人数保持不变
@@ -7247,7 +7263,7 @@
       }
     }
     if (G.fireBurnT > 0) G.fireBurnT = Math.max(0, G.fireBurnT - dt);
-    if (!G.fireCells.length || !G.snake.length) { G.fireBurnT = 0; return; }
+    if (!G.fireCells.length || !G.snake.length || G.fireSuitMs > 0) { G.fireBurnT = 0; return; } // 防火服生效：无视火海地形
     // 是否有士兵正踩在火海里（含刚离开的一格，避免“擦边穿过”不掉血）
     let inFire = false;
     for (const s of G.snake) {
@@ -8432,6 +8448,7 @@
         // 状态计时：减速 / 弹性墙 / 刺客连斩窗口
         if (G.slowMs > 0) G.slowMs = Math.max(0, G.slowMs - dt);
         if (G.elasticMs > 0) G.elasticMs = Math.max(0, G.elasticMs - dt);
+        if (G.fireSuitMs > 0) G.fireSuitMs = Math.max(0, G.fireSuitMs - dt);
         if (G.chainT > 0) {
           G.chainT -= dt;
           if (G.chainT <= 0) { G.chainT = 0; G.chain = 0; updateHUD(); }
@@ -9263,6 +9280,10 @@
       ring: '100, 240, 200', glow: 'rgba(100, 240, 200, 0.9)', expr: 'smug',
       badge: '工', badgeBg: 'rgba(6, 34, 28, 0.92)', badgeBorder: 'rgba(100, 240, 200, 0.95)', badgeColor: '#9dffe6',
     },
+    firefighter: {
+      ring: '255, 110, 70', glow: 'rgba(255, 110, 70, 0.9)', expr: 'grin',
+      badge: '消', badgeBg: 'rgba(46, 12, 6, 0.92)', badgeBorder: 'rgba(255, 150, 90, 0.95)', badgeColor: '#ffc58a',
+    },
     gunner: {
       ring: '255, 105, 180', glow: 'rgba(255, 105, 180, 0.9)', expr: null,
       badge: '枪', badgeBg: 'rgba(46, 8, 28, 0.92)', badgeBorder: 'rgba(255, 140, 200, 0.95)', badgeColor: '#ffb3d9',
@@ -9361,8 +9382,10 @@
   }
 
   function drawHostages(t) {
+    const fireMap = G.mapTheme === 'volcano';
     for (const h of G.hostages) {
-      const st = HOSTAGE_STYLE[h.type] || HOSTAGE_STYLE.normal;
+      const fireman = fireMap && h.type === 'engineer'; // 火焰山地图：工程师变成「消防队」
+      const st = HOSTAGE_STYLE[fireman ? 'firefighter' : h.type] || HOSTAGE_STYLE.normal;
       const cx = (h.x + 0.5) * CELL, cy = (h.y + 0.5) * CELL;
       const pulse = 0.5 + 0.5 * Math.sin(t / 260 + h.seed * 6.28);
       const fr = CELL * 0.42;
@@ -9385,8 +9408,37 @@
       else drawQQFace(cx, cy, fr, st.expr, t, st.pal || null);
       ctx.restore();
 
-      // 工程师：蓝色安全帽
-      if (h.type === 'engineer') {
+      // 消防队（火焰山地图的工程师）：红色消防头盔 + 帽顶脊线 + 金色帽徽
+      if (h.type === 'engineer' && fireman) {
+        ctx.save();
+        const fg = ctx.createLinearGradient(cx, cy - fr * 1.5, cx, cy - fr * 0.4);
+        fg.addColorStop(0, '#ffa072');
+        fg.addColorStop(1, '#d8321f');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(cx, cy - fr * 0.52, fr * 0.82, Math.PI, Math.PI * 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(70, 14, 6, 0.7)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        roundRectPath(cx - fr * 1.08, cy - fr * 0.6, fr * 2.16, fr * 0.26, fr * 0.12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 226, 150, 0.95)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy - fr * 0.86, fr * 0.18, fr * 0.28, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffd166';
+        ctx.beginPath();
+        ctx.arc(cx, cy - fr * 0.52, fr * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(120, 60, 0, 0.8)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.restore();
+      } else if (h.type === 'engineer') {
+        // 工程师：蓝色安全帽
         ctx.save();
         const cg = ctx.createLinearGradient(cx, cy - fr * 1.4, cx, cy - fr * 0.4);
         cg.addColorStop(0, '#9bd8ff');
@@ -12744,7 +12796,8 @@
     }
     // 4) 踩岩浆扣血：我方任意士兵站在岩浆上（喷发中的圆形岩浆池，或被岩浆海吞噬的格子），每 0.5 秒 −1 兵
     if (G.lavaTick > 0) G.lavaTick = Math.max(0, G.lavaTick - dt);
-    if (G.state === 'playing' && G.snake.length) {
+    // 防火服生效期间：无视岩浆地形（喷发中的岩浆池 / 岩浆海）
+    if (G.state === 'playing' && G.snake.length && !(G.fireSuitMs > 0)) {
       let inLava = false;
       for (const s of G.snake) {
         if (isSwallowedByLava(s.x, s.y) || isSwallowedByLava(s.px, s.py) || isEruptingLavaCell(s.x, s.y) || isEruptingLavaCell(s.px, s.py)) { inLava = true; break; }
@@ -13177,6 +13230,28 @@
     ctx.lineDashOffset = -(t / 40) % 24;
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = `rgba(255, 255, 255, ${(0.4 + 0.35 * pulse) * k})`;
+    roundRectPath(9, 9, SIZE_W - 18, SIZE_H - 18, 8);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 防火服（火焰山地图 · 消防队效果）：棋盘四周的橙红隔热能量边框
+  function drawFireSuitBorder(t) {
+    if (!(G.fireSuitMs > 0)) return;
+    const k = Math.min(1, G.fireSuitMs / 700); // 快结束时淡出
+    const pulse = 0.55 + 0.45 * Math.sin(t / 150);
+    ctx.save();
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = `rgba(255, 138, 60, ${(0.35 + 0.4 * pulse) * k})`;
+    ctx.shadowColor = 'rgba(255, 120, 40, 0.95)';
+    ctx.shadowBlur = 22;
+    roundRectPath(1, 1, SIZE_W - 2, SIZE_H - 2, 10);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.setLineDash([10, 14]);
+    ctx.lineDashOffset = -(t / 40) % 24;
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = `rgba(255, 224, 160, ${(0.4 + 0.35 * pulse) * k})`;
     roundRectPath(9, 9, SIZE_W - 18, SIZE_H - 18, 8);
     ctx.stroke();
     ctx.restore();
@@ -13803,6 +13878,7 @@
     ctx.save();
     ctx.translate(WALL, WALL);
     drawElasticWalls(t);
+    drawFireSuitBorder(t);
     if (G.eatFlash > 0) {
       ctx.fillStyle = `rgba(120, 255, 220, ${G.eatFlash * 0.07})`;
       ctx.fillRect(0, 0, SIZE_W, SIZE_H);
@@ -14323,6 +14399,7 @@
     if (G.permSlow > 0) parts.push(`<span class="buff perm" title="永久减速层数">🐌 ×${G.permSlow}</span>`);
     if (G.slowMs > 0) parts.push(`<span class="buff slow" title="减速敌人剩余时间（敌方单位/炮塔射速/堡垒技能/敌方子弹变慢，我方不受影响）">🐢 ${(Math.ceil(G.slowMs / 100) / 10).toFixed(1)}s</span>`);
     if (G.elasticMs > 0) parts.push(`<span class="buff elastic" title="弹性墙剩余时间（可拆雷）">🧱 ${(Math.ceil(G.elasticMs / 100) / 10).toFixed(1)}s</span>`);
+    if (G.fireSuitMs > 0) parts.push(`<span class="buff fire" title="防火服剩余时间（无视岩浆 / 火海等火焰地形）">🧯 ${(Math.ceil(G.fireSuitMs / 100) / 10).toFixed(1)}s</span>`);
     const sharpSkill = G.hero === 'sharpshooter';
     if (G.ammo > 0) parts.push(`<span class="buff shoot${sharpSkill ? ' ice' : ''}" title="狙击枪可发射次数${sharpSkill ? ' / 射击间隔' : ''}">🎯 ×${G.ammo}${sharpSkill ? ` ${(shootIntervalMs() / 1000).toFixed(1)}s` : ''}</span>`);
     if (G.rocket) parts.push(`<span class="buff rocket" title="火箭筒存量">🚀 ×1</span>`);
@@ -14481,7 +14558,7 @@
   const HELP_LEGEND_HTML = `            <span><i class="dot hostage"></i>人质：+1 兵 +10 分</span>
             <span><i class="dot slow"></i>减速人质：限时减速所有敌人与敌方子弹（敌方单位、炮塔射速、堡垒/蝎王技能、敌方子弹全部变慢，我方不受影响；初始约 3.5 秒、幅度 ×1.10，金币养成可提升幅度与时长）+ 永久减速 1 档（自身每档 +10%）</span>
             <span><i class="dot double"></i>升级人质：不新增士兵，把当前部队全部升级为老兵（老兵 2 点生命、拾枪 2 发、计 2 个部队）</span>
-            <span><i class="dot engineer"></i>工程师：弹性墙 9 秒（撞墙转向 + 可拆雷 +30）</span>
+            <span><i class="dot engineer"></i>工程师：弹性墙 9 秒（撞墙转向 + 可拆雷 +30）；<b>火焰山地图</b>里工程师变成<b>消防队</b>（红色消防头盔）：吃掉后获得防火服一段时间，期间无视岩浆池 / 岩浆海 / 火海等火焰地形</span>
             <span><i class="dot gunner"></i>狙击枪（道具·限时 12 秒）：不占兵力、不加兵；全军持枪，每人从自己头上发 1 弹（≤部队数），钢板可挡</span>
             <span><i class="dot rocket"></i>火箭筒（道具·限时 12 秒）：不占兵力、不加兵；存 1 发，靠近 3×3 及以上敌人 5 格内自动发射 −4 血</span>
             <span><i class="dot ironhead"></i>铁头：按当前兵力获得等量格挡（挡 1 次即失效）</span>

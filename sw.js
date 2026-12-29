@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v77'; // v77: victory 2.5s squad cheer before plane; boss-death 0.8s full-screen FX; plane never flies backwards; emoji icons for level-up cards; ad revive (1/chapter) + ad life restore (3/chapter); level-up adjutant card is a direct random hero pick (no sub-panel); sharpshooter adjutant = auto-snipe nearest enemy every 3s for 1 dmg; volcano lava sea floods top/bottom 0-3 by score in 3-1 (3 at boss), inherits 3 and floods left/right 0-2 by score in 3-2
+const CACHE = 'snake-squad-pwa-v78'; // v78: volcano map — engineer hostage becomes 消防队 (firefighter: red fire helmet, 消 badge); rescuing grants 防火服 (fire suit) for a while, ignoring fire/lava terrain (lava pools, lava sea, fire cells); orange border FX + 🧯 HUD timer; other maps keep 工程师/弹性墙
 const ASSETS = [
   './snake-mines.html',
   './index.html',
