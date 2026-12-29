@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v73'; // v73: veteran system — squad power (veteran counts as 2) over 15 makes rescued hostages upgrade the first non-veteran soldier into a veteran (2 HP, 2 sniper rounds, veteran look); the former ×2 hostage is now an upgrade hostage that turns the whole squad into veterans; veterans are inherited between stages. Fail panel: removed rule texts, lives shown as ❤️/🤍 graphics, orange 「继续挑战」, 「😴 休息一下」, and a 「📺 看广告恢复生命」 button (placeholder ad) when out of lives
+const CACHE = 'snake-squad-pwa-v74'; // v74: death taunt — on death a random mocking emoji (🥦🤣😂😱🐶😤😭) is shown beside the failure reason on the fail panel
 const ASSETS = [
   './snake-mines.html',
   './index.html',

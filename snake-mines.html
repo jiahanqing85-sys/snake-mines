@@ -497,9 +497,15 @@
   .level-result .btn-ghost { min-width: 190px; }
   .fail-reason {
     margin: -6px 0 8px; padding: 6px 14px; max-width: 320px;
+    display: inline-flex; align-items: center; gap: 8px;
     font-size: 14.5px; font-weight: 700; line-height: 1.5; color: #ffd9d0;
     background: rgba(255, 90, 90, .12); border: 1px solid rgba(255, 110, 100, .35); border-radius: 12px;
   }
+  .fail-reason .taunt { flex: none; font-size: 30px; line-height: 1; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .6));
+    animation: tauntPop .45s cubic-bezier(.2, 1.6, .4, 1) both, tauntWiggle 1.3s ease-in-out .45s infinite; transform-origin: 50% 80%; }
+  .fail-reason .reason-txt { text-align: left; }
+  @keyframes tauntPop { from { transform: scale(.2) rotate(-25deg); opacity: 0; } to { transform: scale(1) rotate(0deg); opacity: 1; } }
+  @keyframes tauntWiggle { 0%, 100% { transform: rotate(-9deg) translateY(0); } 50% { transform: rotate(9deg) translateY(-3px); } }
   .hero-list.level-list { max-height: min(430px, 58vh); }
   .btn.locked, .btn-big.locked, .btn-sm.locked { opacity: .62; }
   .edit-btn.locked { opacity: .6; cursor: not-allowed; }
@@ -3549,6 +3555,7 @@
     G.victorySpawnT = 0;
     G.victoryCheerT = 0;
     G.victoryBurstN = 0;
+    G.deathTaunt = null; // 死亡嘲讽表情（下次阵亡时重新随机）
     G.squadExtracted = false; // 部队是否已登机飞走（胜利撤离演出后不再在战场上绘制）
     G.controlAt = 0;
     G.eatFlash = 0;
@@ -4919,6 +4926,7 @@
     if (G.advRun && G.mode !== 'level' && G.chapterIdx >= 0 && G.state === 'playing') advOnDeath();
     G.state = 'dying';
     G.cause = cause;
+    G.deathTaunt = pickDeathTaunt(); // 死亡嘲讽表情（显示在失败原因旁边）
     G.dyingT = DEATH_ANIM_MS;
     G.dyingMax = DEATH_ANIM_MS;
     G.assault = null;
@@ -14662,7 +14670,18 @@
       </div>`;
   }
 
-  // 失败原因（关卡失败结算与环境结算都用它告诉玩家为什么失败）
+  // 死亡嘲讽表情：玩家阵亡时随机挑一个，放在失败原因旁边嘲笑玩家（🤣 😂 😭 😤 🐶 😱 🥦）
+  const DEATH_TAUNTS = ['🥦', '🤣', '😂', '😱', '🐶', '😤', '😭'];
+  function pickDeathTaunt() {
+    let t = DEATH_TAUNTS[(Math.random() * DEATH_TAUNTS.length) | 0];
+    if (t === G.deathTaunt && DEATH_TAUNTS.length > 1) t = DEATH_TAUNTS[(DEATH_TAUNTS.indexOf(t) + 1 + ((Math.random() * (DEATH_TAUNTS.length - 1)) | 0)) % DEATH_TAUNTS.length];
+    return t;
+  }
+  // 失败原因（关卡失败结算与环境结算都用它告诉玩家为什么失败）+ 旁边的嘲讽表情
+  function failReasonHtml() {
+    const taunt = G.deathTaunt || DEATH_TAUNTS[2];
+    return `<div class="fail-reason"><span class="taunt" aria-hidden="true">${taunt}</span><span class="reason-txt">${escHtml(failReasonText())}</span></div>`;
+  }
   function failReasonText() {
     switch (G.cause) {
       case 'mine': return '踩到了地雷，部队被炸散了';
@@ -14691,7 +14710,7 @@
         <div class="panel over-panel level-result">
           <div class="eyebrow">新手教学 · 第 ${G.level}/${LEVEL_COUNT} 关</div>
           <h2 class="result-title lose">关卡失败</h2>
-          <div class="fail-reason">${escHtml(failReasonText())}</div>
+          ${failReasonHtml()}
           <button type="button" class="btn" id="ovReplayLevel">重来</button>
           <div class="hint">通过全部 ${LEVEL_COUNT} 关教学后进入第一章上篇</div>
         </div>`;
@@ -14707,7 +14726,7 @@
         <div class="panel over-panel level-result">
           <div class="eyebrow">STAGE FAILED · 第 ${subF.code} 节 · ${ch.name} ${subF.label}</div>
           <h2 class="result-title lose"${outOfLives ? ' style="font-size:clamp(30px, 9vw, 50px); white-space:nowrap; letter-spacing:.1em; text-indent:.1em"' : ''}>${outOfLives ? '💔 生命耗尽' : '挑战失败'}</h2>
-          <div class="fail-reason">${escHtml(failReasonText())}</div>
+          ${failReasonHtml()}
           <div class="fail-lives" title="剩余生命">${livesHeartsHtml(livesLeft)}</div>
           <div class="over-stats">
             <div class="box"><div class="k">本关得分</div><div class="v" style="color:#3ef0c0">${G.score}</div></div>
