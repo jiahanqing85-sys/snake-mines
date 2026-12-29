@@ -846,6 +846,19 @@
   .lu-card .lu-lv { font-size: 10px; font-weight: 900; color: #06231f; background: linear-gradient(135deg, #9dffe6, #4fd8c0); border-radius: 999px; padding: 0 8px; line-height: 16px; white-space: nowrap; }
   .lu-card.max .lu-lv, .lu-card.unique .lu-lv { background: linear-gradient(135deg, #ffe08a, #ffb703); }
   .lu-card .lu-fx { font-size: 11px; font-weight: 800; color: #9dffe6; line-height: 1.3; word-break: break-word; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+  /* 副官：升级三选一里的「获得副官」卡片（金色描边）+ 副官选择浮窗（英雄形象图标 + 名字 + 能力简介） */
+  .lu-card.adj { border-color: rgba(255, 209, 102, .8); box-shadow: 0 0 14px -2px rgba(255, 209, 102, .45), 0 3px 0 rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .1); }
+  .lu-float.adj-float { min-height: 24vh; }
+  .adj-cards { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+  .adj-card { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border-radius: 12px; cursor: pointer; font: inherit; text-align: left; color: #f0f7ff; min-width: 0; box-sizing: border-box;
+    background: linear-gradient(180deg, rgba(22, 54, 52, .92), rgba(8, 22, 24, .94)); border: 1.5px solid rgba(125, 255, 224, .38); box-shadow: 0 3px 0 rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .08); transition: filter .07s ease, border-color .1s ease; }
+  .adj-card:hover { filter: brightness(1.16); border-color: rgba(125, 255, 224, .85); }
+  .adj-card:active { transform: translateY(1px); }
+  .adj-card .adj-ic { flex: none; font-size: 30px; line-height: 1; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5)); }
+  .adj-card .adj-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .adj-card .adj-name { font-size: 14px; font-weight: 900; color: #ffe9a8; line-height: 1.2; }
+  .adj-card .adj-desc { font-size: 11px; font-weight: 700; color: #bff3ea; line-height: 1.35; }
+  .adj-tip { font-size: 10.5px; font-weight: 800; color: #9dffe6; }
   .buff.lives { color: #ff9aa8; border-color: rgba(255, 130, 150, .55); background: rgba(255, 110, 130, .14); }
   .buff.lives.low { color: #ff5a6e; border-color: rgba(255, 90, 110, .8); background: rgba(255, 60, 90, .22); }
   .buff.advstage { color: #ffe08a; border-color: rgba(255, 214, 102, .55); background: rgba(255, 214, 102, .14); }
@@ -1359,9 +1372,9 @@
   const RAMBO_ARC_UPGRADED_DEG = 180;  // 升级三选一「蓝波·攻击范围」后扩大到 180°
   const HEROES = [
     {
-      id: 'assassin', name: '蓝波', icon: '😠', cost: 0,
+      id: 'assassin', name: '战狼', icon: '😠', cost: 0,
       short: '红头带怒脸；只会攻击朝向前方 90° 范围内的巡逻兵，撞击斩杀 1 血敌人连斩加分',
-      skill: '只会攻击朝向（行进方向）前方 ' + RAMBO_ARC_DEG + '° 扇形范围内的巡逻兵/猎犬：头部接近（约 1.8 格内）自动挥刀刺杀，造成 1 点伤害；升级三选一拿到「蓝波·攻击范围」后扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵）；4 秒内连续斩杀触发连斩，第 2 连斩起每次额外 +15 分',
+      skill: '只会攻击朝向（行进方向）前方 ' + RAMBO_ARC_DEG + '° 扇形范围内的巡逻兵/猎犬：头部接近（约 1.8 格内）自动挥刀刺杀，造成 1 点伤害；升级三选一拿到「战狼·攻击范围」后扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵）；4 秒内连续斩杀触发连斩，第 2 连斩起每次额外 +15 分',
     },
     {
       id: 'commander', name: '指挥官', icon: '🎖️', cost: HERO_GEM_COST,
@@ -1379,6 +1392,16 @@
       skill: '初始没有射击能力（必须拾取狙击枪才能开火）；开火间隔初始 2 秒，每次拾取狙击枪 −0.3 秒（最低 0.3 秒），可叠加。专属冰蓝色高速弹（16 格/秒）与专属射击 / 命中音效',
     },
   ];
+  // ====================== 副官系统 ======================
+  // 已去掉选角色的系统：固定以「战狼」出战；其他英雄（指挥官 / 爆破鬼才 / 神枪手）改为「副官」——
+  // 玩家升到 6 / 12 / 18 级时，升级三选一里必然有一个「获得副官」选项，选中后从还没获得的英雄里选一位，获得其能力（本次冒险内永久生效）；
+  // 每位英雄的副官只能获得一次（已获得的不再出现），三名副官都获得后该选项不再出现。
+  const ADJ_HEROES = ['commander', 'demolition', 'sharpshooter']; // 可作为副官的英雄（战狼之外的 3 位）
+  const ADJ_LEVELS = [6, 12, 18];                                // 升到这些等级时三选一必然出现「获得副官」
+  function adjAvailableHeroes(a) { const have = (a && Array.isArray(a.adj)) ? a.adj : []; return ADJ_HEROES.filter(id => have.indexOf(id) < 0); }
+  function hasAdjutant(id) { return !!(G.adjutants && G.adjutants.indexOf(id) >= 0); }
+  // 该英雄能力是否生效：出战英雄本身（战狼），或已获得对应的副官
+  function hasHeroSkill(id) { return G.hero === id || hasAdjutant(id); }
   const HERO_CHAIN_WINDOW = 4000;   // 刺客：连斩有效窗口（ms）
   const HERO_CHAIN_BONUS = 15;      // 刺客：第 2 连斩起每次额外加分（第 N 连斩 +15×(N−1)）
   const ASSASSIN_STRIKE_RANGE = 1.8; // 刺客近身刺杀触发距离（格：头部到巡逻兵中心；相邻格 1 格、对角格 1.41 格都算“接近”，隔一格 2 格不算）
@@ -2285,7 +2308,8 @@
     newBest: false,
     runResult: null,  // 本局结算的排名变化信息（lbRecordRun 的返回值）
     // ---- 英雄系统 ----
-    hero: DEFAULT_HERO,  // 本局出战英雄 id：assassin（默认）/ commander / demolition / sharpshooter
+    hero: DEFAULT_HERO,  // 本局出战英雄 id：固定为 assassin（战狼）
+    adjutants: [],    // 已获得的副官英雄 id 列表（升级三选一「获得副官」获得；本次冒险内永久生效）
     rescueProgress: 0,   // 指挥官技能计数：本局营救的人质数（每 4 个额外发现 1 个特殊人质）
     cmdSpecialBag: null, // 指挥官技能：特殊人质伪随机袋（×2 / 工程师 / 铁头 / 减速 轮换不重复）
     chain: 0,            // 刺客：当前连斩数
@@ -2432,7 +2456,7 @@
   }
   // 指挥官：每营救 4 个人质，额外在地图上发现 1 个特殊人质（受“最多 4 个我方有利物”名额限制）
   function heroRescueHook(count) {
-    if (G.hero !== 'commander') return;
+    if (!hasHeroSkill('commander')) return;
     for (let k = 0; k < count; k++) {
       G.rescueProgress += 1;
       if (G.rescueProgress % 4 === 0) {
@@ -3361,22 +3385,18 @@
     const adv = !!G.advRun;
     const idx = Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0));
     const group = SUBS[idx].group;
-    let unlockedHero = null;
     rescueRemainingHostages(); // 先把地图上剩余的人质自动救下并折算积分，再累计进本关成绩
+    // 已去掉选角色系统：通关地图不再解锁 / 提示新角色
     if (adv) {
       advCommitStageClear(idx); // 冒险模式：累计统计并保存下一关进度（下一关继承本关结束时的部队）
-      if (SUBS[idx].sub === CHAPTER_SUB_COUNT - 1) unlockedHero = unlockHeroByScene(group); // 通关一张地图（下篇）→ 解锁新角色
     } else if (linked) {
       markChapterLinkedCleared(group);
-      unlockedHero = unlockHeroByScene(group);
     } else {
       recordChapterBossKill();
-      if (SUBS[idx].sub === CHAPTER_SUB_COUNT - 1) unlockedHero = unlockHeroByScene(group);
     }
     G.assault = null; G.cam = null; G.boss = null; G.bossWarn = null;
     G.cutscene = null; G.dialogue = null; G.awaitInput = false;
-    G.chapterClearInfo = { idx, linked, group, adv, advEnd: adv && idx >= SUBS.length - 1, praise: pickPraiseEmojis(4),
-      newHero: unlockedHero ? { id: unlockedHero.id, name: unlockedHero.name, icon: unlockedHero.icon } : null };
+    G.chapterClearInfo = { idx, linked, group, adv, advEnd: adv && idx >= SUBS.length - 1, praise: pickPraiseEmojis(4), newHero: null };
     runLogEvent('chapter_clear', { chapter: idx, linked, group, score: G.score, bossKills: G.bossKills, squad: G.snake.length });
     runLogFinalize();
     // 胜利撤离演出 → 胜利喝彩特效 → 结算面板（chapterclear）
@@ -3577,8 +3597,8 @@
     G.gunRecoil = null;
     G.pShots = [];
     G.shotFx = [];
-    // 英雄系统：读取当前选择的出战角色（开始游戏后在角色选择界面选择；未解锁则回退默认刺客）
-    G.hero = lbCurrentHero();
+    // 已去掉选角色系统：固定出战英雄「战狼」
+    G.hero = DEFAULT_HERO;
     G.lastBossCenter = null;
     G.vflyT = 0; G.vflyTarget = null; G.vflyFrom = null; G.vflyExit = null;
     G.rescueProgress = 0;
@@ -3602,7 +3622,7 @@
     G.t2Defeated = false;
     G.bossKills = 0;
     G.items = [];
-    G.itemTimer = (G.hero === 'demolition' ? DEMO_ITEM_FIRST : ITEM_FIRST_SPAWN) * growthItemGapScale();
+    G.itemTimer = (hasHeroSkill('demolition') ? DEMO_ITEM_FIRST : ITEM_FIRST_SPAWN) * growthItemGapScale();
     G.bombFx = null;
     G.rocket = false;
     G.rocketShot = null;
@@ -3642,7 +3662,7 @@
   }
   function advNew() {
     return { v: 1, stage: 0, lives: ADV_LIVES_MAX, squad: 0, cleared: false, kills: 0, rescued: 0, score: 0, deaths: 0, bossKills: 0,
-      xp: 0, lvups: 0, b: {}, u: { towerHostage: false }, rescueAcc: 0, vets: 0 };
+      xp: 0, lvups: 0, b: {}, u: { towerHostage: false }, rescueAcc: 0, vets: 0, adj: [] };
   }
   function advLoad() {
     try {
@@ -3660,6 +3680,7 @@
         a.xp = Math.max(0, v.xp | 0); a.lvups = Math.max(0, v.lvups | 0); a.rescueAcc = Math.max(0, Math.min(4, v.rescueAcc | 0));
         if (v.b && typeof v.b === 'object') { for (const id of BOOST_IDS) { const lv = Math.max(0, Math.min(boostMaxLv(id), v.b[id] | 0)); if (lv > 0) a.b[id] = lv; } }
         a.u = { towerHostage: !!(v.u && v.u.towerHostage) };
+        a.adj = Array.isArray(v.adj) ? v.adj.filter(id => ADJ_HEROES.indexOf(id) >= 0) : []; // 已获得的副官
         if (a.cleared) { a.stage = SUBS.length - 1; a.squad = 0; a.vets = 0; }
         return a;
       }
@@ -3701,7 +3722,7 @@
     double_up:    { icon: '👯', name: '老兵人质强化',  desc: '发现「升级人质」的几率提升，且解救任何人质额外 +1 兵', base: 1, unit: n => '升级人质概率 +' + n.c + '% · 人质额外 +' + n.e + ' 兵' },
     rescue_plus:  { icon: '🤗', name: '人质号召',      desc: '每营救 5 个人质，额外获得 1 个人质', base: 1,  unit: n => '每 5 人额外 +' + n + ' 人质' },
     block_timer:  { icon: '🛡️', name: '铁头护盾',      desc: '每 15 秒获得 1 次格挡', base: 1,  unit: n => '每 15 秒 +' + n + ' 格挡' },
-    rambo_arc:    { icon: '💢', name: '蓝波·攻击范围',  desc: '蓝波的攻击朝向范围从 ' + RAMBO_ARC_DEG + '° 扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°', base: 0, unit: () => '范围扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°' },
+    rambo_arc:    { icon: '💢', name: '战狼·攻击范围',  desc: '战狼的攻击朝向范围从 ' + RAMBO_ARC_DEG + '° 扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°', base: 0, unit: () => '范围扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°' },
   };
   const BOOST_UNIQUES = {
     squad4:       { icon: '🪖', name: '部队数立刻 +4', desc: '立即增加 4 名士兵' },
@@ -3775,14 +3796,18 @@
     if (!u.towerHostage) cands.push({ id: 'towerHostage', w: 26 });            // 击败塔获得 1 人质：获得后不再出现
     // 极端情况（能力全部满级且一次性选项已拿完）：用一次性选项补足 3 个
     if (cands.length < 3) cands.push({ id: 'life1', w: 1 }, { id: 'squad4', w: 1 });
-    // 按权重不放回抽取 3 个不重复选项
+    // 玩家升到 6 / 12 / 18 级时：三选一必然有一个「获得副官」选项（还有未获得的副官时才出现；三名副官都获得后不再出现）
+    const forceAdj = ADJ_LEVELS.indexOf(a.lvups | 0) >= 0 && adjAvailableHeroes(a).length > 0;
+    // 按权重不放回抽取（正常情况下抽 3 个；出现副官时抽 2 个 + 副官，保证副官必然在三个选项里）
     const out = [];
-    while (out.length < 3 && cands.length) {
+    const need = forceAdj ? 2 : 3;
+    while (out.length < need && cands.length) {
       let total = 0; for (const c of cands) total += c.w;
       let r = Math.random() * total, pick = 0;
       for (let i = 0; i < cands.length; i++) { r -= cands[i].w; if (r <= 0) { pick = i; break; } pick = i; }
       out.push(cands[pick].id); cands.splice(pick, 1);
     }
+    if (forceAdj) out.splice(Math.min(1, out.length), 0, 'adjutant'); // 副官放在三个选项的中间
     return out;
   }
   function openLevelUp() {
@@ -3812,6 +3837,16 @@
     if (G.state !== 'levelup') return false;
     const a = advLoad() || advNew();
     const hp = currentHeadPixel();
+    if (id === 'adjutant') {
+      // 获得副官：弹出副官选择（从还没获得的英雄里选一位，获得其能力；已获得的不会再出现）
+      const avail = adjAvailableHeroes(a);
+      if (!avail.length) { finishLevelUpFlow(); return true; }
+      G.adjChoices = avail;
+      G.state = 'adjselect';
+      sfx('powerup');
+      renderOverlay();
+      return true;
+    }
     if (id === 'squad4') {
       addSoldiersToTail(4);
       addFloater(hp.x, hp.y - 22, '🪖 部队数 +4！', '#9dffe6');
@@ -3832,14 +3867,53 @@
     }
     advSave(a);
     sfx('double');
+    finishLevelUpFlow();
+    return true;
+  }
+  // 升级三选一的统一收尾：还有待处理的升级就继续弹三选一，否则回到战斗
+  function finishLevelUpFlow() {
     G.levelupChoices = null;
-    if ((G.pendingLevelUps || 0) > 0) { openLevelUp(); return true; }
+    G.adjChoices = null;
+    if ((G.pendingLevelUps || 0) > 0) { openLevelUp(); return; }
     G.state = 'playing';
     G.awaitInput = !!G.levelupPrevAwait;
     G.levelupPrevAwait = false;
     renderOverlay();
     updateHUD();
+  }
+  // 选择副官：把该英雄的能力加入本次冒险（永久生效，跨关保留），然后继续升级流程
+  function chooseAdjutant(heroId) {
+    if (G.state !== 'adjselect') return false;
+    if (ADJ_HEROES.indexOf(heroId) < 0) return false;
+    const a = advLoad() || advNew();
+    a.adj = Array.isArray(a.adj) ? a.adj : [];
+    if (a.adj.indexOf(heroId) >= 0) return false;
+    a.adj.push(heroId);
+    advSave(a);
+    G.adjutants = a.adj.slice();
+    const h = heroById(heroId);
+    const hp = currentHeadPixel();
+    addFloater(hp.x, hp.y - 22, h.icon + ' 副官：' + h.name, '#ffe066');
+    burstAt(hp.x, hp.y, ['#ffe066', '#9dffe6', '#ffd166', '#ffffff'], 22, 1.1);
+    sfx('double');
+    finishLevelUpFlow();
     return true;
+  }
+  // 副官选择浮窗：列出还没获得的英雄（图标 = 英雄形象 + 名字 + 能力简介）
+  function adjSelectHtml() {
+    const ids = G.adjChoices || [];
+    const cards = ids.map((id, i) => {
+      const h = heroById(id);
+      return `<button type="button" class="adj-card" id="ovAdj_${i}">
+        <span class="adj-ic">${h.icon}</span>
+        <span class="adj-main"><span class="adj-name">${escHtml(h.name)}</span><span class="adj-desc">${escHtml(h.short || '')}</span></span>
+      </button>`;
+    }).join('');
+    return `<div class="lu-float adj-float" role="dialog" aria-label="选择副官">
+      <div class="lu-head">🎖 获得副官 · 选一位</div>
+      <div class="adj-cards">${cards}</div>
+      <div class="adj-tip">副官能力在本次冒险内永久生效</div>
+    </div>`;
   }
   // 每 15 秒获得格挡（能力「铁头护盾」）
   function updateBoosts(dt) {
@@ -3952,6 +4026,7 @@
     ensureAudio();
     ui.view = 'main'; ui.toast = null;
     G.best = lbMyBest();
+    G.adjutants = (a && Array.isArray(a.adj)) ? a.adj.slice() : []; // 继承已获得的副官
     resetBoard(ch.theme);
     // 继承上一关结束时的部队状态（人数）；新冒险 / 从第一章重来时用默认初始部队
     G.advInherited = a.squad > 0;
@@ -4072,15 +4147,9 @@
   }
   // 开始游戏后：当有多个角色可以选择时，先选择一次出战角色；只有一个角色时直接开始
   function beginGameStart(target) {
+    // 已去掉选角色系统：不再进入角色选择界面，固定以「战狼」出战并直接开始
     G.pendingStart = target;
-    const unlocked = unlockedHeroes();
-    if (unlocked.length > 1) {
-      G.state = 'heroselect';
-      renderOverlay();
-      updateHUD();
-      return;
-    }
-    if (!heroUnlocked(LB.hero)) LB.hero = DEFAULT_HERO;
+    LB.hero = DEFAULT_HERO;
     executePendingStart();
   }
   function executePendingStart() {
@@ -4113,6 +4182,7 @@
     ui.view = 'main';
     ui.toast = null;
     G.best = lbMyBest();
+    G.adjutants = [];
     resetBoard('arena'); // 无尽模式 = 竞技场地图
     G.mode = 'endless'; G.level = 0;
     G.chapterIdx = -1;
@@ -4181,6 +4251,7 @@
     ui.view = 'main';
     ui.toast = null;
     G.best = lbMyBest();
+    G.adjutants = []; // 教学关不使用副官
     resetBoard('training'); // 教学关场景：训练场
     G.mode = 'level';
     G.level = idx;
@@ -6612,7 +6683,7 @@
       const item = G.items.splice(itemIdx, 1)[0];
       if (item.kind === 'bomb') {
         // 普通英雄 → 自己失去一半部队（可被铁头格挡）并立刻爆炸；爆破鬼才 → 照常减半但带在身上延迟 5 秒爆炸
-        if (G.hero === 'demolition') pickupBombCarried(nx, ny);
+        if (hasHeroSkill('demolition')) pickupBombCarried(nx, ny);
         else triggerBomb(nx, ny);
         if (G.state !== 'playing') return;
       } else if (item.kind === 'gun') {
@@ -7631,7 +7702,7 @@
   }
   // 狙击枪射击间隔：普通英雄 0.48 秒/发；神枪手初始 2 秒/发，每拾取一次狙击枪 −0.3 秒（最低 0.3 秒）
   function shootIntervalMs() {
-    if (G.hero !== 'sharpshooter') return SHOOT_INTERVAL;
+    if (!hasHeroSkill('sharpshooter')) return SHOOT_INTERVAL;
     const stacks = Math.max(0, G.gunStacks || 0);
     return Math.max(SHARPSHOOTER_MIN_INTERVAL, SHARPSHOOTER_INTERVAL - Math.max(0, stacks - 1) * SHARPSHOOTER_STEP);
   }
@@ -7663,7 +7734,7 @@
         const len = Math.hypot(dx, dy) || 1;
         dx /= len; dy /= len;
         const mx = p.x + dx * r * 1.72, my = p.y + dy * r * 1.72; // 枪口 = 这名士兵的头顶
-        const ice = G.hero === 'sharpshooter';                  // 神枪手：专属冰蓝高速弹
+        const ice = hasHeroSkill('sharpshooter');             // 神枪手（或副官）：专属冰蓝高速弹
         const spd = (ice ? SHARPSHOOTER_SHOOT_SPEED : SHOOT_SPEED) * CELL;
         G.pShots.push({
           x: mx, y: my,
@@ -7739,7 +7810,7 @@
       return G.levelItemBag.pop();
     }
     // 权重：基础概率（爆破鬼才更容易出炸药包）；冒险能力与道具有关时：已获得未满级 → 该道具权重 ×2（额外刷新概率）；相关能力全部满级 → 不再刷新
-    const ws = { bomb: G.hero === 'demolition' ? 0.50 : 0.34, gun: G.hero === 'demolition' ? 0.25 : 0.33, rocket: G.hero === 'demolition' ? 0.25 : 0.33 };
+    const ws = { bomb: hasHeroSkill('demolition') ? 0.50 : 0.34, gun: hasHeroSkill('demolition') ? 0.25 : 0.33, rocket: hasHeroSkill('demolition') ? 0.25 : 0.33 };
     let total = 0;
     for (const k of ITEM_KINDS) {
       const f = itemBoostFactor(k);
@@ -7785,7 +7856,7 @@
       if (G.mode === 'level' && (G.level === 3 || G.level === 4)) {
         G.itemTimer = (4200 + Math.random() * 2200) * growthItemGapScale() * boostItemGapScale(); // 教学关 3/4：4.2~6.4 秒（再乘成长速度倍率）
       } else {
-        G.itemTimer = (G.hero === 'demolition'
+        G.itemTimer = (hasHeroSkill('demolition')
           ? DEMO_ITEM_MIN + Math.random() * DEMO_ITEM_VAR
           : ITEM_SPAWN_MIN + Math.random() * ITEM_SPAWN_VAR) * growthItemGapScale() * boostItemGapScale(); // 能力「道具发现加速」缩短刷新间隔
       }
@@ -14050,14 +14121,17 @@
       parts.push(`<span class="buff advstage" title="当前关卡（共 ${SUBS.length} 关，每一关继承上一关结束时的部队）">${CHAPTERS[subH.group].icon} ${subH.code} ${subH.label} · ${subH.idx + 1}/${SUBS.length}</span>`);
     }
     const heroDef = heroById(G.hero);
-    if (G.hero === 'commander') parts.push(`<span class="buff hero" title="指挥官：每营救 4 个人质，额外发现 1 个特殊人质">${heroDef.icon} ${G.rescueProgress % 4}/4</span>`);
-    else parts.push(`<span class="buff hero" title="出战英雄：${escHtml(heroDef.name)}">${heroDef.icon}</span>`);
-    if (G.hero === 'assassin' && G.chain > 0) parts.push(`<span class="buff chain" title="蓝波连斩层数">🗡️ ×${G.chain}</span>`);
+    parts.push(`<span class="buff hero" title="出战英雄：${escHtml(heroDef.name)}">${heroDef.icon}</span>`);
+    if (hasHeroSkill('commander')) parts.push(`<span class="buff hero" title="副官·指挥官：每营救 4 个人质，额外发现 1 个特殊人质">🎖️ ${G.rescueProgress % 4}/4</span>`);
+    if (hasAdjutant('demolition')) parts.push(`<span class="buff adj" title="副官·爆破鬼才：炸药包刷新更快，拾取后带在身上 5 秒后引爆（不伤我方）">💣</span>`);
+    if (hasAdjutant('sharpshooter')) parts.push(`<span class="buff adj" title="副官·神枪手：狙击枪射速更快、专属冰蓝高速弹">🎯</span>`);
+    if (G.hero === 'assassin' && G.chain > 0) parts.push(`<span class="buff chain" title="战狼连斩层数">🗡️ ×${G.chain}</span>`);
     if (G.carriedBomb) parts.push(`<span class="buff bombdelay" title="身上的炸弹倒计时">💣 ${(Math.max(0, G.carriedBomb.t) / 1000).toFixed(1)}s</span>`);
     if (G.permSlow > 0) parts.push(`<span class="buff perm" title="永久减速层数">🐌 ×${G.permSlow}</span>`);
     if (G.slowMs > 0) parts.push(`<span class="buff slow" title="减速敌人剩余时间（敌方单位/炮塔射速/堡垒技能/敌方子弹变慢，我方不受影响）">🐢 ${(Math.ceil(G.slowMs / 100) / 10).toFixed(1)}s</span>`);
     if (G.elasticMs > 0) parts.push(`<span class="buff elastic" title="弹性墙剩余时间（可拆雷）">🧱 ${(Math.ceil(G.elasticMs / 100) / 10).toFixed(1)}s</span>`);
-    if (G.ammo > 0) parts.push(`<span class="buff shoot${G.hero === 'sharpshooter' ? ' ice' : ''}" title="狙击枪可发射次数${G.hero === 'sharpshooter' ? ' / 射击间隔' : ''}">🎯 ×${G.ammo}${G.hero === 'sharpshooter' ? ` ${(shootIntervalMs() / 1000).toFixed(1)}s` : ''}</span>`);
+    const sharpSkill = hasHeroSkill('sharpshooter');
+    if (G.ammo > 0) parts.push(`<span class="buff shoot${sharpSkill ? ' ice' : ''}" title="狙击枪可发射次数${sharpSkill ? ' / 射击间隔' : ''}">🎯 ×${G.ammo}${sharpSkill ? ` ${(shootIntervalMs() / 1000).toFixed(1)}s` : ''}</span>`);
     if (G.rocket) parts.push(`<span class="buff rocket" title="火箭筒存量">🚀 ×1</span>`);
     const hd = G.snake[0];
     if (hd && isLake(hd.x, hd.y)) parts.push(`<span class="buff lake" title="湖泊减速中">💧</span>`);
@@ -14226,7 +14300,7 @@
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：月光森林章节 600 分刷新（第一只 15 血、强化形态 25 血）；其他地图 600 分刷新（第一只 20 血、强化形态 30 血）；4×4 · 刷新前先全屏警报；击败后再获得 600+100×轮次 分刷新下一轮；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“普通兵每人 1 发、老兵每人 2 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br><b>老兵</b>：部队有效人数（老兵计 2）超过 15 后，拯救人质不再新增士兵，而是从第一名士兵（队首）开始把一名士兵升级为老兵——老兵有 2 点生命（受到 2 点伤害才阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队；原 ×2 人质变为「升级人质」：把当前部队全部变成老兵<br>铁头：吃下时按当前兵力（部队有效人数）获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>角色系统</b>：默认角色蓝波（红头带怒脸，原刺客）；每通关一张地图（场景）解锁一个新角色：月光森林→指挥官、黄沙荒漠→爆破鬼才、熔岩火山→神枪手。每次开始游戏后（有多个角色可选时）在角色选择界面选择一次出战角色，本次冒险内生效。四位英雄有各自的表情形象：指挥官（正常·大檐军帽墨镜）、蓝波（愤怒·红头带怒脸）、爆破鬼才（疯狂·护目镜狂笑）、神枪手（冷静·银发瞄准镜）。指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（升级人质 / 工程师 / 铁头 / 减速 轮换不重复）；蓝波：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「蓝波·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：<b>初始没有射击能力</b>，拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通英雄 30 格/秒）和专属射击 / 命中音效<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷升级人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“普通兵每人 1 发、老兵每人 2 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br><b>老兵</b>：部队有效人数（老兵计 2）超过 15 后，拯救人质不再新增士兵，而是从第一名士兵（队首）开始把一名士兵升级为老兵——老兵有 2 点生命（受到 2 点伤害才阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队；原 ×2 人质变为「升级人质」：把当前部队全部变成老兵<br>铁头：吃下时按当前兵力（部队有效人数）获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>出战英雄：战狼</b>（红头带怒脸，默认且唯一的出战英雄，已去掉选角色系统）。战狼：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「战狼·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）。<b>副官</b>：玩家升到 6 / 12 / 18 级时，升级三选一里必有一个「获得副官」选项——选择一位英雄获得其能力（本次冒险内永久生效）：指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（升级人质 / 工程师 / 铁头 / 减速 轮换不重复）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通 30 格/秒）和专属射击 / 命中音效。每位英雄的副官只能获得一次（已获得的不再出现），三名副官都获得后「获得副官」选项不再出现<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷升级人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   // ====================== 主界面美术素材（内联 SVG：金币 / 钻石 / 宝箱 / 各章节浮空岛插画） ======================
@@ -14888,6 +14962,16 @@
           <span class="lu-fx">${boostShortEffect(id, next)}</span>
         </button>`;
       }
+      if (id === 'adjutant') {
+        const avail = adjAvailableHeroes(a);
+        const firstH = avail.length ? heroById(avail[0]) : null;
+        return `<button type="button" class="lu-card adj" id="ovBoost_${i}">
+          <span class="lu-ic">${firstH ? firstH.icon : '🎖️'}</span>
+          <span class="lu-name">获得副官</span>
+          <span class="lu-lv">副官</span>
+          <span class="lu-fx">选一名英雄能力</span>
+        </button>`;
+      }
       const u = BOOST_UNIQUES[id] || { icon: '✨', name: id, desc: '' };
       const shortFx = id === 'squad4' ? '部队 +4' : (id === 'life1' ? '生命 +1' : (id === 'towerHostage' ? '击毁塔 +1 人质' : ''));
       return `<button type="button" class="lu-card unique" id="ovBoost_${i}">
@@ -14917,7 +15001,7 @@
       return;
     }
     overlay.classList.remove('hidden');
-    overlay.classList.toggle('lu-mode', G.state === 'levelup');
+    overlay.classList.toggle('lu-mode', G.state === 'levelup' || G.state === 'adjselect');
     overlay.classList.toggle('title-mode', G.state === 'ready' && ui.view === 'title'); // 主界面 = 以 loading 界面为全屏背景
 
     if (G.state === 'ready') {
@@ -14948,6 +15032,8 @@
       overlay.innerHTML = chapterClearHtml();
     } else if (G.state === 'levelup') {
       overlay.innerHTML = levelUpHtml();
+    } else if (G.state === 'adjselect') {
+      overlay.innerHTML = adjSelectHtml();
     } else if (G.state === 'heroselect') {
       overlay.innerHTML = heroSelectHtml();
     }
@@ -15212,6 +15298,14 @@
           applyLevelUpChoice(G.levelupChoices[i]);
         });
       }
+    } else if (G.state === 'adjselect') {
+      for (let i = 0; i < (G.adjChoices || []).length; i++) {
+        onEl('ovAdj_' + i, (ev) => {
+          if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+          ensureAudio();
+          chooseAdjutant(G.adjChoices[i]);
+        });
+      }
     } else if (G.state === 'heroselect') {
       for (const h of HEROES) {
         onEl('ovHeroPick_' + h.id, (ev) => {
@@ -15248,6 +15342,14 @@
       if (k === '1' || k === '2' || k === '3') {
         const c = (G.levelupChoices || [])[+k - 1];
         if (c) applyLevelUpChoice(c.id);
+      }
+      return;
+    }
+    // 副官选择：按 1 / 2 / 3 选择对应副官
+    if (G.state === 'adjselect') {
+      if (k === '1' || k === '2' || k === '3') {
+        const id = (G.adjChoices || [])[+k - 1];
+        if (id) chooseAdjutant(id);
       }
       return;
     }
