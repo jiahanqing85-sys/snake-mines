@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v76'; // v76: hero renamed 战狼 (was 蓝波); hero-select system removed (always 战狼, no unlock messages); new adjutant system — at levels 6/12/18 the level-up 3-choice always offers 「获得副官」 (hero icon) letting the player pick one remaining hero (指挥官/爆破鬼才/神枪手) whose ability is gained for the adventure; already-obtained heroes no longer appear, option disappears after all 3
+const CACHE = 'snake-squad-pwa-v77'; // v77: victory 2.5s squad cheer before plane; boss-death 0.8s full-screen FX; plane never flies backwards; emoji icons for level-up cards; ad revive (1/chapter) + ad life restore (3/chapter); level-up adjutant card is a direct random hero pick (no sub-panel); sharpshooter adjutant = auto-snipe nearest enemy every 3s for 1 dmg; volcano lava sea floods top/bottom 0-3 by score in 3-1 (3 at boss), inherits 3 and floods left/right 0-2 by score in 3-2
 const ASSETS = [
   './snake-mines.html',
   './index.html',

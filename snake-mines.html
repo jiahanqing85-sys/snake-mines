@@ -1388,8 +1388,8 @@
     },
     {
       id: 'sharpshooter', name: '神枪手', icon: '🎯', cost: HERO_GEM_COST,
-      short: '初始没有射击能力；拾取狙击枪后 2 秒 1 发，每次拾取射速提升',
-      skill: '初始没有射击能力（必须拾取狙击枪才能开火）；开火间隔初始 2 秒，每次拾取狙击枪 −0.3 秒（最低 0.3 秒），可叠加。专属冰蓝色高速弹（16 格/秒）与专属射击 / 命中音效',
+      short: '副官：每 3 秒锁定距离最近的敌人，对其造成 1 点伤害',
+      skill: '获得后每 3 秒自动锁定距离自己最近的一个敌人（塔 / 巡逻兵 / Boss），对其造成 1 点伤害（无视护甲）',
     },
   ];
   // ====================== 副官系统 ======================
@@ -1397,7 +1397,8 @@
   // 玩家升到 6 / 12 / 18 级时，升级三选一里必然有一个「获得副官」选项，选中后从还没获得的英雄里选一位，获得其能力（本次冒险内永久生效）；
   // 每位英雄的副官只能获得一次（已获得的不再出现），三名副官都获得后该选项不再出现。
   const ADJ_HEROES = ['commander', 'demolition', 'sharpshooter']; // 可作为副官的英雄（战狼之外的 3 位）
-  const ADJ_LEVELS = [6, 12, 18];                                // 升到这些等级时三选一必然出现「获得副官」
+  const ADJ_LEVELS = [6, 12, 18];                                // 升到这些等级时三选一必然出现一张「副官」选项卡（随机一位还没获得的英雄，选中直接获得）
+  const ADJ_SHORT_FX = { commander: '每 4 人质 +特殊人质', demolition: '炸药包随身引爆', sharpshooter: '每 3 秒狙击最近敌人' }; // 副官选项卡上的简短效果
   function adjAvailableHeroes(a) { const have = (a && Array.isArray(a.adj)) ? a.adj : []; return ADJ_HEROES.filter(id => have.indexOf(id) < 0); }
   function hasAdjutant(id) { return !!(G.adjutants && G.adjutants.indexOf(id) >= 0); }
   // 该英雄能力是否生效：出战英雄本身（战狼），或已获得对应的副官
@@ -1460,6 +1461,7 @@
   const VFLY_OUT_START = VFLY_IN_MS + VFLY_BOARD_MS; // 1850ms 起飞机飞走
   const VFLY_OUT_MS = 950;          // 飞机飞走时长
   const VFLY_TOTAL = VFLY_OUT_START + VFLY_OUT_MS;   // 2800ms 后进入胜利喝彩特效与结算
+  const VCHEER_MS = 2500;           // 战斗胜利后：部队先在原地欢呼 2.5 秒（VCHEER），运输机再出现接走部队
   const SCENE_HERO_UNLOCK = ['commander', 'demolition', 'sharpshooter']; // 通关第 1/2/3 张地图（月光森林/黄沙荒漠/熔岩火山）分别解锁的角色
   // ---- 火海（火焰塔烧到草丛） ----
   const BURN_BUSH_MS = 6500;        // 草丛被点燃后火海持续时间
@@ -1530,7 +1532,8 @@
   const VOLCANO_ERUPT_PATCH_MIN = 2, VOLCANO_ERUPT_PATCH_VAR = 1;   // 每波 2~3 块小区域
   const VOLCANO_LAVA_TICK = 500;         // 站在岩浆上每 0.5 秒 −1 兵（铁头可挡）
   const VOLCANO_RING_MAX = 3;            // 外围岩浆海最多吞噬 3 圈
-  const VOLCANO_RING_MS = 150000;        // 未到第二个堡垒时：约 150 秒内纵向/横向逐步涨满 3 圈
+  const VOLCANO_RING_MS = 150000;        // （旧规则已废弃：改为按玩家获取分数上涨）
+  const VOLCANO_SCORE_SPAN = 600;        // 岩浆海随分数上涨：0→600 分（首个 Boss 刷新门槛）涨到本阶段最大（上篇上下 0~3 格；下篇左右 0~2 格）
   const VOLCANO_POOL_R_MIN = 1.3, VOLCANO_POOL_R_MAX = 1.8; // 喷发岩浆池：圆形半径（格）
   const VOLCANO_BURN_TICK = 800;         // 外围岩浆海里的敌人/小怪/人质：每 0.8 秒 −1 血（按血量直到死亡）
   // ---- 沙漠地图专属：蝎子王（Boss，代替堡垒 1；Boss 2 为加强版）----
@@ -2233,6 +2236,11 @@
     pendingStart: null,  // 标题界面点「新游戏 / 继续游戏」后待执行的开始目标：{ type:'tutorial', level } | { type:'adv', stage, a }
     lastBossCenter: null, // 最近一次击败 Boss 的位置（画布像素坐标，含墙偏移）：关卡胜利后飞机飞到这里接走部队
     vflyT: 0,            // 胜利撤离演出计时：清场 → 部队变胜利表情 → 飞机飞到 Boss 位置 → 部队登机 → 飞机飞走
+    vcheerT: 0,          // 战斗胜利欢呼计时（ms）：部队先在原地欢呼 2.5 秒，运输机才出现
+    vcheerSpawnT: 0,     // 胜利欢呼期间：飘出喝彩文字 / 彩纸的间隔计时
+    bossDeathFx: null,   // Boss 被击败时的全屏特效：{ t, dur, x, y }（约 0.8 秒）
+    adjShots: [],        // 副官·神枪手自动狙击的弹道特效：{ x0, y0, x1, y1, t, dur }
+    sharpAdjT: 0,        // 副官·神枪手：下一次自动狙击的计时（每 3 秒一次）
     vflyTarget: null,    // 撤离飞机悬停点（Boss 位置）
     vflyFrom: null,      // 飞机入场起点（画布外）
     vflyExit: null,      // 飞机飞走终点（画布外）
@@ -3347,6 +3355,21 @@
     G.dialogue = null;
     G.awaitInput = false;
   }
+  // 战斗胜利后的演出流程：① 部队原地欢呼 2.5 秒（不立刻出飞机）→ ② 运输机飞入、部队登机、飞走 → ③ 结算面板
+  function beginVictorySequence(next) {
+    rescueRemainingHostages(); // 地图上剩余人质自动获救并折算积分
+    clearBattleEnemiesForVictory();
+    G.squadExtracted = false;  // 部队还在战场上欢呼（等飞机来）
+    G.victoryNext = next;
+    G.vcheerT = VCHEER_MS;
+    G.vcheerSpawnT = 0;
+    G.state = 'victorycheer';
+    renderOverlay(); // 演出期间隐藏结算遮罩
+    updateHUD();
+  }
+  function skipVictoryCheer() {
+    if (G.state === 'victorycheer') beginVictoryExtraction(G.victoryNext || 'levelclear');
+  }
   function beginVictoryExtraction(next) {
     rescueRemainingHostages(); // 兜底：其它入口进入胜利演出时也先救下剩余人质
     clearBattleEnemiesForVictory();
@@ -3399,8 +3422,8 @@
     G.chapterClearInfo = { idx, linked, group, adv, advEnd: adv && idx >= SUBS.length - 1, praise: pickPraiseEmojis(4), newHero: null };
     runLogEvent('chapter_clear', { chapter: idx, linked, group, score: G.score, bossKills: G.bossKills, squad: G.snake.length });
     runLogFinalize();
-    // 胜利撤离演出 → 胜利喝彩特效 → 结算面板（chapterclear）
-    beginVictoryExtraction('chapterclear');
+    // 部队欢呼 2.5 秒 → 胜利撤离演出（飞机） → 结算面板（chapterclear）
+    beginVictorySequence('chapterclear');
   }
   // ---- 无尽模式 = 竞技场地图：按分数获得段位评分 ----
   const ARENA_KEY = 'snake-squad-arena-v1';
@@ -3601,6 +3624,7 @@
     G.hero = DEFAULT_HERO;
     G.lastBossCenter = null;
     G.vflyT = 0; G.vflyTarget = null; G.vflyFrom = null; G.vflyExit = null;
+    G.vcheerT = 0; G.vcheerSpawnT = 0; G.bossDeathFx = null; G.adjShots = []; G.sharpAdjT = 0;
     G.rescueProgress = 0;
     G.cmdSpecialBag = null;
     G.chain = 0;
@@ -3647,6 +3671,8 @@
   //  · 全部 6 关通关后游戏结束（通关结算面板）。
   const ADV_KEY = 'snake-squad-adventure-v1';
   const ADV_LIVES_MAX = 3; // 初始 / 每次重新开始的生命数
+  const AD_REVIVE_PER_CHAPTER = 1; // 每章「看广告复活」次数上限（失败后可用：返还本次阵亡扣掉的 1 条命并重开本关）
+  const AD_LIFE_PER_CHAPTER = 3;   // 每章「看广告恢复生命」次数上限（生命耗尽时可用：恢复 1 条生命）
   // 自动存档（每次关卡开始时写入）：记录当前应该继续的关卡（教学关 or 冒险关）
   const RUN_KEY = 'snake-squad-run-checkpoint-v1';
   function runCheckpointLoad() { try { const v = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return (v && v.v === 1) ? v : null; } catch (e) { return null; } }
@@ -3662,7 +3688,7 @@
   }
   function advNew() {
     return { v: 1, stage: 0, lives: ADV_LIVES_MAX, squad: 0, cleared: false, kills: 0, rescued: 0, score: 0, deaths: 0, bossKills: 0,
-      xp: 0, lvups: 0, b: {}, u: { towerHostage: false }, rescueAcc: 0, vets: 0, adj: [] };
+      xp: 0, lvups: 0, b: {}, u: { towerHostage: false }, rescueAcc: 0, vets: 0, adj: [], adRevive: [0, 0, 0], adLife: [0, 0, 0] };
   }
   function advLoad() {
     try {
@@ -3681,6 +3707,9 @@
         if (v.b && typeof v.b === 'object') { for (const id of BOOST_IDS) { const lv = Math.max(0, Math.min(boostMaxLv(id), v.b[id] | 0)); if (lv > 0) a.b[id] = lv; } }
         a.u = { towerHostage: !!(v.u && v.u.towerHostage) };
         a.adj = Array.isArray(v.adj) ? v.adj.filter(id => ADJ_HEROES.indexOf(id) >= 0) : []; // 已获得的副官
+        // 每章广告次数（按章节 group 0/1/2 记录已使用次数）
+        a.adRevive = [0, 1, 2].map(gi => Math.max(0, Math.min(AD_REVIVE_PER_CHAPTER, Array.isArray(v.adRevive) ? (v.adRevive[gi] | 0) : 0)));
+        a.adLife = [0, 1, 2].map(gi => Math.max(0, Math.min(AD_LIFE_PER_CHAPTER, Array.isArray(v.adLife) ? (v.adLife[gi] | 0) : 0)));
         if (a.cleared) { a.stage = SUBS.length - 1; a.squad = 0; a.vets = 0; }
         return a;
       }
@@ -3693,6 +3722,15 @@
   function livesText(n) {
     n = Math.max(0, n | 0);
     return n > 0 ? ('❤️'.repeat(n) + ' ×' + n) : '💔 ×0';
+  }
+  // 当前所在的章节 group（0=月光森林 / 1=黄沙荒漠 / 2=熔岩火山）：广告次数按章节分别计数
+  function chapterGroupNow() { const idx = Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0)); return SUBS[idx].group; }
+  // 本章剩余广告次数：kind = 'revive'（看广告复活，每章 1 次）| 'life'（看广告恢复生命，每章 3 次）
+  function adLeftThisChapter(kind, a) {
+    a = a || advLoad() || advNew();
+    const g = chapterGroupNow();
+    if (kind === 'revive') return Math.max(0, AD_REVIVE_PER_CHAPTER - (((a.adRevive || [])[g]) | 0));
+    return Math.max(0, AD_LIFE_PER_CHAPTER - (((a.adLife || [])[g]) | 0));
   }
   // 失败面板：用 ❤️ / 🤍 图形表示剩余生命（不放在按钮文字里）
   function livesHeartsHtml(n) {
@@ -3713,16 +3751,16 @@
   const BOOST_ITEM = { gun_ammo: 'gun', rocket_dmg: 'rocket', rocket_range: 'rocket', bomb_up: 'bomb' };
   const ITEM_KIND_LABEL = { gun: '🎯 狙击枪', rocket: '🚀 火箭筒', bomb: '💣 炸药包' };
   const BOOST_META = {
-    gun_ammo:     { icon: '🎯', name: '枪械弹药 +2',   desc: '拾取狙击枪时，全军每人子弹额外 +2 发', base: 2,  unit: n => '子弹 +' + n + ' 发' },
+    gun_ammo:     { icon: '🔫', name: '枪械弹药 +2',   desc: '拾取狙击枪时，全军每人子弹额外 +2 发', base: 2,  unit: n => '子弹 +' + n + ' 发' },
     rocket_dmg:   { icon: '🚀', name: '火箭伤害 +1',   desc: '火箭弹爆炸伤害 +1', base: 1,  unit: n => '伤害 +' + n },
     rocket_range: { icon: '👀', name: '火箭射程 +1',   desc: '靠近敌人自动发射的距离 +1 格', base: 1,  unit: n => '射程 +' + n + ' 格' },
     item_speed:   { icon: '🤩', name: '道具发现加速',  desc: '发现道具的速度提升（刷新间隔缩短 10%）', base: 10, unit: n => '速度 +' + n + '%' },
     score_up:     { icon: '🤑', name: '分数加速 +15%', desc: '获得的分数 +15%', base: 15, unit: n => '分数 +' + n + '%' },
-    bomb_up:      { icon: '💣', name: '爆破强化',      desc: '炸弹伤害 +1，爆炸范围扩大 20%', base: 1,  unit: n => '伤害 +' + n.d + ' · 范围 +' + n.r + '%' },
-    double_up:    { icon: '👯', name: '老兵人质强化',  desc: '发现「升级人质」的几率提升，且解救任何人质额外 +1 兵', base: 1, unit: n => '升级人质概率 +' + n.c + '% · 人质额外 +' + n.e + ' 兵' },
+    bomb_up:      { icon: '💥', name: '爆破强化',      desc: '炸弹伤害 +1，爆炸范围扩大 20%', base: 1,  unit: n => '伤害 +' + n.d + ' · 范围 +' + n.r + '%' },
+    double_up:    { icon: '💂', name: '老兵人质强化',  desc: '发现「升级人质」的几率提升，且解救任何人质额外 +1 兵', base: 1, unit: n => '升级人质概率 +' + n.c + '% · 人质额外 +' + n.e + ' 兵' },
     rescue_plus:  { icon: '🤗', name: '人质号召',      desc: '每营救 5 个人质，额外获得 1 个人质', base: 1,  unit: n => '每 5 人额外 +' + n + ' 人质' },
     block_timer:  { icon: '🛡️', name: '铁头护盾',      desc: '每 15 秒获得 1 次格挡', base: 1,  unit: n => '每 15 秒 +' + n + ' 格挡' },
-    rambo_arc:    { icon: '💢', name: '战狼·攻击范围',  desc: '战狼的攻击朝向范围从 ' + RAMBO_ARC_DEG + '° 扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°', base: 0, unit: () => '范围扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°' },
+    rambo_arc:    { icon: '😤', name: '战狼·攻击范围',  desc: '战狼的攻击朝向范围从 ' + RAMBO_ARC_DEG + '° 扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°', base: 0, unit: () => '范围扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°' },
   };
   const BOOST_UNIQUES = {
     squad4:       { icon: '🪖', name: '部队数立刻 +4', desc: '立即增加 4 名士兵' },
@@ -3796,8 +3834,10 @@
     if (!u.towerHostage) cands.push({ id: 'towerHostage', w: 26 });            // 击败塔获得 1 人质：获得后不再出现
     // 极端情况（能力全部满级且一次性选项已拿完）：用一次性选项补足 3 个
     if (cands.length < 3) cands.push({ id: 'life1', w: 1 }, { id: 'squad4', w: 1 });
-    // 玩家升到 6 / 12 / 18 级时：三选一必然有一个「获得副官」选项（还有未获得的副官时才出现；三名副官都获得后不再出现）
-    const forceAdj = ADJ_LEVELS.indexOf(a.lvups | 0) >= 0 && adjAvailableHeroes(a).length > 0;
+    // 玩家升到 6 / 12 / 18 级时：三选一必然有一张「副官」选项卡——直接从还没获得的英雄里随机抽一位（不再弹二级选择窗，选中即获得）
+    const adjAvail = adjAvailableHeroes(a);
+    const forceAdj = ADJ_LEVELS.indexOf(a.lvups | 0) >= 0 && adjAvail.length > 0;
+    const adjPick = forceAdj ? adjAvail[(Math.random() * adjAvail.length) | 0] : null;
     // 按权重不放回抽取（正常情况下抽 3 个；出现副官时抽 2 个 + 副官，保证副官必然在三个选项里）
     const out = [];
     const need = forceAdj ? 2 : 3;
@@ -3807,7 +3847,7 @@
       for (let i = 0; i < cands.length; i++) { r -= cands[i].w; if (r <= 0) { pick = i; break; } pick = i; }
       out.push(cands[pick].id); cands.splice(pick, 1);
     }
-    if (forceAdj) out.splice(Math.min(1, out.length), 0, 'adjutant'); // 副官放在三个选项的中间
+    if (forceAdj) out.splice(Math.min(1, out.length), 0, 'adj:' + adjPick); // 副官放在三个选项的中间
     return out;
   }
   function openLevelUp() {
@@ -3837,14 +3877,20 @@
     if (G.state !== 'levelup') return false;
     const a = advLoad() || advNew();
     const hp = currentHeadPixel();
-    if (id === 'adjutant') {
-      // 获得副官：弹出副官选择（从还没获得的英雄里选一位，获得其能力；已获得的不会再出现）
-      const avail = adjAvailableHeroes(a);
-      if (!avail.length) { finishLevelUpFlow(); return true; }
-      G.adjChoices = avail;
-      G.state = 'adjselect';
-      sfx('powerup');
-      renderOverlay();
+    if (typeof id === 'string' && id.indexOf('adj:') === 0) {
+      // 副官选项：选中即直接获得该英雄的能力（不再弹二级选择窗）
+      const heroId = id.slice(4);
+      if (ADJ_HEROES.indexOf(heroId) >= 0) {
+        a.adj = Array.isArray(a.adj) ? a.adj : [];
+        if (a.adj.indexOf(heroId) < 0) a.adj.push(heroId);
+        advSave(a);
+        G.adjutants = a.adj.slice();
+        const h = heroById(heroId);
+        addFloater(hp.x, hp.y - 22, h.icon + ' 副官：' + h.name, '#ffe066');
+        burstAt(hp.x, hp.y, ['#ffe066', '#9dffe6', '#ffd166', '#ffffff'], 22, 1.1);
+        sfx('double');
+      }
+      finishLevelUpFlow();
       return true;
     }
     if (id === 'squad4') {
@@ -3873,7 +3919,6 @@
   // 升级三选一的统一收尾：还有待处理的升级就继续弹三选一，否则回到战斗
   function finishLevelUpFlow() {
     G.levelupChoices = null;
-    G.adjChoices = null;
     if ((G.pendingLevelUps || 0) > 0) { openLevelUp(); return; }
     G.state = 'playing';
     G.awaitInput = !!G.levelupPrevAwait;
@@ -3881,39 +3926,80 @@
     renderOverlay();
     updateHUD();
   }
-  // 选择副官：把该英雄的能力加入本次冒险（永久生效，跨关保留），然后继续升级流程
-  function chooseAdjutant(heroId) {
-    if (G.state !== 'adjselect') return false;
-    if (ADJ_HEROES.indexOf(heroId) < 0) return false;
-    const a = advLoad() || advNew();
-    a.adj = Array.isArray(a.adj) ? a.adj : [];
-    if (a.adj.indexOf(heroId) >= 0) return false;
-    a.adj.push(heroId);
-    advSave(a);
-    G.adjutants = a.adj.slice();
-    const h = heroById(heroId);
+  // ====================== 副官能力 ======================
+  // 副官·神枪手：每 3 秒自动锁定距离自己（队首）最近的一个敌人，对其造成 1 点伤害（无视护甲）
+  const ADJ_SNIPE_INTERVAL_MS = 3000;
+  function findNearestEnemyForAdjutant() {
     const hp = currentHeadPixel();
-    addFloater(hp.x, hp.y - 22, h.icon + ' 副官：' + h.name, '#ffe066');
-    burstAt(hp.x, hp.y, ['#ffe066', '#9dffe6', '#ffd166', '#ffffff'], 22, 1.1);
-    sfx('double');
-    finishLevelUpFlow();
+    let best = null, bd = Infinity;
+    const consider = (x, y, kind, ref) => { const d = Math.hypot(x - hp.x, y - hp.y); if (d < bd) { bd = d; best = { kind, ref, x, y }; } };
+    for (const e of G.enemies) if (e.state === 'active') consider((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL, 'enemy', e);
+    for (const r of G.roamers) if (r.state === 'active') consider((r.x + 0.5) * CELL, (r.y + 0.5) * CELL, 'roamer', r);
+    const b = G.boss; if (b && b.state === 'active' && !bossInvincible(b)) { const c = bossCenterPixel(b); consider(c.x, c.y, 'boss', b); }
+    return best;
+  }
+  function fireAdjutantSnipe() {
+    const tgt = findNearestEnemyForAdjutant();
+    if (!tgt) return false;
+    const hp = currentHeadPixel();
+    if (!G.adjShots) G.adjShots = [];
+    G.adjShots.push({ x0: hp.x, y0: hp.y, x1: tgt.x, y1: tgt.y, t: 0, dur: 340 }); // 冰蓝狙击弹道
+    burstAt(tgt.x, tgt.y, ['#bfe8ff', '#ffffff', '#7dffe0'], 10, 1.0);
+    if (tgt.kind === 'enemy') {
+      const ref = tgt.ref;
+      if (!G.enemies.includes(ref)) return true;
+      ref.hp -= 1;
+      ref.flash = Math.max(ref.flash || 0, 160);
+      const px = (ref.x + ENEMY_SIZE / 2) * CELL;
+      addFloater(px, ref.y * CELL + 2, '−1 血', '#bfe8ff');
+      if (ref.hp <= 0) {
+        G.enemies.splice(G.enemies.indexOf(ref), 1);
+        addScore(50, { noXp: !!ref.noXp });
+        G.shake = Math.max(G.shake, 6);
+        G.shock = { x: px, y: tgt.y, t: 0 };
+        spawnUnitDeathFx('tower', px, tgt.y);
+        runLogEvent('kill', { target: 'tower', method: 'adj_snipe', squad: G.snake.length, score: G.score });
+        burstAt(px, tgt.y, ['#bfe8ff', '#ffffff', '#7dffe0', '#ffd166'], 30, 1.25);
+        addFloater(px, tgt.y - 12, '狙杀! +50', '#bfe8ff');
+        registerKill();
+        boostOnTowerKilled(px, tgt.y);
+        sfx('kill');
+      } else sfx('snipe');
+    } else if (tgt.kind === 'roamer') {
+      const ref = tgt.ref;
+      if (!G.roamers.includes(ref)) return true;
+      ref.hp -= 1;
+      if (ref.hp <= 0) {
+        const pts = roamerScore(ref);
+        G.roamers.splice(G.roamers.indexOf(ref), 1);
+        registerKill();
+        addScore(pts, { noXp: !!ref.noXp });
+        burstAt(tgt.x, tgt.y, ['#bfe8ff', '#ffffff', '#7dffe0', '#ffd166'], 20, 1.1);
+        addFloater(tgt.x, ref.y * CELL + 6, '狙杀' + roamerName(ref) + '! +' + pts, '#bfe8ff');
+        sfx('kill');
+      } else sfx('snipe');
+    } else if (tgt.kind === 'boss') {
+      const b = tgt.ref;
+      if (G.boss !== b) return true;
+      b.hp = Math.max(0, b.hp - 1);
+      enemyHitReact(b, 170);
+      addFloater(tgt.x - 42, b.y * CELL + 44, '−1 血', '#bfe8ff');
+      if (b.hp <= 0) defeatBoss(b, 'shot');
+      else sfx('snipe');
+    }
+    updateHUD();
     return true;
   }
-  // 副官选择浮窗：列出还没获得的英雄（图标 = 英雄形象 + 名字 + 能力简介）
-  function adjSelectHtml() {
-    const ids = G.adjChoices || [];
-    const cards = ids.map((id, i) => {
-      const h = heroById(id);
-      return `<button type="button" class="adj-card" id="ovAdj_${i}">
-        <span class="adj-ic">${h.icon}</span>
-        <span class="adj-main"><span class="adj-name">${escHtml(h.name)}</span><span class="adj-desc">${escHtml(h.short || '')}</span></span>
-      </button>`;
-    }).join('');
-    return `<div class="lu-float adj-float" role="dialog" aria-label="选择副官">
-      <div class="lu-head">🎖 获得副官 · 选一位</div>
-      <div class="adj-cards">${cards}</div>
-      <div class="adj-tip">副官能力在本次冒险内永久生效</div>
-    </div>`;
+  function updateAdjutants(dt) {
+    if (!G.advRun) return;
+    if (hasAdjutant('sharpshooter')) {
+      // 副官·神枪手：每 3 秒锁定最近的敌人进行一次狙击
+      G.sharpAdjT = (G.sharpAdjT || 0) + dt;
+      if (G.sharpAdjT >= ADJ_SNIPE_INTERVAL_MS) {
+        if (fireAdjutantSnipe()) G.sharpAdjT = 0;
+        else G.sharpAdjT = ADJ_SNIPE_INTERVAL_MS - 200; // 场上暂时没有目标：0.2 秒后再找
+      }
+    }
   }
   // 每 15 秒获得格挡（能力「铁头护盾」）
   function updateBoosts(dt) {
@@ -4037,6 +4123,8 @@
     G.chapterLinked = false;
     G.advRun = true;
     if (sub.sub === CHAPTER_SUB_COUNT - 1) applyChapterPhase2Start(); // 下篇 = 原来一整章的第二阶段（Boss 为强化形态 boss2）
+    // 火山地图 · 下篇（3-2）：继承上篇的岩浆海淹没进度——上下已淹没 3 格；左右随后随分数淹没 0~2 格
+    if (ch.theme === 'volcano' && sub.sub === CHAPTER_SUB_COUNT - 1) G.lavaDepth = { top: VOLCANO_RING_MAX, bottom: VOLCANO_RING_MAX, left: 0, right: 0 };
     G.sandTimer = SAND_FIRST_DELAY + Math.random() * 4000;
     G.lavaTimer = VOLCANO_ERUPT_FIRST + Math.random() * 1800;
     a.stage = i; a.cleared = false;
@@ -4386,8 +4474,8 @@
     runLogEvent('level_clear', { level: i, score: G.score, rescued: G.rescued, kills: G.kills, squad: squadEnd });
     runLogFinalize();
     if (G.lastRunSummary) G.lastRunSummary.playMs = playMs;
-    // 胜利撤离演出 → 胜利喝彩特效 → 结算面板（levelclear）
-    beginVictoryExtraction('levelclear');
+    // 部队欢呼 2.5 秒 → 胜利撤离演出（飞机） → 结算面板（levelclear）
+    beginVictorySequence('levelclear');
   }
   // ---- 过关喝彩：礼花 + 喝彩文字（在演出计时内循环触发） ----
   const VICTORY_COLORS = ['#ffd166', '#7dffe0', '#7dff9a', '#ff8a3c', '#ff5f9e', '#b9f58f', '#8fc7ff', '#ffffff'];
@@ -5751,6 +5839,7 @@
     runLogEvent('boss_kill', { tier: wasTier, mode, kills: G.bossKills, score: G.score, nextBossScore: G.nextBossScore, squad: G.snake.length });
     // 每次击败堡垒：获取分数效率提高 20%（×1.2，可叠加）
     G.scoreMult = Math.round((G.scoreMult || 1) * BOSS_SCORE_MULT * 100) / 100;
+    G.bossDeathFx = { t: 0, dur: 800, x: WALL + bcx, y: WALL + bcy }; // Boss 死亡全屏特效（约 0.8 秒；全屏坐标含墙偏移）
     G.shake = 22;
     G.shock = { x: bcx, y: bcy, t: 0 };
     spawnUnitDeathFx('boss', bcx, bcy);
@@ -5893,7 +5982,7 @@
   // 第一个堡垒：累计达到 600 分刷新；之后每轮：击败上一轮堡垒后再获得 600 + 100×轮次 分刷新下一个堡垒
   function startBossEvent(tier) {
     tier = tier === 2 ? 2 : 1;
-    if (tier === 2) volcanoMaxOut(); // 第二个堡垒出现：火山外围岩浆海涨到最大 3 圈
+    volcanoMaxOut(); // Boss（堡垒）出现：本阶段外围岩浆海涨到最大（上篇：上下 3 格；下篇：左右 2 格）
     G.bossSpawned = true;
     G.bossStage = Math.max(G.bossStage || 0, tier);
     const bx = BOSS_X, by = BOSS_Y;
@@ -7702,7 +7791,7 @@
   }
   // 狙击枪射击间隔：普通英雄 0.48 秒/发；神枪手初始 2 秒/发，每拾取一次狙击枪 −0.3 秒（最低 0.3 秒）
   function shootIntervalMs() {
-    if (!hasHeroSkill('sharpshooter')) return SHOOT_INTERVAL;
+    if (G.hero !== 'sharpshooter') return SHOOT_INTERVAL; // 固定战狼：狙击枪始终按普通间隔（神枪手效果改为副官自动狙击）
     const stacks = Math.max(0, G.gunStacks || 0);
     return Math.max(SHARPSHOOTER_MIN_INTERVAL, SHARPSHOOTER_INTERVAL - Math.max(0, stacks - 1) * SHARPSHOOTER_STEP);
   }
@@ -7734,7 +7823,7 @@
         const len = Math.hypot(dx, dy) || 1;
         dx /= len; dy /= len;
         const mx = p.x + dx * r * 1.72, my = p.y + dy * r * 1.72; // 枪口 = 这名士兵的头顶
-        const ice = hasHeroSkill('sharpshooter');             // 神枪手（或副官）：专属冰蓝高速弹
+        const ice = G.hero === 'sharpshooter';                  // 神枪手专属冰蓝高速弹（固定战狼，不触发）
         const spd = (ice ? SHARPSHOOTER_SHOOT_SPEED : SHOOT_SPEED) * CELL;
         G.pShots.push({
           x: mx, y: my,
@@ -8219,6 +8308,8 @@
       G.rocketFx.t += dt;
       if (G.rocketFx.t > 380) G.rocketFx = null;
     }
+    if (G.bossDeathFx) { G.bossDeathFx.t += dt; if (G.bossDeathFx.t > G.bossDeathFx.dur) G.bossDeathFx = null; } // Boss 死亡全屏特效计时（约 0.8 秒）
+    if (G.adjShots && G.adjShots.length) { for (let i = G.adjShots.length - 1; i >= 0; i--) { G.adjShots[i].t += dt; if (G.adjShots[i].t >= G.adjShots[i].dur) G.adjShots.splice(i, 1); } }
     if (G.flashFx) {
       G.flashFx.t += dt;
       if (G.flashFx.t > G.flashFx.dur) G.flashFx = null;
@@ -8395,6 +8486,7 @@
           if (!cutNow && G.state === 'playing') updateSandstorm(wdt);
           if (!cutNow && G.state === 'playing') updateVolcano(wdt);
           if (!cutNow && G.state === 'playing') updateBoosts(wdt);
+          if (!cutNow && G.state === 'playing') updateAdjutants(wdt);
           if (G.state === 'playing') updateBullets(sdt);   // 敌方子弹（含蝎王尖刺）被减速
           if (G.state === 'playing') updateShooting(wdt);  // 我方射击与狙击弹不受减速影响
         }
@@ -8429,6 +8521,17 @@
         renderOverlay();
         updateHUD();
       }
+    } else if (G.state === 'victorycheer') {
+      // 战斗胜利 · 部队欢呼：原地欢呼 2.5 秒（胜利表情 + 蹦跳 + 喝彩文字 / 彩纸），播完运输机才出现
+      G.vcheerT -= dt;
+      G.vcheerSpawnT -= dt;
+      if (G.vcheerSpawnT <= 0) {
+        G.vcheerSpawnT = 230;
+        spawnVictoryCheer();
+        const cx = SIZE_W * (0.18 + Math.random() * 0.64), cy = SIZE_H * (0.28 + Math.random() * 0.36);
+        burstAt(cx, cy, VICTORY_COLORS, 12, 1.0);
+      }
+      if (G.vcheerT <= 0) beginVictoryExtraction(G.victoryNext || 'levelclear');
     } else if (G.state === 'victoryfly') {
       // 胜利撤离演出：飞机飞到 Boss 位置 → 部队登机 → 飞走；结束后进入胜利喝彩特效与结算面板
       G.vflyT += dt;
@@ -10922,7 +11025,7 @@
 
   // 胜利状态（撤离演出 / 胜利喝彩 / 结算期间）：我方部队统一使用胜利表情
   function squadFaceExpr(normal) {
-    return (G.state === 'victoryfly' || G.state === 'levelwin' || G.state === 'levelclear' || G.state === 'chapterclear') ? 'victory' : normal;
+    return (G.state === 'victorycheer' || G.state === 'victoryfly' || G.state === 'levelwin' || G.state === 'levelclear' || G.state === 'chapterclear') ? 'victory' : normal;
   }
   function drawSoldier(cx, cy, r, tt, dying, idx, t, shielded, gun, vet) {
     // 老兵：头盔偏金棕色 + 粗眉 + 刀疤 + 金星徽章（2 点生命）
@@ -11330,12 +11433,17 @@
       }
       return;
     }
+    // 胜利欢呼阶段：部队原地蹦跳（欢呼 2.5 秒等运输机）
+    const cheering = G.state === 'victorycheer';
+    const hopBase = cheering ? Math.min(1, (VCHEER_MS - Math.max(0, G.vcheerT)) / 180) : 0;
     for (let i = n - 1; i >= 1; i--) {
       const tt = n === 1 ? 1 : 1 - i / (n - 1); // 0=队尾 1=队首
       const r = soldierRadiusAt(i, n);
-      drawSoldier(pts[i].x, pts[i].y, r, tt, dying, i, t, i >= n - blocks, gunOf(i), vetOf(i));
+      const hop = cheering ? Math.abs(Math.sin(t / 120 + i * 0.85)) * 7 * hopBase : 0;
+      drawSoldier(pts[i].x, pts[i].y - hop, r, tt, dying, i, t, i >= n - blocks, gunOf(i), vetOf(i));
     }
-    drawCommander(t, pts[0].x, pts[0].y, CELL * 0.5, dying, blocks >= n, gunOf(0), vetOf(0));
+    const hop0 = cheering ? Math.abs(Math.sin(t / 120)) * 8 * hopBase : 0;
+    drawCommander(t, pts[0].x, pts[0].y - hop0, CELL * 0.5, dying, blocks >= n, gunOf(0), vetOf(0));
   }
 
   // ====================== 渲染：BOSS-A ======================
@@ -11978,6 +12086,37 @@
       ctx.restore();
     }
   }
+  // 副官·神枪手：自动狙击的冰蓝弹道（从队首射向目标的快速光束 + 命中点十字准星闪光）
+  function drawAdjShots() {
+    if (!G.adjShots || !G.adjShots.length) return;
+    for (const sh of G.adjShots) {
+      const k = Math.max(0, Math.min(1, sh.t / sh.dur));
+      const a = 1 - k;
+      const dx = sh.x1 - sh.x0, dy = sh.y1 - sh.y0;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.lineCap = 'round';
+      const head = Math.min(len, len * (0.3 + 0.7 * Math.min(1, k * 2.4)));
+      const tail = Math.max(0, head - Math.max(48, len * 0.55));
+      const x0 = sh.x0 + ux * tail, y0 = sh.y0 + uy * tail, x1 = sh.x0 + ux * head, y1 = sh.y0 + uy * head;
+      ctx.shadowColor = 'rgba(120, 220, 255, 0.9)'; ctx.shadowBlur = 12;
+      ctx.strokeStyle = 'rgba(160, 228, 255, 0.85)'; ctx.lineWidth = 5.5 * a + 1;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.95 * a).toFixed(3) + ')'; ctx.lineWidth = 2.2 * a + 0.8;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      ctx.shadowBlur = 0;
+      if (k > 0.28) {
+        const r = 1 - Math.max(0, (k - 0.28) / 0.72);
+        ctx.strokeStyle = 'rgba(255, 255, 255, ' + (r * 0.9).toFixed(3) + ')'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(sh.x1, sh.y1, 6 + (1 - r) * 16, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(160, 228, 255, ' + (r * 0.9).toFixed(3) + ')';
+        ctx.beginPath(); ctx.moveTo(sh.x1 - 10 * r, sh.y1); ctx.lineTo(sh.x1 + 10 * r, sh.y1); ctx.moveTo(sh.x1, sh.y1 - 10 * r); ctx.lineTo(sh.x1, sh.y1 + 10 * r); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
   // 减速道具扩散特效：获得减速人质时从拾取点向外扩散的寒冰冲击波；减速期间战场四周浮现淡蓝寒气边框与冰晶
   function drawSlowWaves(t) {
     if (G.slowWaves && G.slowWaves.length) {
@@ -12447,20 +12586,26 @@
   }
   // 岩浆危险格（生成东西时避开）：已被吞噬的岩浆海 或 正在喷发的岩浆
   function isLavaHazard(x, y) { return isSwallowedByLava(x, y) || isEruptingLavaCell(x, y); }
-  function volcanoRingTargets() {
-    if (G.volcanoMaxed) return { top: VOLCANO_RING_MAX, bottom: VOLCANO_RING_MAX, left: VOLCANO_RING_MAX, right: VOLCANO_RING_MAX };
-    const t = G.volcanoT || 0;
-    const f = (start, span) => Math.max(0, Math.min(1, (t - start) / span));
-    // 纵向（上下两边）先涨，横向（左右两边）随后跟上；同轴两边再错开几秒，形成不规则的吞噬
-    const vStart = 26000, hStart = 42000;
-    return {
-      top: VOLCANO_RING_MAX * f(vStart, VOLCANO_RING_MS - vStart),
-      bottom: VOLCANO_RING_MAX * f(vStart + 5000, VOLCANO_RING_MS - vStart - 5000),
-      left: VOLCANO_RING_MAX * f(hStart, VOLCANO_RING_MS - hStart),
-      right: VOLCANO_RING_MAX * f(hStart + 5000, VOLCANO_RING_MS - hStart - 5000),
-    };
+  // 是否火山地图「下篇」（3-2）：全章连战模式里击败第一个 Boss 后也算下篇
+  function volcanoIsLowerSub() {
+    if (G.chapterLinked) return (G.bossKills || 0) >= 1;
+    const sub = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
+    return sub.sub === CHAPTER_SUB_COUNT - 1;
   }
-  // 第二个堡垒出现时调用：外围岩浆海锁定到最大 3 圈
+  // 火山地图 · 外围岩浆海目标深度：
+  //  · 上篇（3-1）：只淹没上下战场——随玩家获取分数从 0 涨到 3 格（600 分涨满），Boss 出现时直接为 3 格；
+  //  · 下篇（3-2）：继承上篇进度（上下已淹没 3 格），左右随玩家获取分数从 0 涨到 2 格，Boss 出现时为 2 格。
+  function volcanoRingTargets() {
+    const k = Math.max(0, Math.min(1, (G.score || 0) / VOLCANO_SCORE_SPAN)); // 分数进度 0→1（600 分封顶）
+    const maxed = !!G.volcanoMaxed; // Boss 出现后：本阶段直接涨到最大
+    if (!volcanoIsLowerSub()) {
+      const tb = maxed ? 3 : 3 * k;
+      return { top: tb, bottom: tb, left: 0, right: 0 };
+    }
+    const lr = maxed ? 2 : 2 * k;
+    return { top: VOLCANO_RING_MAX, bottom: VOLCANO_RING_MAX, left: lr, right: lr };
+  }
+  // Boss 出现时调用：外围岩浆海涨到本阶段最大（上篇：上下 3 格；下篇：左右 2 格）
   function volcanoMaxOut() {
     if (G.mapTheme !== 'volcano' || G.volcanoMaxed) return;
     G.volcanoMaxed = true;
@@ -13639,6 +13784,7 @@
     drawFireCells(t);
     drawSlashes();
     drawShotFx();
+    drawAdjShots();
     drawShellFx();
     drawRocketFx();
     drawBombFx();
@@ -13680,6 +13826,8 @@
     if (G.state === 'victoryfly') drawVictoryFly(t);
     // 过关喝彩演出：金色光晕 + 放射光线 + 飘落彩纸 + 弹性放大的「胜利!」，播完才弹结算界面
     if (G.state === 'levelwin') drawVictoryOverlay(t);
+    // Boss 死亡全屏特效（约 0.8 秒）
+    if (G.bossDeathFx) drawBossDeathFx(t);
     // 开场入场动画（飞机飞过 + 主角乘降落伞空降 + 「任务开始!」提示）
     if (G.state === 'intro') drawIntro(t);
     // 教学关剧情场景（标题卡 / 色调 / 光尘） + 等待首次操作提示 + 教官对话框（DOM）
@@ -13852,6 +14000,7 @@
     const tgt = G.vflyTarget || { x: VIEW_W / 2, y: VIEW_H * 0.42 };
     const from = G.vflyFrom || { x: -240, y: tgt.y - 80 };
     const exit = G.vflyExit || { x: VIEW_W + 280, y: tgt.y - 190 };
+    const dirSign = exit.x >= tgt.x ? 1 : -1; // 飞行方向：机头永远朝前（从右侧飞入 → 朝左飞，不会倒着飞）
     let px, py, rot = 0, alpha = 1;
     const sc = 1.32;
     if (T < VFLY_IN_MS) {
@@ -13894,8 +14043,8 @@
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(px, py);
-    ctx.rotate(rot);
-    ctx.scale(sc, sc);
+    ctx.rotate(rot * dirSign);
+    ctx.scale(sc * dirSign, sc);
     ctx.shadowColor = 'rgba(0, 0, 0, 0.5)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 10;
     const fg = ctx.createLinearGradient(0, -20, 0, 22);
     fg.addColorStop(0, '#a9bccf'); fg.addColorStop(0.55, '#63798d'); fg.addColorStop(1, '#33434f');
@@ -13939,6 +14088,50 @@
     ctx.restore();
   }
   // 过关喝彩演出：金色光晕 + 旋转放射光线 + 飘落彩纸 + 弹性放大的「胜利!」+ 副标题，末尾淡出衔接结算面板
+  // Boss 死亡全屏特效（约 0.8 秒）：全屏暖白闪光 + 从 Boss 位置扩散的金色 / 白色冲击环 + 放射光芒 + 暗角脉冲
+  function drawBossDeathFx(t) {
+    const fx = G.bossDeathFx; if (!fx) return;
+    const k = Math.max(0, Math.min(1, fx.t / fx.dur)); // 0→1
+    const fade = 1 - k;
+    const cx = fx.x, cy = fx.y;
+    ctx.save();
+    // 1) 全屏暖白闪光（开始时最亮，快速衰减）
+    ctx.fillStyle = 'rgba(255, 246, 220, ' + (0.72 * Math.pow(fade, 1.5)).toFixed(3) + ')';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    // 2) 从 Boss 位置向外扩散的金色 / 白色冲击光环（扩到覆盖全屏）
+    const Rmax = Math.hypot(VIEW_W, VIEW_H) * 1.05;
+    const R = Math.max(30, Rmax * (0.08 + 0.92 * k));
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255, 209, 102, ' + (0.9 * fade).toFixed(3) + ')';
+    ctx.lineWidth = Math.max(2, 30 * fade * fade + 2);
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.95 * fade * fade).toFixed(3) + ')';
+    ctx.lineWidth = Math.max(1.5, 14 * fade * fade + 1);
+    ctx.beginPath(); ctx.arc(cx, cy, R * 0.72, 0, Math.PI * 2); ctx.stroke();
+    // 3) 从中心射出的放射光芒
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.globalAlpha = 0.55 * fade;
+    ctx.fillStyle = '#fff3b0';
+    const rays = 20;
+    for (let i = 0; i < rays; i++) {
+      const a = i * Math.PI * 2 / rays + fx.t / 900;
+      const len = Math.min(R * 1.25, Rmax * 0.7) * (0.75 + 0.35 * Math.sin(i * 2.1 + fx.t / 80));
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a - 0.04) * len, Math.sin(a - 0.04) * len);
+      ctx.lineTo(Math.cos(a + 0.04) * len, Math.sin(a + 0.04) * len);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    // 4) 暗角脉冲（四边压暗，突出中心爆炸）
+    const vg = ctx.createRadialGradient(cx, cy, Math.min(VIEW_W, VIEW_H) * 0.25, cx, cy, Rmax * 0.8);
+    vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vg.addColorStop(1, 'rgba(40, 12, 0, ' + (0.45 * fade).toFixed(3) + ')');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.restore();
+  }
   function drawVictoryOverlay(t) {
     if (G.state !== 'levelwin') return;
     const max = G.victoryMax || VICTORY_ANIM_MS;
@@ -14089,11 +14282,11 @@
     }
     muteBtn.textContent = muted ? '🔇' : '🔊';
     pauseBtn.textContent = (G.state === 'playing' || G.state === 'intro') ? '⏸'
-      : (G.state === 'over' || G.state === 'dying' || G.state === 'levelwin' || G.state === 'levelclear' || G.state === 'chapterclear') ? '↻' : '▶';
+      : (G.state === 'over' || G.state === 'dying' || G.state === 'victorycheer' || G.state === 'levelwin' || G.state === 'levelclear' || G.state === 'chapterclear') ? '↻' : '▶';
     // 手机端：暂停/设置按钮 + 战场上的透明分数 / 兵力
     if (muteBtnM) muteBtnM.textContent = muted ? '🔇' : '🔊';
     if (pauseBtnM) pauseBtnM.textContent = (G.state === 'playing' || G.state === 'intro') ? '⏸'
-      : (G.state === 'over' || G.state === 'dying' || G.state === 'levelwin' || G.state === 'levelclear' || G.state === 'chapterclear') ? '↻' : '▶';
+      : (G.state === 'over' || G.state === 'dying' || G.state === 'victorycheer' || G.state === 'levelwin' || G.state === 'levelclear' || G.state === 'chapterclear') ? '↻' : '▶';
     // 分数栏：关卡模式显示胜利条件（进度），无尽模式显示分数
     const gi = goalInfo();
     const hudLabel = gi ? gi.label : '分数';
@@ -14124,13 +14317,13 @@
     parts.push(`<span class="buff hero" title="出战英雄：${escHtml(heroDef.name)}">${heroDef.icon}</span>`);
     if (hasHeroSkill('commander')) parts.push(`<span class="buff hero" title="副官·指挥官：每营救 4 个人质，额外发现 1 个特殊人质">🎖️ ${G.rescueProgress % 4}/4</span>`);
     if (hasAdjutant('demolition')) parts.push(`<span class="buff adj" title="副官·爆破鬼才：炸药包刷新更快，拾取后带在身上 5 秒后引爆（不伤我方）">💣</span>`);
-    if (hasAdjutant('sharpshooter')) parts.push(`<span class="buff adj" title="副官·神枪手：狙击枪射速更快、专属冰蓝高速弹">🎯</span>`);
+    if (hasAdjutant('sharpshooter')) parts.push(`<span class="buff adj" title="副官·神枪手：每 3 秒锁定距离最近的敌人，造成 1 点伤害">🎯</span>`);
     if (G.hero === 'assassin' && G.chain > 0) parts.push(`<span class="buff chain" title="战狼连斩层数">🗡️ ×${G.chain}</span>`);
     if (G.carriedBomb) parts.push(`<span class="buff bombdelay" title="身上的炸弹倒计时">💣 ${(Math.max(0, G.carriedBomb.t) / 1000).toFixed(1)}s</span>`);
     if (G.permSlow > 0) parts.push(`<span class="buff perm" title="永久减速层数">🐌 ×${G.permSlow}</span>`);
     if (G.slowMs > 0) parts.push(`<span class="buff slow" title="减速敌人剩余时间（敌方单位/炮塔射速/堡垒技能/敌方子弹变慢，我方不受影响）">🐢 ${(Math.ceil(G.slowMs / 100) / 10).toFixed(1)}s</span>`);
     if (G.elasticMs > 0) parts.push(`<span class="buff elastic" title="弹性墙剩余时间（可拆雷）">🧱 ${(Math.ceil(G.elasticMs / 100) / 10).toFixed(1)}s</span>`);
-    const sharpSkill = hasHeroSkill('sharpshooter');
+    const sharpSkill = G.hero === 'sharpshooter';
     if (G.ammo > 0) parts.push(`<span class="buff shoot${sharpSkill ? ' ice' : ''}" title="狙击枪可发射次数${sharpSkill ? ' / 射击间隔' : ''}">🎯 ×${G.ammo}${sharpSkill ? ` ${(shootIntervalMs() / 1000).toFixed(1)}s` : ''}</span>`);
     if (G.rocket) parts.push(`<span class="buff rocket" title="火箭筒存量">🚀 ×1</span>`);
     const hd = G.snake[0];
@@ -14292,7 +14485,7 @@
             <span><i class="dot gunner"></i>狙击枪（道具·限时 12 秒）：不占兵力、不加兵；全军持枪，每人从自己头上发 1 弹（≤部队数），钢板可挡</span>
             <span><i class="dot rocket"></i>火箭筒（道具·限时 12 秒）：不占兵力、不加兵；存 1 发，靠近 3×3 及以上敌人 5 格内自动发射 −4 血</span>
             <span><i class="dot ironhead"></i>铁头：按当前兵力获得等量格挡（挡 1 次即失效）</span>
-            <span><i class="dot bush"></i>草丛（丛林）：里面的东西看不见；沙漠仙人掌：像墙一样阻挡，撞上持续 −1 兵，可被炸药包炸毁；沙漠会间歇刮起局部沙尘暴（区域内能见度约 36%）；火山会间歇喷发几块小区域岩浆（先预警再喷发，踩上去持续扣兵），战场最外围会被岩浆海随时间向内吞噬（纵向先涨、横向随后，最多 3 圈；第二个堡垒出现时达到最大），被吞噬的区域不再喷发岩浆</span>
+            <span><i class="dot bush"></i>草丛（丛林）：里面的东西看不见；沙漠仙人掌：像墙一样阻挡，撞上持续 −1 兵，可被炸药包炸毁；沙漠会间歇刮起局部沙尘暴（区域内能见度约 36%）；火山会间歇喷发几块小区域岩浆（先预警再喷发，踩上去持续扣兵），火山分上下篇：上篇战场上下最外围会被岩浆海随分数向内淹没（0~3 格，Boss 出现时涨满 3 格）；下篇继承上篇进度（上下已淹 3 格），左右最外围随分数淹没 0~2 格；被吞噬的区域不再喷发岩浆</span>
             <span><i class="dot prison"></i>监狱（小概率 · 我方 3×3 · 占人质名额不占塔名额）：碰到解救 3 名人质 +3 兵 +30 分</span>
             <span><i class="dot bomb"></i>炸药包（道具·限时 12 秒）：失去一半部队（可格挡），大范围敌人 −5 血，并炸毁范围内地雷/人质/监狱</span>
             <span><i class="dot hostage"></i>道具类（炸药包 / 狙击枪 / 火箭筒）统一为限时道具：约 12 秒消失、带倒计时环、最后 3.5 秒闪烁、场景上最多同时 1 个随机刷新<br>我方有利物（人质 / 监狱 / 道具）场上最多同时 4 个</span>
@@ -14300,7 +14493,7 @@
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：月光森林章节 600 分刷新（第一只 15 血、强化形态 25 血）；其他地图 600 分刷新（第一只 20 血、强化形态 30 血）；4×4 · 刷新前先全屏警报；击败后再获得 600+100×轮次 分刷新下一轮；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“普通兵每人 1 发、老兵每人 2 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br><b>老兵</b>：部队有效人数（老兵计 2）超过 15 后，拯救人质不再新增士兵，而是从第一名士兵（队首）开始把一名士兵升级为老兵——老兵有 2 点生命（受到 2 点伤害才阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队；原 ×2 人质变为「升级人质」：把当前部队全部变成老兵<br>铁头：吃下时按当前兵力（部队有效人数）获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>出战英雄：战狼</b>（红头带怒脸，默认且唯一的出战英雄，已去掉选角色系统）。战狼：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「战狼·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）。<b>副官</b>：玩家升到 6 / 12 / 18 级时，升级三选一里必有一个「获得副官」选项——选择一位英雄获得其能力（本次冒险内永久生效）：指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（升级人质 / 工程师 / 铁头 / 减速 轮换不重复）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：拾取狙击枪后才能开火（初始 2 秒 1 发，每次拾取 −0.3 秒、最低 0.3 秒），使用专属冰蓝色高速弹（44 格/秒，普通 30 格/秒）和专属射击 / 命中音效。每位英雄的副官只能获得一次（已获得的不再出现），三名副官都获得后「获得副官」选项不再出现<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷升级人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“普通兵每人 1 发、老兵每人 2 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br><b>老兵</b>：部队有效人数（老兵计 2）超过 15 后，拯救人质不再新增士兵，而是从第一名士兵（队首）开始把一名士兵升级为老兵——老兵有 2 点生命（受到 2 点伤害才阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队；原 ×2 人质变为「升级人质」：把当前部队全部变成老兵<br>铁头：吃下时按当前兵力（部队有效人数）获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>出战英雄：战狼</b>（红头带怒脸，默认且唯一的出战英雄，已去掉选角色系统）。战狼：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「战狼·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）。<b>副官</b>：玩家升到 6 / 12 / 18 级时，升级三选一里必有一张随机的「副官」选项卡（从还没获得的英雄里随机一位，图标为英雄形象，选中即直接获得其能力，不再弹出二级选择窗；本次冒险内永久生效）：指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（升级人质 / 工程师 / 铁头 / 减速 轮换不重复）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：每 3 秒自动锁定距离最近的敌人（塔 / 巡逻兵 / Boss），对其造成 1 点伤害。每位英雄的副官只能获得一次（已获得的不再出现），三名副官都获得后不再出现副官选项<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷升级人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   // ====================== 主界面美术素材（内联 SVG：金币 / 钻石 / 宝箱 / 各章节浮空岛插画） ======================
@@ -14817,6 +15010,8 @@
       const advF = advLoad() || advNew();
       const livesLeft = advF.lives;
       const outOfLives = livesLeft <= 0;
+      const reviveLeft = adLeftThisChapter('revive', advF); // 本章剩余「看广告复活」次数（每章 1 次）
+      const lifeAdLeft = adLeftThisChapter('life', advF);   // 本章剩余「看广告恢复生命」次数（每章 3 次）
       return `
         <div class="panel over-panel level-result">
           <div class="eyebrow">STAGE FAILED · 第 ${subF.code} 节 · ${ch.name} ${subF.label}</div>
@@ -14830,9 +15025,12 @@
           </div>
           <div class="btn-stack">
             ${outOfLives
-              ? `<button type="button" class="btn btn-ad" id="ovAdRevive">📺 看广告恢复生命</button>
+              ? `${lifeAdLeft > 0
+                  ? `<button type="button" class="btn btn-ad" id="ovAdLife">📺 看广告恢复生命（${lifeAdLeft}/${AD_LIFE_PER_CHAPTER}）</button>`
+                  : (reviveLeft > 0 ? `<button type="button" class="btn btn-ad" id="ovAdRevive">📺 看广告复活（${reviveLeft}/${AD_REVIVE_PER_CHAPTER}）</button>` : '')}
             <button type="button" class="btn" id="ovAdvRestartCh1">💔 从第一章重新开始</button>`
-              : '<button type="button" class="btn btn-orange" id="ovBtn">继续挑战</button>'}
+              : `<button type="button" class="btn btn-orange" id="ovBtn">继续挑战</button>
+            ${reviveLeft > 0 ? `<button type="button" class="btn btn-ad" id="ovAdRevive">📺 看广告复活（${reviveLeft}/${AD_REVIVE_PER_CHAPTER}）</button>` : ''}`}
             <button type="button" class="btn" id="ovBackTitle">😴 休息一下</button>
           </div>
         </div>`;
@@ -14898,18 +15096,20 @@
   // 接入真实广告平台时，只需把 startPlaceholderAd / finishPlaceholderAd 换成平台的激励视频回调。
   const AD_DURATION_S = 3;
   function adHtml() {
+    const kind = (ui.ad && ui.ad.kind) || 'life';
+    const rewardTxt = kind === 'revive' ? '复活（返还本次扣掉的 1 条命）' : '恢复 1 条生命';
     return `
       <div class="panel over-panel level-result ad-panel">
         <div class="eyebrow">AD · 激励广告</div>
         <h2 class="result-title win" style="font-size:32px;letter-spacing:.06em;text-indent:.06em">📺 广告播放中…</h2>
         <div class="ad-screen"><div class="ad-screen-ic">📺</div><div class="ad-screen-txt">广告位（占位）</div></div>
         <div class="ad-bar"><i id="adFill" style="width:0%"></i></div>
-        <div class="hint">看完广告恢复 1 条生命 · 剩余 <b id="adLeft">${AD_DURATION_S}</b> 秒</div>
+        <div class="hint">看完广告${rewardTxt} · 剩余 <b id="adLeft">${AD_DURATION_S}</b> 秒</div>
       </div>`;
   }
-  function startPlaceholderAd() {
+  function startPlaceholderAd(kind) {
     if (G.state !== 'over' || ui.ad) return;
-    ui.ad = { left: AD_DURATION_S, timer: null };
+    ui.ad = { left: AD_DURATION_S, timer: null, kind: kind === 'revive' ? 'revive' : 'life' };
     renderOverlay();
     ui.ad.timer = setInterval(() => {
       if (!ui.ad) return;
@@ -14922,10 +15122,20 @@
     }, 1000);
   }
   function finishPlaceholderAd() {
+    const kind = (ui.ad && ui.ad.kind) || 'life';
     if (ui.ad && ui.ad.timer) clearInterval(ui.ad.timer);
     ui.ad = null;
-    // 广告奖励：恢复 1 条生命，然后继续本关（沿用进入本关时的部队）
+    // 记录本章已使用的广告次数：复活（每章 1 次）/ 恢复生命（每章 3 次）
     const a = advLoad() || advNew();
+    const grp = chapterGroupNow();
+    if (kind === 'revive') {
+      a.adRevive = Array.isArray(a.adRevive) ? a.adRevive : [0, 0, 0];
+      if ((a.adRevive[grp] | 0) < AD_REVIVE_PER_CHAPTER) a.adRevive[grp] = (a.adRevive[grp] | 0) + 1;
+    } else {
+      a.adLife = Array.isArray(a.adLife) ? a.adLife : [0, 0, 0];
+      if ((a.adLife[grp] | 0) < AD_LIFE_PER_CHAPTER) a.adLife[grp] = (a.adLife[grp] | 0) + 1;
+    }
+    // 广告奖励：复活 / 恢复 1 条生命（返还本次阵亡扣掉的命），然后继续本关（沿用进入本关时的部队）
     a.lives = Math.min(ADV_LIVES_MAX, (a.lives || 0) + 1);
     advSave(a);
     advRetryOrRestart();
@@ -14962,14 +15172,14 @@
           <span class="lu-fx">${boostShortEffect(id, next)}</span>
         </button>`;
       }
-      if (id === 'adjutant') {
-        const avail = adjAvailableHeroes(a);
-        const firstH = avail.length ? heroById(avail[0]) : null;
+      if (typeof id === 'string' && id.indexOf('adj:') === 0) {
+        const heroId = id.slice(4);
+        const h = heroById(heroId) || { icon: '🎖️', name: '副官' };
         return `<button type="button" class="lu-card adj" id="ovBoost_${i}">
-          <span class="lu-ic">${firstH ? firstH.icon : '🎖️'}</span>
-          <span class="lu-name">获得副官</span>
+          <span class="lu-ic">${h.icon}</span>
+          <span class="lu-name">副官·${escHtml(h.name)}</span>
           <span class="lu-lv">副官</span>
-          <span class="lu-fx">选一名英雄能力</span>
+          <span class="lu-fx">${escHtml(ADJ_SHORT_FX[heroId] || '永久获得英雄能力')}</span>
         </button>`;
       }
       const u = BOOST_UNIQUES[id] || { icon: '✨', name: id, desc: '' };
@@ -14995,13 +15205,13 @@
     hideChestPreview();
     if (G.state !== 'over' && ui.ad) { if (ui.ad.timer) clearInterval(ui.ad.timer); ui.ad = null; } // 离开失败界面：停止占位广告计时
     updateTutorialSkipBtn();
-    if (G.state === 'playing' || G.state === 'dying' || G.state === 'intro' || G.state === 'victoryfly' || G.state === 'levelwin') {
+    if (G.state === 'playing' || G.state === 'dying' || G.state === 'intro' || G.state === 'victorycheer' || G.state === 'victoryfly' || G.state === 'levelwin') {
       overlay.classList.remove('title-mode');
       overlay.classList.add('hidden');
       return;
     }
     overlay.classList.remove('hidden');
-    overlay.classList.toggle('lu-mode', G.state === 'levelup' || G.state === 'adjselect');
+    overlay.classList.toggle('lu-mode', G.state === 'levelup');
     overlay.classList.toggle('title-mode', G.state === 'ready' && ui.view === 'title'); // 主界面 = 以 loading 界面为全屏背景
 
     if (G.state === 'ready') {
@@ -15032,8 +15242,6 @@
       overlay.innerHTML = chapterClearHtml();
     } else if (G.state === 'levelup') {
       overlay.innerHTML = levelUpHtml();
-    } else if (G.state === 'adjselect') {
-      overlay.innerHTML = adjSelectHtml();
     } else if (G.state === 'heroselect') {
       overlay.innerHTML = heroSelectHtml();
     }
@@ -15244,7 +15452,8 @@
       onEl('ovBackTitle', () => { ensureAudio(); backToTitle(); });
       onEl('ovReplayLevel', () => { ensureAudio(); restartRun(); }); // 关卡失败：重来
       onEl('ovAdvRestartCh1', () => { ensureAudio(); advRestartCh1(); }); // 冒险模式：生命耗尽 → 从第一章重新开始
-      onEl('ovAdRevive', () => { ensureAudio(); startPlaceholderAd(); }); // 没有命时：看广告恢复 1 条生命
+      onEl('ovAdRevive', () => { ensureAudio(); startPlaceholderAd('revive'); }); // 失败后：看广告复活（每章 1 次，返还本次扣掉的 1 条命）
+      onEl('ovAdLife', () => { ensureAudio(); startPlaceholderAd('life'); });     // 没有命时：看广告恢复生命（每章 3 次）
       onEl('ovBackMenu', backToMenu);
       onEl('ovLevelsBack', backToLevels);
       onEl('ovLb', () => { ui.view = 'leaderboard'; ui.lbTab = LB.div; renderOverlay(); });
@@ -15298,14 +15507,6 @@
           applyLevelUpChoice(G.levelupChoices[i]);
         });
       }
-    } else if (G.state === 'adjselect') {
-      for (let i = 0; i < (G.adjChoices || []).length; i++) {
-        onEl('ovAdj_' + i, (ev) => {
-          if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
-          ensureAudio();
-          chooseAdjutant(G.adjChoices[i]);
-        });
-      }
     } else if (G.state === 'heroselect') {
       for (const h of HEROES) {
         onEl('ovHeroPick_' + h.id, (ev) => {
@@ -15345,14 +15546,6 @@
       }
       return;
     }
-    // 副官选择：按 1 / 2 / 3 选择对应副官
-    if (G.state === 'adjselect') {
-      if (k === '1' || k === '2' || k === '3') {
-        const id = (G.adjChoices || [])[+k - 1];
-        if (id) chooseAdjutant(id);
-      }
-      return;
-    }
     if (KEY_DIRS[k]) {
       e.preventDefault();
       ensureAudio();
@@ -15372,6 +15565,7 @@
       if (e.repeat) return;
       ensureAudio();
       if (G.state === 'over') restartRun();
+      else if (G.state === 'victorycheer') skipVictoryCheer(); // 跳过欢呼演出（直接让飞机出现）
       else if (G.state === 'victoryfly') skipVictoryFly(); // 跳过撤离演出
       else if (G.state === 'levelwin') { G.victoryT = 0; } // 跳过喝彩演出，直接进结算
       else if (G.state === 'levelclear') advanceLevelAfterClear();
@@ -15388,6 +15582,7 @@
       if (G.state === 'intro') skipIntro();
       else if (G.state === 'paused') resume();
       else if (G.state === 'over' && !ui.ad) restartRun();
+      else if (G.state === 'victorycheer') skipVictoryCheer();
       else if (G.state === 'victoryfly') skipVictoryFly();
       else if (G.state === 'levelwin') { G.victoryT = 0; } // 跳过喝彩演出，直接进结算
       else if (G.state === 'levelclear') advanceLevelAfterClear();
@@ -15401,7 +15596,7 @@
       return;
     }
     if (k === 'r') {
-      if (!e.repeat && G.state !== 'dying' && G.state !== 'victoryfly' && G.state !== 'levelwin' && !cutsceneActive()) {
+      if (!e.repeat && G.state !== 'dying' && G.state !== 'victorycheer' && G.state !== 'victoryfly' && G.state !== 'levelwin' && !cutsceneActive()) {
         if (G.advRun && (G.state === 'playing' || G.state === 'paused')) advGiveUp(); // 冒险模式：主动放弃本关同样消耗 1 条命
         else restartRun();
       }
@@ -15413,6 +15608,7 @@
   let touchStart = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (G.state === 'intro') skipIntro(); // 入场动画期间点一下画面＝提前开始
+    if (G.state === 'victorycheer') { skipVictoryCheer(); return; } // 欢呼演出期间点一下画面＝直接让飞机出现
     if (G.state === 'victoryfly') { skipVictoryFly(); return; } // 撤离演出期间点一下画面＝跳过演出
     if (G.state === 'levelwin') { G.victoryT = 0; return; } // 喝彩演出期间点一下画面＝跳过演出直接结算
     if (cutsceneActive()) return; // 演出不可打断：点画面不跳过
@@ -15565,6 +15761,7 @@
     else if (G.state === 'playing') pause();
     else if (G.state === 'paused') resume();
     else if (G.state === 'over' && !ui.ad) restartRun();
+    else if (G.state === 'victorycheer') skipVictoryCheer();
     else if (G.state === 'victoryfly') skipVictoryFly();
     else if (G.state === 'levelwin') { G.victoryT = 0; } // 跳过喝彩演出，直接进结算
     else if (G.state === 'levelclear') advanceLevelAfterClear();
