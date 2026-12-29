@@ -859,6 +859,15 @@
   .chap-clear-title { font-size: 16px; font-weight: 800; color: #fff; }
   .chap-clear-reward { font-size: 12px; color: #ffe08a; font-weight: 700; }
   .chap-clear-next { font-size: 12.5px; color: #9dffe6; font-weight: 800; }
+  /* 任务完成：一排夸夸表情（弹入 + 轻微浮动） */
+  .clear-praise { display: flex; align-items: center; justify-content: center; gap: 12px; margin: -6px 0 -2px; line-height: 1; }
+  .clear-praise span { display: inline-block; font-size: 36px; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .55)); transform-origin: 50% 85%;
+    animation: praisePop .5s cubic-bezier(.2, 1.7, .4, 1) both, praiseBob 1.4s ease-in-out .5s infinite; }
+  .clear-praise span:nth-child(2) { animation-delay: .09s, .59s; }
+  .clear-praise span:nth-child(3) { animation-delay: .18s, .68s; }
+  .clear-praise span:nth-child(4) { animation-delay: .27s, .77s; }
+  @keyframes praisePop { from { transform: scale(.2) rotate(-18deg); opacity: 0; } to { transform: scale(1) rotate(0deg); opacity: 1; } }
+  @keyframes praiseBob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-6px) rotate(4deg); } }
   .hero-item .unlock-btn { font-size: 11px; padding: 5px 10px; }
   .skip-tutorial-btn { display: none; position: fixed; z-index: 90; top: calc(env(safe-area-inset-top, 0px) + 8px); right: 8px;
     appearance: none; cursor: pointer; font: inherit; font-size: 11.5px; font-weight: 800; color: #fff;
@@ -3366,7 +3375,7 @@
     }
     G.assault = null; G.cam = null; G.boss = null; G.bossWarn = null;
     G.cutscene = null; G.dialogue = null; G.awaitInput = false;
-    G.chapterClearInfo = { idx, linked, group, adv, advEnd: adv && idx >= SUBS.length - 1,
+    G.chapterClearInfo = { idx, linked, group, adv, advEnd: adv && idx >= SUBS.length - 1, praise: pickPraiseEmojis(4),
       newHero: unlockedHero ? { id: unlockedHero.id, name: unlockedHero.name, icon: unlockedHero.icon } : null };
     runLogEvent('chapter_clear', { chapter: idx, linked, group, score: G.score, bossKills: G.bossKills, squad: G.snake.length });
     runLogFinalize();
@@ -14458,6 +14467,8 @@
     const idx = Math.max(0, Math.min(SUBS.length - 1, info.idx | 0));
     const sub = SUBS[idx];
     const ch = CHAPTERS[sub.group];
+    const praise = (info.praise && info.praise.length) ? info.praise : pickPraiseEmojis(4);
+    const praiseHtml = `<div class="clear-praise" aria-hidden="true">${praise.map(e => '<span>' + e + '</span>').join('')}</div>`;
     if (info.adv && !info.advEnd) {
       const nextSub = SUBS[Math.min(SUBS.length - 1, idx + 1)];
       const nextCh = CHAPTERS[nextSub.group];
@@ -14465,14 +14476,14 @@
       return `
       <div class="panel over-panel level-result chapter-clear-panel">
         <div class="eyebrow">STAGE CLEAR · 第 ${sub.code} 节 · ${ch.name} ${sub.label}</div>
-        <h2 class="result-title win">关卡通关</h2>
+        <h2 class="result-title win">任务完成</h2>
+        ${praiseHtml}
         <div class="chap-clear-title">${ch.icon} ${ch.name} · ${sub.label}</div>
         ${nh ? `<div class="chap-clear-next">🎉 攻略新场景！解锁新角色：${nh.icon} ${nh.name}（下次开始游戏可选择）</div>` : `<div class="chap-clear-next">➡ 下一关：第 ${nextSub.code} 节 · ${nextCh.name} · ${nextSub.label}</div>`}
         <div class="btn-stack">
-          <button type="button" class="btn" id="ovAdvNext">下一关 ▶</button>
-          <button type="button" class="btn" id="ovAdvRest">☕ 休息一下</button>
+          <button type="button" class="btn btn-orange" id="ovAdvNext">继续战斗</button>
+          <button type="button" class="btn" id="ovAdvRest">😴 休息一下</button>
         </div>
-        <div class="hint">休息一下：回到标题界面歇一歇，进度已自动保存，可从「继续游戏」接着玩</div>
       </div>`;
     }
     if (info.advEnd) {
@@ -14481,10 +14492,11 @@
       <div class="panel over-panel level-result chapter-clear-panel">
         <div class="eyebrow">GAME CLEAR · 全部章节通关</div>
         <h2 class="result-title win">🎉 游戏通关</h2>
+        ${praiseHtml}
         <div class="chap-clear-title">🌲 月光森林 → 🌵 黄沙荒漠 → 🌋 熔岩火山</div>
         ${info.newHero ? `<div class="chap-clear-next">🎉 攻略新场景！解锁新角色：${info.newHero.icon} ${info.newHero.name}</div>` : ''}
         <div class="chap-clear-next">🏆 恭喜！所有章节已全部通关，游戏结束！</div>
-        <div class="btn-stack"><button type="button" class="btn" id="ovChapterDone">☕ 休息一下 · 返回标题</button></div>
+        <div class="btn-stack"><button type="button" class="btn" id="ovChapterDone">😴 休息一下</button></div>
       </div>`;
     }
     if (info.linked) {
@@ -14670,6 +14682,15 @@
       </div>`;
   }
 
+  // 过关夸夸表情：任务完成时随机挑 4 个不重复的表情，排成一排夸玩家（🙌 🥳 👏 👍 🌟 🏆 💪 🎉 😎 💯 🔥 🎊）
+  const PRAISE_EMOJIS = ['🙌', '🥳', '👏', '👍', '🌟', '🏆', '💪', '🎉', '😎', '💯', '🔥', '🎊'];
+  function pickPraiseEmojis(cnt) {
+    const pool = PRAISE_EMOJIS.slice();
+    const out = [];
+    cnt = Math.min(cnt || 4, pool.length);
+    for (let k = 0; k < cnt; k++) { const i = (Math.random() * pool.length) | 0; out.push(pool[i]); pool.splice(i, 1); }
+    return out;
+  }
   // 死亡嘲讽表情：玩家阵亡时随机挑一个，放在失败原因旁边嘲笑玩家（🤣 😂 😭 😤 🐶 😱 🥦）
   const DEATH_TAUNTS = ['🥦', '🤣', '😂', '😱', '🐶', '😤', '😭'];
   function pickDeathTaunt() {
