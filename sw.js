@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v97'; // v97: touch swipe directly on the game canvas also changes direction (alongside the virtual joystick); continuous swipes allow repeated turns
+const CACHE = 'snake-squad-pwa-v98'; // v98: all dialogue texts condensed/shortened (tutorial cutscenes + chapter intro lines); dialogue box moved up to sit inside the bottom of the battlefield (no longer covers the joystick area); chapter intro dialogues keep the joystick visible/usable and don't block taps
 const ASSETS = [
   './snake-mines.html',
   './index.html',

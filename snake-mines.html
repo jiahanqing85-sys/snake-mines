@@ -226,6 +226,8 @@
   }
   .joy-wrap, .foot { transition: opacity .15s ease; }
   body.dlg-open .joy-wrap, body.dlg-open .foot { opacity: 0; visibility: hidden; pointer-events: none; }
+  /* 章节开场对白（soft）：不拦截点击（点击穿透到画布用于跳过对白 / 滑动转向） */
+  .dialogue-box.soft { pointer-events: none; }
   .battle-hud { transition: opacity .18s ease; }
   body.cs-open .battle-hud { opacity: 0; }
   .panel { text-align: center; max-width: 460px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 11px; margin: auto; }
@@ -4804,8 +4806,8 @@
   function sayQueue(lines) {
     G.dialogueQueue = (lines || []).map(l => {
       const text = Array.isArray(l) ? String(l[0]) : String(l);
-      const dur = Array.isArray(l) && l[1] ? l[1] : Math.max(2200, text.length * 100);
-      return { text, t: 0, dur };
+      const dur = Array.isArray(l) && l[1] ? l[1] : Math.max(2000, text.length * 100);
+      return { text, t: 0, dur, soft: true }; // soft：不隐藏摇杆、不拦截点击
     });
     G.dialogue = G.dialogueQueue.length ? G.dialogueQueue.shift() : null;
   }
@@ -4821,23 +4823,23 @@
   const CHAPTER_INTRO_LINES = [
     // 第一章 · 月光森林
     [
-      '总部来电：训练到此为止——从现在起就是真正的战斗了。把教官教的都用上，注意安全！',
-      '前面是月光森林：救出人质壮大队伍，提防草丛里的埋伏，击败森林深处的堡垒就能继续前进。',
+      '总部来电：训练结束，现在是真正的战斗了。注意安全！',
+      '月光森林：救人质壮大队伍，提防草丛，击败堡垒前进。',
     ],
     // 第二章 · 黄沙荒漠
     [
-      '总部来电：穿过森林就是黄沙荒漠。这里会突然刮起沙尘暴，视野变差，注意别走散。',
-      '沙漠里的仙人掌碰不得；传说深处有蝎王守着出口——击败它，才能继续前进。',
+      '总部来电：前面是黄沙荒漠，小心突然刮起的沙尘暴。',
+      '别碰仙人掌；击败深处的蝎王，才能继续前进。',
     ],
     // 第三章 · 熔岩火山
     [
-      '总部来电：前方是熔岩火山！地面会喷出岩浆，最外围的岩浆海还会随得分向内蔓延，别在岩浆上久留。',
-      '这里偶尔能找到「工程师」人质：救下他就能获得防火服，短时间无视岩浆。撑住，击败喷火堡垒！',
+      '总部来电：前方熔岩火山！小心喷发的岩浆和蔓延的岩浆海。',
+      '救下工程师可得防火服；撑住，击败喷火堡垒！',
     ],
     // 第四章 · 森林夜战
     [
-      '总部来电：天黑了——前面是森林夜战。黑暗迷雾里只看得见身边 4 格，跟紧照明弹的光！',
-      '这一带猎犬成群、火炮塔也多了，看好弟兄们。注意安全，击败堡垒，我们就能回家了！',
+      '总部来电：天黑进入森林夜战！迷雾里只看得到身边 4 格，跟紧照明弹。',
+      '这里猎犬成群、火炮塔更多，注意安全，击败堡垒！',
     ],
   ];
   // 蛇形排布 n 名士兵（队首在出生点，向右行进）
@@ -4993,8 +4995,8 @@
       G.cutscene = {
         type: 'l1', active: true, phase: 'talk0', lineIdx: 0, t: 0, phaseT: 0,
         lines: [
-          ['总部来电：搜救小队遭遇伏击，只剩你一个人了……', 1500],
-          ['先去营救地图上的人质！每救 1 人，就多 1 名新兵，一起杀出重围！', 2000],
+          ['总部来电：搜救小队遭伏击，只剩你一人了……', 1500],
+          ['快去救人质！每救 1 人，就多 1 名新兵。', 1500],
         ],
         targetRescued: LEVEL1_AUTO_RESCUE,
       };
@@ -5003,9 +5005,9 @@
       G.cutscene = {
         type: 'l2', active: true, phase: 'talk0', lineIdx: 0, t: 0, phaseT: 0,
         lines: [
-          ['增援已到！加上你救出的弟兄，10 名部队全员就位！', 1500],
-          ['前方是敌方的「塔」——占 3×3 格、4 点血，会向我们开火。', 1900],
-          ['高血量敌人一次强攻要连续消耗多名士兵——先让部队自动强攻左下角那座塔！', 2200],
+          ['增援已到！10 名部队全员就位！', 1300],
+          ['前方是敌方的「塔」：3×3 格、4 点血，会开火。', 1600],
+          ['强攻要连续耗兵——先自动强攻左下角的塔！', 1700],
         ],
         towerA: G.levelTowerA, towerB: G.levelTowerB,
       };
@@ -5015,8 +5017,8 @@
         type: 'l3', active: true, phase: 'talk0', lineIdx: 0, t: 0, phaseT: 0,
         stage: 'gun', stageT: 0, demoEnemy: null, demoTower: null,
         lines: [
-          ['穿过塔阵就是敌军补给站！救下带光环的特殊人质有额外奖励：✖2 兵力翻倍 · 🔧 弹性墙 · 🛡 格挡 · 🐢 全场减速。', 2700],
-          ['补给箱里还有特殊道具！先捡那把狙击枪试试——拿满 ' + LEVEL3_SCORE_GOAL + ' 分，补给站就归我们了！', 2300],
+          ['穿过塔阵就是补给站！特殊人质有额外奖励：✖2、🔧弹性墙、🛡格挡、🐢减速。', 2200],
+          ['先捡狙击枪试试——拿满 ' + LEVEL3_SCORE_GOAL + ' 分，补给站就归我们！', 1800],
         ],
       };
     } else if (level === 4) {
@@ -5024,8 +5026,8 @@
       G.cutscene = {
         type: 'l4', active: true, phase: 'talk', lineIdx: 0, t: 0, phaseT: 0,
         lines: [
-          ['补给站已经拿下！前方就是敌军要塞——最后的堡垒出现了！它有 ' + MINI_BOSS_HP + ' 点血，小兵照常刷新，捡道具、救特殊人质，击败它！', 3000],
-          ['注意：堡垒每次释放技能都会自损 1 点血（血量降到 3 后不再自损）——撑住，它比你先倒下！', 2700],
+          ['补给站拿下！前方是最后的堡垒——' + MINI_BOSS_HP + ' 点血，击败它！', 1700],
+          ['它每次放技能自损 1 血（降到 3 后不再自损）——撑住，它比你先倒！', 1900],
         ],
       };
     }
@@ -5083,8 +5085,8 @@
         if (G.rescued >= c.targetRescued) {
           c.phase = 'talk1'; c.phaseT = 0; c.lineIdx = 0;
           c.lines = [
-            ['干得漂亮！现在有 ' + G.snake.length + ' 个人了，增援部队正在赶来！', 1300],
-            ['避开地雷和巡逻兵，救满 ' + LEVEL1_RESCUE_GOAL + ' 名人质——我们在集合点汇合！', 2000],
+            ['干得漂亮！现在有 ' + G.snake.length + ' 人，增援正赶来！', 1300],
+            ['避开地雷和巡逻兵，救满 ' + LEVEL1_RESCUE_GOAL + ' 人——集合点汇合！', 1600],
           ];
           G.queue = [];
           return;
@@ -5120,9 +5122,9 @@
           c.phase = 'talk1'; c.phaseT = 0; c.lineIdx = 0;
           const remainTowers = G.enemies.filter(e => e.levelTower).length;
           c.lines = [
-            ['漂亮！损失 4 名士兵，攻破了一座塔！', 1300],
-            ['记住：对付高血量敌人，兵力要足够才能强攻；兵力不足时别硬撞，先救人质壮大部队！', 2300],
-            ['用剩下的 ' + G.snake.length + ' 人拆掉剩下 ' + remainTowers + ' 座塔，打开通往补给站的路！', 1900],
+            ['漂亮！损失 4 人，攻破一座塔！', 1300],
+            ['记住：兵力要够才能强攻，兵力不足先救人质！', 1700],
+            ['用剩下的 ' + G.snake.length + ' 人拆掉剩下 ' + remainTowers + ' 座塔，去补给站！', 1600],
           ];
           G.queue = [];
           return;
@@ -5191,7 +5193,7 @@
             if (alive && c.demoEnemy) G.roamers.splice(G.roamers.indexOf(c.demoEnemy), 1);
             G.pShots = []; G.ammo = 0; G.shootTimer = 0;
             c.phase = 'talkGun'; c.phaseT = 0; c.lineIdx = 0;
-            c.lines = [['获得 🎯 狙击枪！全军持枪、每人 1 发，会自动射击最近的敌人，子弹还能打掉护甲！', 2300]];
+            c.lines = [['获得 🎯 狙击枪！全军每人 1 发，自动射击最近的敌人，还能破甲！', 1800]];
             G.queue = [];
             return;
           }
@@ -5215,7 +5217,7 @@
           const alive = !!c.demoTower && G.enemies.indexOf(c.demoTower) >= 0;
           const rocketSay = () => {
             c.phase = 'talkRocket'; c.phaseT = 0; c.lineIdx = 0;
-            c.lines = [['获得 🚀 火箭筒！靠近塔或堡垒会自动发射，一炮炸掉 4 点血——对付大家伙就靠它！', 2300]];
+            c.lines = [['获得 🚀 火箭筒！靠近塔或堡垒自动发射，一炮 −4 血！', 1800]];
             G.queue = [];
           };
           if (!alive) { rocketSay(); return; }
@@ -5308,7 +5310,7 @@
     }
   }
   // 对话框 DOM 同步（教官对话框：紧贴战场正下方、与棋盘同宽；演出期间显示，不可打断）
-  let lastDlgShown = null, lastDlgTextVal = null;
+  let lastDlgShown = null, lastDlgTextVal = null, lastDlgSoft = null;
   // 重新计算对话框位置：以战场（.stage）为基准，宽度对齐棋盘，优先放在棋盘正下方；下方空间不足时贴底居中
   function placeDialogueBox() {
     if (!dialogueBoxEl || !dialogueBoxEl.style) return;
@@ -5329,7 +5331,14 @@
     dialogueBoxEl.style.right = 'auto';
     dialogueBoxEl.style.bottom = 'auto';
     const h = dialogueBoxEl.offsetHeight || 96;
-    let top = sr && sr.bottom ? Math.round(sr.bottom + 8) : Math.round(vh - h - 14);
+    let top;
+    if (sr && sr.top != null && sr.height > 40) {
+      // 文本框上移：贴在战场画面底部内侧（与棋盘同宽），不再盖住下方的摇杆区域
+      top = Math.round(sr.bottom - h - 10);
+      if (top < Math.round(sr.top + 8)) top = Math.round(sr.top + 8);
+    } else {
+      top = Math.round(vh - h - 14);
+    }
     if (top + h > vh - 10) top = Math.max(8, vh - h - 16);
     dialogueBoxEl.style.top = top + 'px';
   }
@@ -5339,10 +5348,14 @@
     const show = !!(d && G.state === 'playing');
     const text = show ? d.text : '';
     let needPlace = false;
-    if (show !== lastDlgShown) {
-      lastDlgShown = show;
-      if (dialogueBoxEl.classList) dialogueBoxEl.classList.toggle('show', show);
-      if (bodyEl && bodyEl.classList) bodyEl.classList.toggle('dlg-open', show);
+    const soft = !!(d && d.soft); // 章节开场对白：不隐藏摇杆、不拦截点击（可直接拖动/滑动/点画面跳过）
+    if (show !== lastDlgShown || soft !== lastDlgSoft) {
+      lastDlgShown = show; lastDlgSoft = soft;
+      if (dialogueBoxEl.classList) {
+        dialogueBoxEl.classList.toggle('show', show);
+        dialogueBoxEl.classList.toggle('soft', show && soft);
+      }
+      if (bodyEl && bodyEl.classList) bodyEl.classList.toggle('dlg-open', show && !soft);
       needPlace = show;
     }
     if (text !== lastDlgTextVal) {
