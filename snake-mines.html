@@ -229,21 +229,27 @@
   body.dlg-open .joy-wrap, body.dlg-open .foot { opacity: 0; visibility: hidden; pointer-events: none; }
   /* 章节开场对白（soft）：不拦截点击（点击穿透到画布用于跳过对白 / 滑动转向） */
   .dialogue-box.soft { pointer-events: none; }
-  /* 世界地图 · 切换场景提示（纯地貌 + 表情位置，不使用文字；点击任意处关闭） */
-  .travel-map { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 14px; box-sizing: border-box; background: rgba(4, 8, 16, .72); opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+  /* 场景切换演示：竖排场景缩略图（取自场景截图片段）+ 右侧向上箭头 + 我的位置（😠）移动；不可跳过，演示 2 秒 */
+  .travel-map { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 10px; box-sizing: border-box; background: rgba(4, 8, 16, .8); opacity: 0; pointer-events: none; transition: opacity .2s ease; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .travel-map.show { opacity: 1; pointer-events: auto; }
-  .tm-card { width: min(94vw, 560px); max-height: 92vh; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 8px; border-radius: 18px; box-sizing: border-box;
-    background: linear-gradient(180deg, rgba(16, 40, 44, .97), rgba(6, 16, 20, .98)); border: 1.5px solid rgba(125, 255, 224, .6); box-shadow: 0 0 0 3px rgba(255, 209, 102, .14), 0 18px 50px rgba(0, 0, 0, .65); animation: luPop .2s ease-out; }
-  .tm-svg { display: block; width: 100%; height: auto; max-height: 74vh; border-radius: 14px; }
-  .tm-spin { transform-box: fill-box; transform-origin: center; animation: tmSpin 6s linear infinite; }
-  .tm-pin { transform-box: fill-box; transform-origin: center; animation: tmBob 1s ease-in-out infinite alternate; }
-  .tm-ring { transform-box: fill-box; transform-origin: center; animation: tmPulse 1.5s ease-out infinite; }
-  .tm-ring2 { animation-delay: .55s; }
-  .tm-flow { animation: tmFlow 1s linear infinite; }
-  @keyframes tmSpin { to { transform: rotate(360deg); } }
-  @keyframes tmBob { from { transform: translateY(0); } to { transform: translateY(-6px); } }
-  @keyframes tmPulse { 0% { transform: scale(.55); opacity: .95; } 100% { transform: scale(1.55); opacity: 0; } }
-  @keyframes tmFlow { to { stroke-dashoffset: -24; } }
+  .ts-wrap { display: flex; align-items: stretch; gap: 8px; width: min(92vw, 372px); padding: 10px 10px 10px 12px; border-radius: 16px; box-sizing: border-box;
+    background: linear-gradient(180deg, rgba(24, 24, 38, .97), rgba(8, 9, 18, .98)); border: 1.5px solid rgba(255, 209, 102, .55); box-shadow: 0 0 0 3px rgba(255, 209, 102, .12), 0 18px 50px rgba(0, 0, 0, .7); animation: luPop .2s ease-out; }
+  .ts-col { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; gap: clamp(4px, .9vh, 8px); }
+  .ts-row { position: relative; height: clamp(46px, 7.4vh, 64px); border-radius: 6px; overflow: hidden; background: #23283a; box-shadow: 0 0 0 2px rgba(0, 0, 0, .4); opacity: .74; filter: saturate(.8); transition: opacity .3s ease, filter .3s ease, box-shadow .3s ease; }
+  .ts-row img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .ts-row::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .5) 0%, rgba(0, 0, 0, .12) 46%, rgba(0, 0, 0, 0) 72%); pointer-events: none; }
+  .ts-label { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); z-index: 2; font-size: clamp(13px, 2.1vh, 16px); font-weight: 900; letter-spacing: .08em; color: #fff; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, .9); white-space: nowrap; pointer-events: none; }
+  .ts-row.passed { opacity: .9; filter: none; }
+  .ts-row.locked img { filter: grayscale(.8) brightness(.5); }
+  .ts-row.locked .ts-label { opacity: .78; }
+  .ts-row.dest { opacity: 1; filter: none; box-shadow: 0 0 0 3px #ffd166, 0 0 16px rgba(255, 209, 102, .6); z-index: 3; }
+  .ts-row.dest .ts-label { color: #fff3c4; }
+  .ts-arrow { flex: 0 0 16px; display: flex; flex-direction: column; align-items: center; padding: 4px 0; box-sizing: border-box; }
+  .ts-arrow-head { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 10px solid #e8ecf5; }
+  .ts-arrow-line { flex: 1 1 auto; width: 2.5px; margin-top: 2px; border-radius: 2px; background: linear-gradient(180deg, #e8ecf5, rgba(232, 236, 245, .35)); }
+  .ts-me { position: absolute; right: 4px; top: 0; z-index: 6; width: clamp(34px, 5.2vh, 44px); height: clamp(34px, 5.2vh, 44px); pointer-events: none; transition: transform 1.05s cubic-bezier(.45, .05, .3, 1); filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .75)); will-change: transform; }
+  .ts-me span { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%; font-size: clamp(20px, 3.5vh, 28px); line-height: 1; background: radial-gradient(circle at 35% 30%, #fffdf2, #ffe9a8); box-shadow: 0 0 0 2px #ffd166, 0 0 0 4px rgba(0, 0, 0, .35); animation: tsHop .55s ease-in-out infinite alternate; }
+  @keyframes tsHop { from { transform: translateY(0) scale(1); } to { transform: translateY(-3px) scale(1.06); } }
   .battle-hud { transition: opacity .18s ease; }
   body.cs-open .battle-hud { opacity: 0; }
   .panel { text-align: center; max-width: 460px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 11px; margin: auto; }
@@ -3698,6 +3704,7 @@
     G.pendingLevelUps = 0; G.levelupChoices = null;
     ui.view = 'main'; ui.toast = null;
     startGame(); // 复用无尽竞技场：地图为竞技场，敌人无限刷新，阵亡后结算评分
+    showTravelMap('arena'); // 切入无限模式：场景演示标记移动到顶部的「无限模式解锁」
   }
 
 
@@ -4370,118 +4377,137 @@
     return out;
   }
   // 开始冒险的某一关（i: 0~5 对应 SUBS 下标）。a 为冒险存档：a.squad = 进入本关时的部队人数（0=用默认初始部队）
-  // ====================== 世界地图 · 场景切换提示 ======================
-  // 每次切换场景（进入新的冒险关卡）时：短暂显示一张纯图形/表情的世界地图——地貌 + 表情标出 5 个区域，
-  // 路线流向目的地，目的地光圈脉冲 + 📍 定位 + 上/下篇星标（全程不使用文字，点击任意处关闭）
+  // ====================== 场景切换演示（竖排场景缩略图 + 我的位置移动） ======================
+  // 每次换地图时：全屏展示 7 个场景（自下而上：训练场 → 森林 → 沙漠 → 火山 → 郊外夜晚 → 城市废墟 → 无限模式解锁），
+  // 每格图片取自对应场景的真实画面截图片段（运行期离屏烘焙：场景背景 + 战场地面 + 草丛/湖泊/岩浆/墙体），
+  // 右侧一根向上的箭头；我的位置（😠 战狼）从上一张地图所在格移动到当前地图所在格。
+  // 此界面无法跳过：吞掉所有点击/触摸，演示 2 秒后自动关闭。
+  const TRAVEL_NODES = [
+    { theme: 'training', label: '训练场' },
+    { theme: 'jungle', label: '森林' },
+    { theme: 'desert', label: '沙漠' },
+    { theme: 'volcano', label: '火山' },
+    { theme: 'night', label: '郊外夜晚' },
+    { theme: 'city', label: '城市废墟' },
+    { theme: 'arena', label: '无限模式解锁', unlockNode: true },
+  ];
+  const TRAVEL_TOTAL_MS = 2000; // 演示总时长（不可跳过）
   let travelMapTimer = null;
+  let travelMapLastNode = -1;   // 上一次演示结束时我的位置所在格（-1 = 本次会话尚未演示过）
+  const travelThumbCache = {};
   function hideTravelMap() {
     if (travelMapTimer) { clearTimeout(travelMapTimer); travelMapTimer = null; }
     const el = document.getElementById('travelMap');
     if (el) el.classList.remove('show');
   }
-  function showTravelMap(stageIdx) {
-    if (typeof document === 'undefined' || !document.body || !document.createElement) return;
-    const gi = Math.max(0, Math.floor((stageIdx | 0) / CHAPTER_SUB_COUNT));
-    const g = Math.max(0, Math.min(CHAPTERS.length - 1, gi));
-    const sub = SUBS[Math.max(0, Math.min(SUBS.length - 1, stageIdx | 0))];
-    const emo = (x, y, size, ch) => `<text x="${x}" y="${y}" font-size="${size}" text-anchor="middle" dominant-baseline="central">${ch}</text>`;
-    // 5 个区域：地貌底图 + 表情（顺序：月光森林 → 黄沙荒漠 → 熔岩火山 → 森林夜战 → 城市废墟）
-    const regions = [
-      { cx: 126, cy: 254,
-        ground: '<ellipse cx="126" cy="256" rx="80" ry="54" fill="#3a8a4e"/><ellipse cx="106" cy="246" rx="46" ry="32" fill="#2f7442" opacity="0.85"/><ellipse cx="156" cy="278" rx="40" ry="26" fill="#48a05a" opacity="0.75"/>',
-        items: [[96, 236, 22, '🌲'], [152, 240, 20, '🌲'], [128, 246, 28, '🌲'], [102, 274, 20, '🌳'], [150, 274, 22, '🌲'], [128, 286, 16, '🍄']] },
-      { cx: 282, cy: 300,
-        ground: '<ellipse cx="282" cy="302" rx="78" ry="52" fill="#e2c275"/><path d="M222 300 Q252 286 282 300 T344 300" stroke="#c9a24d" stroke-width="4" fill="none" opacity="0.85"/><path d="M232 322 Q262 310 292 322 T350 322" stroke="#c9a24d" stroke-width="3" fill="none" opacity="0.65"/>',
-        items: [[248, 298, 24, '🌵'], [318, 304, 22, '🌵'], [286, 282, 20, '🐪'], [262, 320, 18, '🌵']] },
-      { cx: 296, cy: 110,
-        ground: '<ellipse cx="296" cy="110" rx="84" ry="52" fill="#4a2c2a"/><ellipse cx="296" cy="118" rx="58" ry="32" fill="#6b2a1e"/><path d="M268 122 L296 94 L324 122 Z" fill="#3a2220"/><path d="M288 98 L296 94 L304 98 L299 107 L293 105 Z" fill="#ff7a2a"/>',
-        items: [[282, 110, 30, '🌋'], [326, 124, 18, '🔥'], [258, 130, 16, '🔥']] },
-      { cx: 488, cy: 118,
-        ground: '<ellipse cx="488" cy="120" rx="84" ry="52" fill="#2c3566"/><ellipse cx="468" cy="112" rx="48" ry="32" fill="#232b55" opacity="0.9"/><ellipse cx="512" cy="134" rx="42" ry="26" fill="#34407a" opacity="0.75"/>',
-        items: [[460, 126, 22, '🌲'], [512, 132, 22, '🌲'], [486, 114, 26, '🌲'], [526, 102, 20, '🌙'], [456, 98, 14, '✨'], [478, 90, 12, '⭐']] },
-      { cx: 492, cy: 304,
-        ground: '<ellipse cx="492" cy="306" rx="86" ry="54" fill="#7b756a"/><ellipse cx="468" cy="298" rx="48" ry="30" fill="#615c54" opacity="0.9"/><path d="M430 328 L556 328" stroke="#3c3833" stroke-width="8" stroke-dasharray="18 12" opacity="0.75"/>',
-        items: [[464, 298, 30, '🏚️'], [512, 292, 26, '🏚️'], [490, 320, 24, '🏚️'], [534, 318, 16, '🧱'], [446, 318, 16, '🧱']] },
-    ];
-    const pts = regions.map(r => [r.cx, r.cy]);
-    // 路线：已走过的路段金色实线（去往目的地的路段流动虚线），未走的灰色点线
-    let routeSvg = '';
-    for (let i = 0; i < pts.length - 1; i++) {
-      const x1 = pts[i][0], y1 = pts[i][1], x2 = pts[i + 1][0], y2 = pts[i + 1][1];
-      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
-      const bend = (i % 2 === 0 ? 1 : -1) * Math.min(42, len * 0.18);
-      const cx = mx - dy / len * bend, cy = my + dx / len * bend;
-      const d = `M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}`;
-      const done = i < g, active = i === g - 1;
-      if (done) {
-        routeSvg += `<path d="${d}" fill="none" stroke="#3a2a08" stroke-width="${active ? 9 : 7}" stroke-linecap="round" opacity="0.5"/>`;
-        routeSvg += `<path d="${d}" fill="none" stroke="${active ? '#ffd166' : '#e8b84a'}" stroke-width="${active ? 5.5 : 4}" stroke-linecap="round" ${active ? 'stroke-dasharray="14 10" class="tm-flow"' : ''}/>`;
-      } else {
-        routeSvg += `<path d="${d}" fill="none" stroke="#cfe0f5" stroke-width="3" stroke-dasharray="4 10" stroke-linecap="round" opacity="0.4"/>`;
+  // 截取某场景画面中部的一条横向片段（默认 480×150，3.2:1），返回 dataURL；结果缓存
+  function travelSceneThumb(theme, outW, outH) {
+    const key = theme + '|' + outW + 'x' + outH;
+    if (travelThumbCache[key] != null) return travelThumbCache[key];
+    let url = '';
+    try {
+      const c = document.createElement('canvas');
+      c.width = outW; c.height = outH;
+      const tctx = c.getContext('2d');
+      const keep = { mapTheme: G.mapTheme, bushes: G.bushes, lakes: G.lakes, lavaDepth: G.lavaDepth, lavaErupt: G.lavaErupt };
+      const prevCtx = ctx;
+      try {
+        G.mapTheme = theme;
+        G.bushes = []; G.lakes = []; G.lavaErupt = [];
+        G.lavaDepth = (theme === 'volcano') ? { top: 1, bottom: 1, left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 };
+        if (theme === 'jungle' || theme === 'desert' || theme === 'night') { generateLakes(); generateBushes(); }
+        if (theme === 'volcano') G.lavaErupt = [{ cx: COLS * 0.5, cy: ROWS * 0.52, r: 1.9, t: 1200, warnMs: 100, durMs: 999999, seed: 0.37 }];
+        ctx = tctx;
+        // 取整幅画面中间的一条横带（含两侧墙体）：宽 = VIEW_W，高按输出比例换算
+        const cropW = VIEW_W, cropH = VIEW_W * (outH / outW);
+        const cropX = 0, cropY = WALL + SIZE_H * 0.47 - cropH / 2;
+        const k = outW / cropW;
+        ctx.setTransform(k, 0, 0, k, -cropX * k, -cropY * k);
+        drawSceneBackdrop();
+        ctx.save(); ctx.translate(WALL, WALL);
+        drawBoardBackdrop(0); // 夜战缩略图按照明弹亮起时（无迷雾）截取
+        drawLakes(0);
+        drawVolcanoLava(0);
+        drawBushes(0);
+        ctx.restore();
+        drawWalls();
+      } finally {
+        ctx = prevCtx;
+        G.mapTheme = keep.mapTheme; G.bushes = keep.bushes; G.lakes = keep.lakes; G.lavaDepth = keep.lavaDepth; G.lavaErupt = keep.lavaErupt;
       }
+      url = c.toDataURL('image/png');
+    } catch (e) { url = ''; }
+    travelThumbCache[key] = url;
+    return url;
+  }
+  function travelNodeForStage(stageIdx) {
+    const gi = Math.floor((stageIdx | 0) / CHAPTER_SUB_COUNT);
+    return 1 + Math.max(0, Math.min(CHAPTERS.length - 1, gi)); // 森林=1 … 城市废墟=5
+  }
+  // 场景演示：参数可传冒险关卡下标（0~9），或 'training' / 'arena' / 'unlock'
+  function showTravelMap(stageOrKey) {
+    if (typeof document === 'undefined' || !document.body || !document.createElement) return;
+    let node;
+    if (typeof stageOrKey === 'string') {
+      const map = { training: 0, jungle: 1, desert: 2, volcano: 3, night: 4, city: 5, arena: 6, unlock: 6 };
+      node = map[stageOrKey] != null ? map[stageOrKey] : 0;
+    } else {
+      node = travelNodeForStage(stageOrKey);
     }
-    let grounds = '', items = '';
-    for (let i = 0; i < regions.length; i++) {
-      const r = regions[i], isDest = i === g;
-      const op = isDest ? 1 : (i < g ? 0.85 : 0.55);
-      grounds += `<g opacity="${op}">${r.ground}</g>`;
-      for (const it of r.items) items += `<g opacity="${op}">${emo(it[0], it[1], isDest ? it[2] * 1.14 : it[2], it[3])}</g>`;
+    node = Math.max(0, Math.min(TRAVEL_NODES.length - 1, node | 0));
+    const fromNode = (travelMapLastNode >= 0) ? travelMapLastNode : 0;
+    const unlocked = (typeof infiniteUnlocked === 'function') ? infiniteUnlocked() : false;
+    let rowsHtml = '';
+    for (let n = TRAVEL_NODES.length - 1; n >= 0; n--) {
+      const nd = TRAVEL_NODES[n];
+      const img = travelSceneThumb(nd.theme, 480, 150);
+      const cls = ['ts-row'];
+      if (n === node) cls.push('dest');
+      else if (n < node) cls.push('passed');
+      const locked = !!(nd.unlockNode && !unlocked && n !== node);
+      if (locked) cls.push('locked');
+      rowsHtml += `<div class="${cls.join(' ')}" data-node="${n}">`
+        + (img ? `<img src="${img}" alt="">` : '')
+        + `<span class="ts-label">${locked ? '🔒 ' : ''}${nd.label}</span></div>`;
     }
-    const dest = regions[g];
-    const stars = sub.sub === 0 ? '⭐' : '⭐⭐';
     const html = `
-      <div class="tm-card tm-card-img">
-        <svg viewBox="0 0 640 420" xmlns="http://www.w3.org/2000/svg" class="tm-svg">
-          <defs>
-            <radialGradient id="tmSea" cx="50%" cy="45%" r="78%"><stop offset="0" stop-color="#2d5f8a"/><stop offset="0.55" stop-color="#1a3c5e"/><stop offset="1" stop-color="#0b1d33"/></radialGradient>
-          </defs>
-          <rect x="0" y="0" width="640" height="420" rx="16" fill="url(#tmSea)"/>
-          <g fill="none" stroke="#6fa6d6" stroke-width="1.6" opacity="0.35">
-            <path d="M18 46 q14 -8 28 0 t28 0"/><path d="M560 380 q14 -8 28 0 t28 0"/><path d="M26 388 q12 -7 24 0 t24 0"/><path d="M586 36 q12 -7 24 0"/>
-          </g>
-          <!-- 大陆 -->
-          <path d="M66 150 C 104 62, 228 30, 330 50 C 432 22, 560 52, 602 132 C 632 202, 614 292, 562 352 C 502 402, 382 402, 300 392 C 190 402, 90 362, 58 292 C 28 242, 38 192, 66 150 Z" fill="#7fa659" stroke="#d8e8a8" stroke-width="5" stroke-linejoin="round"/>
-          <path d="M80 160 C 116 84, 226 54, 326 72 C 420 46, 540 72, 582 140 C 604 200, 592 280, 544 332 C 490 376, 380 380, 300 370 C 200 380, 110 344, 82 286 C 58 240, 60 196, 80 160 Z" fill="#93b964" opacity="0.55"/>
-          <!-- 左上雪山 -->
-          <path d="M150 132 L186 62 L222 132 Z" fill="#8a8f9c"/><path d="M168 92 L186 62 L204 92 L194 100 L186 88 L176 102 Z" fill="#f4f8ff"/>
-          <path d="M196 140 L234 76 L272 140 Z" fill="#7b808e"/><path d="M214 108 L234 76 L254 108 L244 116 L234 102 L224 118 Z" fill="#f4f8ff"/>
-          <path d="M122 128 L144 88 L166 128 Z" fill="#949aa8"/><path d="M136 106 L144 88 L152 106 Z" fill="#ffffff"/>
-          <!-- 中央湖泊与河流 -->
-          <ellipse cx="394" cy="234" rx="30" ry="18" fill="#4fa3d8" stroke="#bfe4ff" stroke-width="2.5" opacity="0.9"/>
-          <path d="M394 252 C 386 280, 354 298, 338 316 C 328 328, 318 336, 308 342" fill="none" stroke="#5fb3e6" stroke-width="7" stroke-linecap="round" opacity="0.85"/>
-          <path d="M394 216 C 398 194, 410 178, 422 160" fill="none" stroke="#5fb3e6" stroke-width="6" stroke-linecap="round" opacity="0.8"/>
-          <!-- 中部山脊 -->
-          <path d="M344 162 L360 138 L376 162 Z" fill="#a98a63"/><path d="M355 148 L360 138 L365 148 Z" fill="#fff3d6"/>
-          <path d="M368 146 L384 122 L400 146 Z" fill="#a98a63"/><path d="M379 132 L384 122 L389 132 Z" fill="#fff3d6"/>
-          <path d="M330 144 L344 124 L358 144 Z" fill="#b79873"/><path d="M340 132 L344 124 L348 132 Z" fill="#fff3d6"/>
-          ${grounds}
-          ${routeSvg}
-          ${items}
-          <!-- 目的地标记：脉冲光圈 + 旋转虚线圈 + 📍 定位针 + 上下篇星标 / 旗帜（纯图形表情，无文字） -->
-          <g>
-            <circle class="tm-ring" cx="${dest.cx}" cy="${dest.cy}" r="40" fill="none" stroke="#ffd166" stroke-width="4"/>
-            <circle class="tm-ring tm-ring2" cx="${dest.cx}" cy="${dest.cy}" r="40" fill="none" stroke="#fff3b0" stroke-width="3"/>
-            <circle cx="${dest.cx}" cy="${dest.cy}" r="54" fill="none" stroke="#ffd166" stroke-width="3" stroke-dasharray="10 10" opacity="0.85" class="tm-spin"/>
-            <circle cx="${dest.cx}" cy="${dest.cy - 66}" r="19" fill="rgba(10,14,22,.75)" stroke="#ffd166" stroke-width="2.5"/>
-            <text class="tm-pin" x="${dest.cx}" y="${dest.cy - 65}" font-size="30" text-anchor="middle" dominant-baseline="central">📍</text>
-            <text x="${dest.cx + 34}" y="${dest.cy - 60}" font-size="15" text-anchor="middle" dominant-baseline="central">${stars}</text>
-            <text x="${dest.cx}" y="${dest.cy + 70}" font-size="18" text-anchor="middle" dominant-baseline="central">${sub.sub === 0 ? '🚩' : '🏁'}</text>
-          </g>
-        </svg>
+      <div class="ts-wrap">
+        <div class="ts-col">
+          ${rowsHtml}
+          <div class="ts-me" id="tsMe"><span>😠</span></div>
+        </div>
+        <div class="ts-arrow"><div class="ts-arrow-head"></div><div class="ts-arrow-line"></div></div>
       </div>`;
     let el = document.getElementById('travelMap');
     if (!el) {
       el = document.createElement('div');
       el.id = 'travelMap';
       el.className = 'travel-map';
-      el.addEventListener('pointerdown', (e) => { if (e && e.preventDefault) e.preventDefault(); hideTravelMap(); });
+      // 演示期间吞掉一切点击 / 触摸，无法跳过
+      ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'].forEach((ev) => {
+        el.addEventListener(ev, (e) => { e.stopPropagation(); if (e.cancelable) e.preventDefault(); }, { passive: false });
+      });
       document.body.appendChild(el);
     }
     el.innerHTML = html;
     el.classList.add('show');
+    const me = document.getElementById('tsMe');
+    const rowY = (n) => {
+      const r = el.querySelector('.ts-row[data-node="' + n + '"]');
+      if (!r || !me) return 0;
+      return r.offsetTop + (r.offsetHeight - me.offsetHeight) / 2;
+    };
+    if (me) {
+      me.style.transition = 'none';
+      me.style.transform = 'translateY(' + rowY(fromNode) + 'px)';
+      void me.offsetHeight; // 强制回流，让起始位置先生效
+      me.style.transition = '';
+      // 用定时器而不是 requestAnimationFrame：后台标签页 rAF 被节流时也能按时移动
+      setTimeout(() => { me.style.transform = 'translateY(' + rowY(node) + 'px)'; }, 30);
+    }
+    travelMapLastNode = node;
     if (travelMapTimer) clearTimeout(travelMapTimer);
-    travelMapTimer = setTimeout(hideTravelMap, 2600);
+    travelMapTimer = setTimeout(hideTravelMap, TRAVEL_TOTAL_MS);
   }
   function advStartStage(i, a) {
     if (!a) a = advNew();
@@ -4501,7 +4527,7 @@
     G.chapterIdx = i;
     G.chapterLinked = false;
     G.advRun = true;
-    showTravelMap(i); // 切换场景：显示世界地图并标出前往的章节
+    showTravelMap(i); // 切换场景：显示场景进度演示，我的位置移动到当前地图
     if (sub.sub === CHAPTER_SUB_COUNT - 1) applyChapterPhase2Start(); // 下篇 = 原来一整章的第二阶段（Boss 为强化形态 boss2）
     // 火山地图 · 下篇（3-2）：继承上篇的岩浆海淹没进度——上下已淹没 3 格；左右随后随分数淹没 0~2 格
     if (ch.theme === 'volcano' && sub.sub === CHAPTER_SUB_COUNT - 1) G.lavaDepth = { top: VOLCANO_RING_MAX, bottom: VOLCANO_RING_MAX, left: 0, right: 0 };
@@ -4569,6 +4595,7 @@
       a.cleared = true; a.stage = SUBS.length - 1; a.squad = 0; a.lives = ADV_LIVES_MAX;
       advSave(a);
       unlockInfinite(); // 全部章节通关：解锁无限模式
+      showTravelMap('unlock'); // 场景演示：标记移动到顶部的「无限模式解锁」
       return { ended: true, next: -1, a: a };
     }
     a.stage = next;
@@ -4782,6 +4809,7 @@
     G.best = lbMyBest();
     G.adjutants = []; // 教学关不使用副官
     resetBoard('training'); // 教学关场景：训练场
+    showTravelMap('training'); // 进入训练场：场景演示标记移动到「训练场」
     G.mode = 'level';
     G.level = idx;
     applyLevelConfig(idx);
