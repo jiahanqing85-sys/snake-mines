@@ -1583,7 +1583,11 @@
 
   // ====================== DOM ======================
   const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d');
+  let ctx = canvas.getContext('2d');
+  // —— 省电降温：离屏背景缓存（场景背景 / 四周砖墙 / 战场地面只烘焙一次，之后每帧贴图）——
+  let curDpr = 1;
+  let bgSceneCache = null, bgSceneKey = '', bgWallsCache = null, bgWallsKey = '', bgBoardCache = null, bgBoardKey = '', bgBoardAt = -1e9;
+  function invalidateBgCache() { bgSceneCache = null; bgSceneKey = ''; bgWallsCache = null; bgWallsKey = ''; bgBoardCache = null; bgBoardKey = ''; }
   const overlay = document.getElementById('overlay');
   const scoreEl = document.getElementById('score');
   const bestEl = document.getElementById('best');
@@ -1614,10 +1618,14 @@
 
   // ====================== 画布适配 ======================
   function fitCanvas() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const isTouchUI = !!((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (window.innerWidth || 0) <= 640);
+    // 手机端把画布渲染分辨率限制在 1.5x（原 2x）：显示尺寸不变，像素填充减少约 44%，明显降低发热
+    const dpr = Math.min(window.devicePixelRatio || 1, isTouchUI ? 1.5 : 2);
+    curDpr = dpr;
     canvas.width = VIEW_W * dpr;
     canvas.height = VIEW_H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    invalidateBgCache();
   }
   fitCanvas();
   window.addEventListener('resize', fitCanvas);
@@ -15302,10 +15310,42 @@
     ctx.restore();
   }
 
+  // —— 省电降温：把背景烘焙到离屏画布，每帧只 drawImage 一张图，避免每帧重复绘制大量渐变 / 椭圆 / 砖块 ——
+  function bakeToOffscreen(w, h, drawFn) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * curDpr));
+    c.height = Math.max(1, Math.round(h * curDpr));
+    const cctx = c.getContext('2d');
+    const prev = ctx; ctx = cctx;
+    try { ctx.setTransform(curDpr, 0, 0, curDpr, 0, 0); drawFn(); } finally { ctx = prev; }
+    return c;
+  }
+  function drawSceneBackdropCached() {
+    const key = G.mapTheme || 'jungle';
+    if (!bgSceneCache || bgSceneKey !== key) { bgSceneCache = bakeToOffscreen(VIEW_W, VIEW_H, drawSceneBackdrop); bgSceneKey = key; }
+    ctx.drawImage(bgSceneCache, 0, 0, VIEW_W, VIEW_H);
+  }
+  function drawWallsCached() {
+    const key = G.mapTheme || 'jungle';
+    if (!bgWallsCache || bgWallsKey !== key) { bgWallsCache = bakeToOffscreen(VIEW_W, VIEW_H, drawWalls); bgWallsKey = key; }
+    ctx.drawImage(bgWallsCache, 0, 0, VIEW_W, VIEW_H);
+  }
+  function drawBoardBackdropCached(t) {
+    const key = G.mapTheme || 'jungle';
+    const now = (typeof t === 'number' && isFinite(t)) ? t : 0;
+    // 战场地面有轻微动画（光柱摇摆 / 萤火虫 / 熔岩微光）：每 0.6 秒重绘一次缓存，其余帧直接贴图
+    if (!bgBoardCache || bgBoardKey !== key || now - bgBoardAt > 600 || now < bgBoardAt - 1000) {
+      const tt = now;
+      bgBoardCache = bakeToOffscreen(SIZE_W, SIZE_H, () => drawBoardBackdrop(tt));
+      bgBoardKey = key; bgBoardAt = now;
+    }
+    ctx.drawImage(bgBoardCache, 0, 0, SIZE_W, SIZE_H);
+  }
+  let hudTickAt = -1e9; // HUD DOM 节流刷新计时
   function render(t) {
     ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-    // 场景背景（整块画布）
-    drawSceneBackdrop();
+    // 场景背景（整块画布，离屏缓存贴图）
+    drawSceneBackdropCached();
 
     // 战场（棋盘坐标平移进墙内；抖动只作用在战场内）
     ctx.save();
@@ -15320,7 +15360,7 @@
       ctx.scale(z, z);
       ctx.translate(-G.cam.x, -G.cam.y);
     }
-    drawBoardBackdrop(t);
+    drawBoardBackdropCached(t);
     drawScorchMarks();
     drawLakes(t);
     drawVolcanoLava(t);
@@ -15360,7 +15400,7 @@
     ctx.restore();
 
     // 四周的墙（盖住特效/抖动溢出到墙区的部分）
-    drawWalls();
+    drawWallsCached();
     // 第四章 · 森林夜战：黑暗迷雾（只看得见队首周围 4 格；照明弹期间全图可见）+ 迷雾中已探明地雷的危险标记 + 照明弹
     if (G.mapTheme === 'night') {
       ctx.save();
@@ -15407,7 +15447,8 @@
     drawTutorialScene(t);
     syncDialogueDom();
 
-    updateHUD();
+    // HUD 节流刷新：约每 100ms 更新一次 DOM（不必每帧写入文字与样式，减少手机端的渲染与重排开销）
+    if (t - hudTickAt >= 100 || t < hudTickAt) { hudTickAt = t; updateHUD(); }
   }
 
   // ====================== 开场入场动画 ======================
@@ -17439,12 +17480,18 @@
 
   // ====================== 主循环 ======================
   let lastT = 0;
+  let lastRenderT = 0;
   function loop(t) {
     if (!lastT) lastT = t;
     const dt = Math.min(t - lastT, 50);
     lastT = t;
-    update(dt);
-    render(t);
+    update(dt); // 逻辑每帧正常推进（移动、判定、计时不受影响）
+    // 省电降温：① 标题界面（画布被全屏标题遮住）不重绘画布；② 手机端限制渲染约 30fps（每帧间隔 < 28ms 时跳过重绘）
+    const minGap = TOUCH_UI ? 28 : 0;
+    if (G.state !== 'ready' && (t - lastRenderT >= minGap || t < lastRenderT)) {
+      lastRenderT = t;
+      render(t);
+    }
     requestAnimationFrame(loop);
   }
 
