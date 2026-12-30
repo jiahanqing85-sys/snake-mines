@@ -229,20 +229,21 @@
   body.dlg-open .joy-wrap, body.dlg-open .foot { opacity: 0; visibility: hidden; pointer-events: none; }
   /* 章节开场对白（soft）：不拦截点击（点击穿透到画布用于跳过对白 / 滑动转向） */
   .dialogue-box.soft { pointer-events: none; }
-  /* 世界地图 · 切换场景提示（短暂显示玩家正前往的章节区域，点击任意处关闭） */
+  /* 世界地图 · 切换场景提示（纯地貌 + 表情位置，不使用文字；点击任意处关闭） */
   .travel-map { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 14px; box-sizing: border-box; background: rgba(4, 8, 16, .72); opacity: 0; pointer-events: none; transition: opacity .25s ease; }
   .travel-map.show { opacity: 1; pointer-events: auto; }
-  .tm-card { width: min(94vw, 560px); max-height: 92vh; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 12px 10px; border-radius: 18px; box-sizing: border-box;
+  .tm-card { width: min(94vw, 560px); max-height: 92vh; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 8px; border-radius: 18px; box-sizing: border-box;
     background: linear-gradient(180deg, rgba(16, 40, 44, .97), rgba(6, 16, 20, .98)); border: 1.5px solid rgba(125, 255, 224, .6); box-shadow: 0 0 0 3px rgba(255, 209, 102, .14), 0 18px 50px rgba(0, 0, 0, .65); animation: luPop .2s ease-out; }
-  .tm-title { font-size: 13px; font-weight: 900; letter-spacing: .12em; color: #06231f; background: linear-gradient(135deg, #ffe08a, #ffb703); border-radius: 999px; padding: 4px 14px; }
-  .tm-svg { display: block; width: 100%; height: auto; max-height: 62vh; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
-  .tm-caption { font-size: 13.5px; font-weight: 800; color: #dff7f0; text-align: center; line-height: 1.4; }
-  .tm-caption b { color: #ffe08a; }
-  .tm-sub { font-size: 10.5px; font-weight: 700; color: #8fb7ad; }
+  .tm-svg { display: block; width: 100%; height: auto; max-height: 74vh; border-radius: 14px; }
   .tm-spin { transform-box: fill-box; transform-origin: center; animation: tmSpin 6s linear infinite; }
-  .tm-pin { animation: tmBob 1s ease-in-out infinite alternate; }
+  .tm-pin { transform-box: fill-box; transform-origin: center; animation: tmBob 1s ease-in-out infinite alternate; }
+  .tm-ring { transform-box: fill-box; transform-origin: center; animation: tmPulse 1.5s ease-out infinite; }
+  .tm-ring2 { animation-delay: .55s; }
+  .tm-flow { animation: tmFlow 1s linear infinite; }
   @keyframes tmSpin { to { transform: rotate(360deg); } }
   @keyframes tmBob { from { transform: translateY(0); } to { transform: translateY(-6px); } }
+  @keyframes tmPulse { 0% { transform: scale(.55); opacity: .95; } 100% { transform: scale(1.55); opacity: 0; } }
+  @keyframes tmFlow { to { stroke-dashoffset: -24; } }
   .battle-hud { transition: opacity .18s ease; }
   body.cs-open .battle-hud { opacity: 0; }
   .panel { text-align: center; max-width: 460px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 11px; margin: auto; }
@@ -4370,14 +4371,8 @@
   }
   // 开始冒险的某一关（i: 0~5 对应 SUBS 下标）。a 为冒险存档：a.squad = 进入本关时的部队人数（0=用默认初始部队）
   // ====================== 世界地图 · 场景切换提示 ======================
-  // 每次切换场景（进入新的冒险关卡）时：短暂显示一张简易世界地图，标出玩家正前往的章节区域（目的地高亮 + 路线 + 📍 标记）
-  const MAP_PLACES = [
-    { cx: 118, cy: 250, rx: 86, ry: 60, fill: '#2e6b5a', stroke: '#7fe6c4', label: '月光森林', range: '1-1 ~ 1-2', icon: '🌲' },
-    { cx: 280, cy: 296, rx: 82, ry: 56, fill: '#a98b4f', stroke: '#ffd98a', label: '黄沙荒漠', range: '2-1 ~ 2-2', icon: '🌵' },
-    { cx: 296, cy: 112, rx: 88, ry: 56, fill: '#7a3a2a', stroke: '#ff9c73', label: '熔岩火山', range: '3-1 ~ 3-2', icon: '🌋' },
-    { cx: 488, cy: 116, rx: 90, ry: 56, fill: '#2c3566', stroke: '#a9b8ff', label: '森林夜战', range: '4-1 ~ 4-2', icon: '🌙' },
-    { cx: 494, cy: 302, rx: 92, ry: 60, fill: '#4a4d58', stroke: '#d6dbe6', label: '城市废墟', range: '5-1 ~ 5-2', icon: '🏚️' },
-  ];
+  // 每次切换场景（进入新的冒险关卡）时：短暂显示一张纯图形/表情的世界地图——地貌 + 表情标出 5 个区域，
+  // 路线流向目的地，目的地光圈脉冲 + 📍 定位 + 上/下篇星标（全程不使用文字，点击任意处关闭）
   let travelMapTimer = null;
   function hideTravelMap() {
     if (travelMapTimer) { clearTimeout(travelMapTimer); travelMapTimer = null; }
@@ -4388,46 +4383,92 @@
     if (typeof document === 'undefined' || !document.body || !document.createElement) return;
     const gi = Math.max(0, Math.floor((stageIdx | 0) / CHAPTER_SUB_COUNT));
     const g = Math.max(0, Math.min(CHAPTERS.length - 1, gi));
-    const ch = CHAPTERS[g];
     const sub = SUBS[Math.max(0, Math.min(SUBS.length - 1, stageIdx | 0))];
-    const dest = MAP_PLACES[Math.min(g, MAP_PLACES.length - 1)];
-    let route = '', blobs = '', labels = '';
-    for (let i = 0; i < MAP_PLACES.length; i++) {
-      const p = MAP_PLACES[i], isDest = i === g, visited = i < g;
-      blobs += `<ellipse cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="${p.fill}" fill-opacity="${isDest ? 0.95 : (visited ? 0.62 : 0.42)}" stroke="${isDest ? '#ffd166' : p.stroke}" stroke-width="${isDest ? 5 : 2}" stroke-opacity="${isDest ? 1 : (visited ? 0.75 : 0.45)}"/>`;
-      labels += `<text x="${p.cx}" y="${p.cy + 2}" text-anchor="middle" font-size="${isDest ? 21 : 17}" font-weight="900" fill="${isDest ? '#fff6cf' : (visited ? '#e8eef7' : '#aab4c4')}" stroke="#0a0e16" stroke-width="4" paint-order="stroke" opacity="${isDest ? 1 : (visited ? 0.95 : 0.7)}">${p.icon} ${p.label}</text>`
-        + `<text x="${p.cx}" y="${p.cy + 24}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${isDest ? '#ffd166' : '#cfd8e8'}" stroke="#0a0e16" stroke-width="3" paint-order="stroke" opacity="${isDest ? 1 : 0.72}">第 ${i + 1} 章 · ${p.range}</text>`;
+    const emo = (x, y, size, ch) => `<text x="${x}" y="${y}" font-size="${size}" text-anchor="middle" dominant-baseline="central">${ch}</text>`;
+    // 5 个区域：地貌底图 + 表情（顺序：月光森林 → 黄沙荒漠 → 熔岩火山 → 森林夜战 → 城市废墟）
+    const regions = [
+      { cx: 126, cy: 254,
+        ground: '<ellipse cx="126" cy="256" rx="80" ry="54" fill="#3a8a4e"/><ellipse cx="106" cy="246" rx="46" ry="32" fill="#2f7442" opacity="0.85"/><ellipse cx="156" cy="278" rx="40" ry="26" fill="#48a05a" opacity="0.75"/>',
+        items: [[96, 236, 22, '🌲'], [152, 240, 20, '🌲'], [128, 246, 28, '🌲'], [102, 274, 20, '🌳'], [150, 274, 22, '🌲'], [128, 286, 16, '🍄']] },
+      { cx: 282, cy: 300,
+        ground: '<ellipse cx="282" cy="302" rx="78" ry="52" fill="#e2c275"/><path d="M222 300 Q252 286 282 300 T344 300" stroke="#c9a24d" stroke-width="4" fill="none" opacity="0.85"/><path d="M232 322 Q262 310 292 322 T350 322" stroke="#c9a24d" stroke-width="3" fill="none" opacity="0.65"/>',
+        items: [[248, 298, 24, '🌵'], [318, 304, 22, '🌵'], [286, 282, 20, '🐪'], [262, 320, 18, '🌵']] },
+      { cx: 296, cy: 110,
+        ground: '<ellipse cx="296" cy="110" rx="84" ry="52" fill="#4a2c2a"/><ellipse cx="296" cy="118" rx="58" ry="32" fill="#6b2a1e"/><path d="M268 122 L296 94 L324 122 Z" fill="#3a2220"/><path d="M288 98 L296 94 L304 98 L299 107 L293 105 Z" fill="#ff7a2a"/>',
+        items: [[282, 110, 30, '🌋'], [326, 124, 18, '🔥'], [258, 130, 16, '🔥']] },
+      { cx: 488, cy: 118,
+        ground: '<ellipse cx="488" cy="120" rx="84" ry="52" fill="#2c3566"/><ellipse cx="468" cy="112" rx="48" ry="32" fill="#232b55" opacity="0.9"/><ellipse cx="512" cy="134" rx="42" ry="26" fill="#34407a" opacity="0.75"/>',
+        items: [[460, 126, 22, '🌲'], [512, 132, 22, '🌲'], [486, 114, 26, '🌲'], [526, 102, 20, '🌙'], [456, 98, 14, '✨'], [478, 90, 12, '⭐']] },
+      { cx: 492, cy: 304,
+        ground: '<ellipse cx="492" cy="306" rx="86" ry="54" fill="#7b756a"/><ellipse cx="468" cy="298" rx="48" ry="30" fill="#615c54" opacity="0.9"/><path d="M430 328 L556 328" stroke="#3c3833" stroke-width="8" stroke-dasharray="18 12" opacity="0.75"/>',
+        items: [[464, 298, 30, '🏚️'], [512, 292, 26, '🏚️'], [490, 320, 24, '🏚️'], [534, 318, 16, '🧱'], [446, 318, 16, '🧱']] },
+    ];
+    const pts = regions.map(r => [r.cx, r.cy]);
+    // 路线：已走过的路段金色实线（去往目的地的路段流动虚线），未走的灰色点线
+    let routeSvg = '';
+    for (let i = 0; i < pts.length - 1; i++) {
+      const x1 = pts[i][0], y1 = pts[i][1], x2 = pts[i + 1][0], y2 = pts[i + 1][1];
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+      const bend = (i % 2 === 0 ? 1 : -1) * Math.min(42, len * 0.18);
+      const cx = mx - dy / len * bend, cy = my + dx / len * bend;
+      const d = `M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}`;
+      const done = i < g, active = i === g - 1;
+      if (done) {
+        routeSvg += `<path d="${d}" fill="none" stroke="#3a2a08" stroke-width="${active ? 9 : 7}" stroke-linecap="round" opacity="0.5"/>`;
+        routeSvg += `<path d="${d}" fill="none" stroke="${active ? '#ffd166' : '#e8b84a'}" stroke-width="${active ? 5.5 : 4}" stroke-linecap="round" ${active ? 'stroke-dasharray="14 10" class="tm-flow"' : ''}/>`;
+      } else {
+        routeSvg += `<path d="${d}" fill="none" stroke="#cfe0f5" stroke-width="3" stroke-dasharray="4 10" stroke-linecap="round" opacity="0.4"/>`;
+      }
     }
-    for (let i = 0; i < MAP_PLACES.length - 1; i++) {
-      const a = MAP_PLACES[i], b = MAP_PLACES[i + 1];
-      const right = b.cx >= a.cx;
-      const x1 = a.cx + (right ? a.rx * 0.86 : -a.rx * 0.86), y1 = a.cy;
-      const x2 = b.cx - (right ? b.rx * 0.86 : -b.rx * 0.86), y2 = b.cy;
-      const done = i < g;
-      route += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${done ? '#ffd166' : '#8b97ad'}" stroke-width="${done ? 4 : 3}" stroke-dasharray="${done ? 'none' : '8 8'}" stroke-opacity="${done ? 0.95 : 0.55}"/>`;
+    let grounds = '', items = '';
+    for (let i = 0; i < regions.length; i++) {
+      const r = regions[i], isDest = i === g;
+      const op = isDest ? 1 : (i < g ? 0.85 : 0.55);
+      grounds += `<g opacity="${op}">${r.ground}</g>`;
+      for (const it of r.items) items += `<g opacity="${op}">${emo(it[0], it[1], isDest ? it[2] * 1.14 : it[2], it[3])}</g>`;
     }
+    const dest = regions[g];
+    const stars = sub.sub === 0 ? '⭐' : '⭐⭐';
     const html = `
-      <div class="tm-card">
-        <div class="tm-title">🗺️ 世界地图 · 前往</div>
+      <div class="tm-card tm-card-img">
         <svg viewBox="0 0 640 420" xmlns="http://www.w3.org/2000/svg" class="tm-svg">
           <defs>
-            <radialGradient id="tmSea" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#25405c"/><stop offset="0.6" stop-color="#182a40"/><stop offset="1" stop-color="#0c1726"/></radialGradient>
+            <radialGradient id="tmSea" cx="50%" cy="45%" r="78%"><stop offset="0" stop-color="#2d5f8a"/><stop offset="0.55" stop-color="#1a3c5e"/><stop offset="1" stop-color="#0b1d33"/></radialGradient>
           </defs>
           <rect x="0" y="0" width="640" height="420" rx="16" fill="url(#tmSea)"/>
-          <g opacity="0.45" stroke="#3d5878" stroke-width="1.5" fill="none">
-            <path d="M20 60 C120 40 210 70 300 50"/><path d="M360 70 C450 50 540 70 620 50"/>
-            <path d="M30 372 C140 390 250 362 360 382"/><path d="M420 388 C500 368 570 386 620 372"/>
+          <g fill="none" stroke="#6fa6d6" stroke-width="1.6" opacity="0.35">
+            <path d="M18 46 q14 -8 28 0 t28 0"/><path d="M560 380 q14 -8 28 0 t28 0"/><path d="M26 388 q12 -7 24 0 t24 0"/><path d="M586 36 q12 -7 24 0"/>
           </g>
-          ${route}
-          ${blobs}
-          ${labels}
-          <circle cx="${dest.cx}" cy="${dest.cy}" r="${Math.min(dest.rx, dest.ry) - 6}" fill="none" stroke="#ffd166" stroke-width="3" stroke-dasharray="10 10" opacity="0.8" class="tm-spin"/>
-          <g transform="translate(${dest.cx}, ${dest.cy - dest.ry - 4})" class="tm-pin">
-            <text x="0" y="0" text-anchor="middle" font-size="30">📍</text>
+          <!-- 大陆 -->
+          <path d="M66 150 C 104 62, 228 30, 330 50 C 432 22, 560 52, 602 132 C 632 202, 614 292, 562 352 C 502 402, 382 402, 300 392 C 190 402, 90 362, 58 292 C 28 242, 38 192, 66 150 Z" fill="#7fa659" stroke="#d8e8a8" stroke-width="5" stroke-linejoin="round"/>
+          <path d="M80 160 C 116 84, 226 54, 326 72 C 420 46, 540 72, 582 140 C 604 200, 592 280, 544 332 C 490 376, 380 380, 300 370 C 200 380, 110 344, 82 286 C 58 240, 60 196, 80 160 Z" fill="#93b964" opacity="0.55"/>
+          <!-- 左上雪山 -->
+          <path d="M150 132 L186 62 L222 132 Z" fill="#8a8f9c"/><path d="M168 92 L186 62 L204 92 L194 100 L186 88 L176 102 Z" fill="#f4f8ff"/>
+          <path d="M196 140 L234 76 L272 140 Z" fill="#7b808e"/><path d="M214 108 L234 76 L254 108 L244 116 L234 102 L224 118 Z" fill="#f4f8ff"/>
+          <path d="M122 128 L144 88 L166 128 Z" fill="#949aa8"/><path d="M136 106 L144 88 L152 106 Z" fill="#ffffff"/>
+          <!-- 中央湖泊与河流 -->
+          <ellipse cx="394" cy="234" rx="30" ry="18" fill="#4fa3d8" stroke="#bfe4ff" stroke-width="2.5" opacity="0.9"/>
+          <path d="M394 252 C 386 280, 354 298, 338 316 C 328 328, 318 336, 308 342" fill="none" stroke="#5fb3e6" stroke-width="7" stroke-linecap="round" opacity="0.85"/>
+          <path d="M394 216 C 398 194, 410 178, 422 160" fill="none" stroke="#5fb3e6" stroke-width="6" stroke-linecap="round" opacity="0.8"/>
+          <!-- 中部山脊 -->
+          <path d="M344 162 L360 138 L376 162 Z" fill="#a98a63"/><path d="M355 148 L360 138 L365 148 Z" fill="#fff3d6"/>
+          <path d="M368 146 L384 122 L400 146 Z" fill="#a98a63"/><path d="M379 132 L384 122 L389 132 Z" fill="#fff3d6"/>
+          <path d="M330 144 L344 124 L358 144 Z" fill="#b79873"/><path d="M340 132 L344 124 L348 132 Z" fill="#fff3d6"/>
+          ${grounds}
+          ${routeSvg}
+          ${items}
+          <!-- 目的地标记：脉冲光圈 + 旋转虚线圈 + 📍 定位针 + 上下篇星标 / 旗帜（纯图形表情，无文字） -->
+          <g>
+            <circle class="tm-ring" cx="${dest.cx}" cy="${dest.cy}" r="40" fill="none" stroke="#ffd166" stroke-width="4"/>
+            <circle class="tm-ring tm-ring2" cx="${dest.cx}" cy="${dest.cy}" r="40" fill="none" stroke="#fff3b0" stroke-width="3"/>
+            <circle cx="${dest.cx}" cy="${dest.cy}" r="54" fill="none" stroke="#ffd166" stroke-width="3" stroke-dasharray="10 10" opacity="0.85" class="tm-spin"/>
+            <circle cx="${dest.cx}" cy="${dest.cy - 66}" r="19" fill="rgba(10,14,22,.75)" stroke="#ffd166" stroke-width="2.5"/>
+            <text class="tm-pin" x="${dest.cx}" y="${dest.cy - 65}" font-size="30" text-anchor="middle" dominant-baseline="central">📍</text>
+            <text x="${dest.cx + 34}" y="${dest.cy - 60}" font-size="15" text-anchor="middle" dominant-baseline="central">${stars}</text>
+            <text x="${dest.cx}" y="${dest.cy + 70}" font-size="18" text-anchor="middle" dominant-baseline="central">${sub.sub === 0 ? '🚩' : '🏁'}</text>
           </g>
         </svg>
-        <div class="tm-caption">➡ 正在前往：<b>${ch.icon} 第 ${sub.code} 节 · ${ch.name} · ${sub.label}</b>（${sub.idx + 1}/${SUBS.length}）</div>
-        <div class="tm-sub">点击任意处继续</div>
       </div>`;
     let el = document.getElementById('travelMap');
     if (!el) {

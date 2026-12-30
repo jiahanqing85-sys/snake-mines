@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v99'; // v99: chapter 5 「城市废墟」 (5-1/5-2, city ruins theme); simple world map overlay shown whenever switching scenes (highlights destination region/route/pin, auto-hide 2.6s or tap); completing all 5 chapters unlocks ♾ 无限模式 (endless arena) with per-run tier rating on the result panel; title screen shows 无限模式 button once unlocked
+const CACHE = 'snake-squad-pwa-v100'; // v100: travel map overlay redesigned — pure terrain + emoji markers, no text at all (tap anywhere to close, auto-hide 2.6s); destination shown by pulsing ring + 📍 pin + ⭐/⭐⭐ + 🚩/🏁
 const ASSETS = [
   './snake-mines.html',
   './index.html',
