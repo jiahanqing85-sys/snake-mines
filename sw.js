@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v87'; // v87: chapter 4 tuning — hounds available across the whole chapter (50%), some towers become artillery towers, roamer cap & hostage cap +1 vs chapter 3, boss HP 25 / 35; new serious martial drill BGM for the training camp
+const CACHE = 'snake-squad-pwa-v88'; // v88: chapter 3 (volcano) burn damage ticks at most once per second — lava tick 0.5s->1s, lava-sea burn 0.8s->1s, flame-fortress flame burn 0.42s->1s
 const ASSETS = [
   './snake-mines.html',
   './index.html',
