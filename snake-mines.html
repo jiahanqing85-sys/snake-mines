@@ -2127,12 +2127,25 @@
   // 摇杆模式：'fixed' 固定摇杆（底部居中）| 'follow' 跟随手指（触屏时摇杆浮到手指处）
   let joyMode = loadNum('snake-squad-joy-mode', 0) === 1 ? 'follow' : 'fixed';
 
+  let actxGestureCreated = false; // 当前 AudioContext 是否在用户手势内创建（iOS 上非手势创建的音频可能一直无法发声）
   function ensureAudio() {
     if (muted && bgmMuted) return;
     if (!actx) {
-      try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+      try { actx = new (window.AudioContext || window.webkitAudioContext)(); actxGestureCreated = false; } catch (e) { return; }
     }
-    if (actx.state === 'suspended') actx.resume();
+    if (actx.state === 'suspended') { try { actx.resume(); } catch (e) { /* ignore */ } }
+  }
+  // 在用户手势（触摸 / 点击 / 按键）内调用：如果现有 AudioContext 不是在手势内创建的（且尚未运行），
+  // 就在手势内重建一个新的 AudioContext 并恢复 —— 保证标题页音乐与加载进入音效能够真正响起来
+  function unlockAudioFromGesture() {
+    try {
+      if (!actx || (actx.state !== 'running' && !actxGestureCreated)) {
+        try { if (actx && actx.close) actx.close(); } catch (e) { /* ignore */ }
+        actx = null;
+        try { actx = new (window.AudioContext || window.webkitAudioContext)(); actxGestureCreated = true; } catch (e) { return; }
+      }
+      if (actx.state === 'suspended') actx.resume();
+    } catch (e) { /* ignore */ }
   }
   function tone(freq, dur, type, vol, slideTo, delay) {
     if ((muted && !bgmSynth) || !actx) return;
@@ -2163,12 +2176,11 @@
     src.start(actx.currentTime + (delay || 0));
   }
   // ====================== 进入 Loading 界面的进入音效（约 1.5 秒：上行琶音 + 柔和铺底和弦） ======================
-  let enterJingleDone = false;
-  function enterJingle() {
-    if (enterJingleDone) return true;
-    if (muted) { enterJingleDone = true; return true; } // 音效已关闭：不播放
-    ensureAudio();
-    if (!actx || actx.state !== 'running') return false; // 浏览器尚未允许发声：等用户第一次触摸 / 点击 / 按键后补播
+  // 只在 Loading 界面期间播放：浏览器允许自动播放时进入 Loading 立即响；否则玩家在 Loading 界面触摸 / 点击 / 按键（如点屏跳过）时在手势内立即响；
+  // Loading 结束后不再补播（避免延迟到开始游戏后才响）
+  let enterJingleDone = false, enterJingleCancelled = false;
+  function playEnterJingleNow() {
+    if (enterJingleDone || muted || !actx || actx.state !== 'running') return false;
     enterJingleDone = true;
     try {
       noise(0.5, 0.045, 6800, 0);                            // 柔和的上扬气声
@@ -2184,12 +2196,30 @@
     } catch (e) { /* ignore */ }
     return true;
   }
+  // fromGesture=true：由 Loading 界面上的触摸 / 点击 / 按键触发（在手势内创建 / 恢复音频并立即播放）
+  function enterJingle(fromGesture) {
+    if (enterJingleDone || enterJingleCancelled) return true;
+    if (muted) { enterJingleDone = true; return true; } // 音效已关闭：不播放
+    if (fromGesture) unlockAudioFromGesture(); else ensureAudio();
+    if (actx && actx.state === 'running') return playEnterJingleNow();
+    // 恢复是异步的：手势触发时等它真正运行起来后立刻补播（且仍在 Loading 界面期间）
+    if (fromGesture && actx && actx.resume) {
+      try {
+        actx.resume().then(() => { if (!enterJingleDone && !enterJingleCancelled) playEnterJingleNow(); }).catch(() => { /* ignore */ });
+      } catch (e) { /* ignore */ }
+    }
+    return false;
+  }
+  function cancelEnterJingle() { if (!enterJingleDone) enterJingleCancelled = true; }
   window.__enterJingle = enterJingle;
-  // 首次触摸 / 点击 / 按键时解锁音频（主界面舒缓音乐与加载进入音效需要用户手势后才能发声）
+  window.__cancelEnterJingle = cancelEnterJingle;
+  window.__ensureAudioNow = function () { try { ensureAudio(); } catch (e) { /* ignore */ } };
+  // 首次触摸 / 点击 / 按键时在手势内解锁音频（标题页舒缓音乐等需要用户手势后才能发声）
   if (typeof window !== 'undefined' && window.addEventListener) {
-    const unlockAudio = () => { try { ensureAudio(); } catch (e) { /* ignore */ } };
+    const unlockAudio = () => { try { unlockAudioFromGesture(); } catch (e) { /* ignore */ } };
     window.addEventListener('pointerdown', unlockAudio, { passive: true });
     window.addEventListener('touchstart', unlockAudio, { passive: true });
+    window.addEventListener('mousedown', unlockAudio, { passive: true });
     window.addEventListener('keydown', unlockAudio);
   }
   // ===== 对白语音播报（已关闭）=====
@@ -19700,6 +19730,8 @@
     if (finished) return;
     finished = true;
     if (rafId) cancelAnimationFrame(rafId);
+    if (typeof window.__stopEnterJingle === 'function') { try { window.__stopEnterJingle(); } catch (e) { /* ignore */ } } // 离开 Loading 界面：不再补播进入音效
+    if (typeof window.__ensureAudioNow === 'function') { try { window.__ensureAudioNow(); } catch (e) { /* ignore */ } } // 尝试让标题页音乐立刻开始
     pct = 100; paint();
     setTimeout(function () {
       scr.classList.add('done');
@@ -19718,29 +19750,26 @@
   }
   paint();
   rafId = requestAnimationFrame(step);
-  // —— 进入音效：进入 Loading 界面时播放约 1.5 秒的进入音效（浏览器要求用户手势后才能发声：首次触摸 / 点击 / 按键时补播）——
+  // —— 进入音效：进入 Loading 界面时播放约 1.5 秒的进入音效 ——
+  // 浏览器允许自动播放时进入 Loading 立即响；否则在 Loading 界面期间玩家触摸 / 点击 / 按键（如点屏跳过）时立即在手势内发声；Loading 结束后不再补播
   (function () {
-    var done = false;
-    var cleanup = function () {};
-    var tryPlay = function () {
-      if (done || typeof window.__enterJingle !== 'function') return done;
-      try { if (window.__enterJingle()) done = true; } catch (e) { /* ignore */ }
-      if (done) cleanup();
-      return done;
+    var onGesture = function () {
+      try { if (typeof window.__enterJingle === 'function') window.__enterJingle(true); } catch (e) { /* ignore */ }
+      cleanup();
     };
-    var retry = function () { tryPlay(); };
-    var timer = setInterval(retry, 120);
-    cleanup = function () {
-      clearInterval(timer);
-      window.removeEventListener('pointerdown', retry, true);
-      window.removeEventListener('keydown', retry, true);
-      window.removeEventListener('touchstart', retry, true);
+    var cleanup = function () {
+      window.removeEventListener('pointerdown', onGesture, true);
+      window.removeEventListener('keydown', onGesture, true);
+      window.removeEventListener('touchstart', onGesture, true);
     };
-    window.addEventListener('pointerdown', retry, true);
-    window.addEventListener('keydown', retry, true);
-    window.addEventListener('touchstart', retry, true);
-    setTimeout(cleanup, 5000);
-    tryPlay();
+    window.addEventListener('pointerdown', onGesture, true);
+    window.addEventListener('keydown', onGesture, true);
+    window.addEventListener('touchstart', onGesture, true);
+    window.__stopEnterJingle = function () {
+      cleanup();
+      try { if (typeof window.__cancelEnterJingle === 'function') window.__cancelEnterJingle(); } catch (e) { /* ignore */ }
+    };
+    try { if (typeof window.__enterJingle === 'function') window.__enterJingle(false); } catch (e) { /* ignore */ }
   })();
   // 轻触 / 点击跳过
   scr.addEventListener('pointerdown', function () { finish(); });

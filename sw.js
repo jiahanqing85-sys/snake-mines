@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v110'; // v110: endless/infinite mode — random roamer kinds & tower kinds, map mechanics rotate to next theme after every boss, bosses scale up each round, every 6 bosses enemy/mine/hostage cap +1, every 2 bosses tower HP +1, arena 王者 tier at 6000 rating with 王者 X 分 beyond
+const CACHE = 'snake-squad-pwa-v111'; // v111: fix audio timing — loading enter jingle plays only during the loading screen (immediately if autoplay allowed, or on a loading-screen tap), no longer deferred until game start; title-screen BGM starts as soon as audio is unlocked (iOS gesture-created AudioContext)
 const ASSETS = [
   './snake-mines.html',
   './index.html',
