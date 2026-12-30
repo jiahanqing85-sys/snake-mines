@@ -16683,8 +16683,11 @@
           <div class="eyebrow">PAUSED</div>
           <h2>行动暂停</h2>
           <p class="desc">当前得分 <strong style="color:#3ef0c0">${G.score}</strong> · 兵力 <strong>${G.snake.length}</strong> · 歼敌 <strong>${G.kills}</strong></p>
-          <button type="button" class="btn" id="ovBtn">继续行动</button>
-          <div class="hint">按 空格 也可以继续</div>
+          <div class="btn-stack">
+            <button type="button" class="btn" id="ovBtn">继续行动</button>
+            <button type="button" class="btn" id="ovPauseQuit">退出游戏</button>
+          </div>
+          <div class="hint">退出游戏会回到标题界面（进度已自动保存，可从「继续游戏」接着玩）· 按 空格 也可以继续</div>
         </div>`;
     } else if (G.state === 'over') {
       if (ui.ad) overlay.innerHTML = adHtml();
@@ -16711,6 +16714,11 @@
     };
     const back = () => { ui.view = G.state === 'over' ? 'over' : 'main'; renderOverlay(); };
     // 开始 / 继续 / 再次出击 / 进入无尽
+    onEl('ovPauseQuit', (ev) => {
+      if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+      ensureAudio();
+      if (G.state === 'paused') backToTitle(); // 暂停后退出游戏：回到标题界面（进度已自动保存，可从「继续游戏」接着玩）
+    });
     onEl('ovBtn', (ev) => {
       if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
       ensureAudio();
