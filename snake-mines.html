@@ -1386,7 +1386,8 @@
   const TURRET_FIRE_STEP_SCALE = 0.96;
   const TURRET_FIRE_MIN_MS = 1100;       // 射击间隔下限（再高分数也不会更快于此）
   function turretFireScale() {
-    return Math.pow(TURRET_FIRE_STEP_SCALE, Math.max(0, G.score || 0) / TURRET_FIRE_STEP_SCORE);
+    const base = Math.pow(TURRET_FIRE_STEP_SCALE, Math.max(0, G.score || 0) / TURRET_FIRE_STEP_SCORE);
+    return G.mapTheme === 'city' ? base * CITY_TOWER_FIRE_MUL : base; // 第五章城市废墟：塔的射击速度更快
   }
   function enemyFirstShot() {
     return Math.max(700, Math.round(ENEMY_FIRST_SHOT * turretFireScale()));
@@ -1565,9 +1566,33 @@
   function bossScoreBase() { return G.mapTheme === 'jungle' ? FOREST_BOSS_SCORE : BOSS_SCORE; }
   const VOLCANO_BOSS_HP_MUL = 1.2; // 火山地图 Boss（喷火堡垒）：血量 +20%（20 → 24，30 → 36）
   const NIGHT_BOSS_HP1 = 25, NIGHT_BOSS_HP2 = 35; // 第四章「森林夜战」Boss：上篇 25 血、下篇（强化形态）35 血
+  // ---- 第五章「城市废墟」专属规则 ----
+  const CITY_TANK_SIZE = 3;             // Boss：两辆 3×3 坦克
+  const CITY_TANK_HP1 = 30, CITY_TANK_HP2 = 36; // 每辆坦克 30 血（下篇强化形态 36 血）
+  const CITY_TANK_COLLIDE_DMG = 5;      // 两辆坦克相撞：各 −5 血
+  const CITY_TANK_STUN_MS = 5000;       // 两车相撞眩晕 5 秒（护甲暂时失效）
+  const CITY_TANK_WALL_STUN_MS = 2000;  // 撞墙眩晕 2 秒（同蝎王）
+  const CITY_TANK_CHARGE_HIT_TROOPS = 5; // 撞击技能撞到我方 −5 兵
+  const CITY_TANK_STEP_MS = 46;         // 坦克冲撞每格间隔
+  const CITY_TANK_SKILL_GAP = 2400;     // 坦克技能间隔
+  const CITY_GUNNER_CHANCE = 0.45;      // 第五章巡逻兵中持枪士兵的比例
+  const CITY_GUNNER_FIRE_MS = 2300;     // 持枪士兵射击间隔
+  const CITY_GUNNER_BULLET_SPEED = 6.2; // 持枪士兵子弹速度（格/秒）
+  const CITY_TOWER_FIRE_MUL = 0.72;     // 第五章塔射击间隔倍率（更快）
+  const CITY_ARTY_FIRE_MUL = 0.7;       // 第五章火炮塔射击间隔倍率（更快）
+  const CITY_FLAME_DEV_FIRST = 6000;    // 第五章喷火装置首次出现时间
+  const CITY_FLAME_DEV_GAP_MIN = 6500, CITY_FLAME_DEV_GAP_VAR = 3500; // 之后每隔 6.5~10 秒出现一个
+  const CITY_FLAME_DEV_WARN = 900;      // 喷火装置预热预警时长
+  const CITY_FLAME_DEV_SPRAY = 2600;    // 喷火持续时间（喷完消失）
+  const CITY_FLAME_DEV_LEN = 3.6;       // 火焰射程（格）
+  const CITY_FLAME_DEV_HALF = 0.30;     // 火焰半角（弧度）
+  const CITY_FLAME_DEV_TICK = 1000;     // 灼烧伤害每秒最多触发一次
+  const CITY_FLAME_DEV_MAX = 2;         // 场上同时最多 2 个喷火装置
+  const CITY_RUIN_CLUSTERS = 8;         // 废墟残墙簇数
   function bossHpForTier(tier) {
     if (G.mapTheme === 'jungle') return tier === 2 ? FOREST_BOSS_HP2 : FOREST_BOSS_HP1;
     if (G.mapTheme === 'night') return tier === 2 ? NIGHT_BOSS_HP2 : NIGHT_BOSS_HP1;
+    if (G.mapTheme === 'city') return tier === 2 ? CITY_TANK_HP2 : CITY_TANK_HP1;
     const base = tier === 2 ? BOSS_T2_HP : BOSS_HP;
     return G.mapTheme === 'volcano' ? Math.round(base * VOLCANO_BOSS_HP_MUL) : base;
   }
@@ -2677,13 +2702,14 @@
 
   // 某个格子是否被占用（用于各种刷新点的避让）
   function cellTaken(x, y, opts) {
+    if (isRuin(x, y)) return true; // 城市废墟残墙占格
     if (G.flameTowers && G.flameTowers.some(ft => x >= ft.x && x < ft.x + FLAME_SIZE && y >= ft.y && y < ft.y + FLAME_SIZE)) return true;
     if (opts.snake && G.snake.some(s => s.x === x && s.y === y)) return true;
     if (opts.hostages && G.hostages.some(h => h.x === x && h.y === y)) return true;
     if (opts.mines && G.mines.some(m => m.x === x && m.y === y)) return true;
     if (opts.enemies) {
       if (G.enemies.some(e => x >= e.x && x < e.x + ENEMY_SIZE && y >= e.y && y < e.y + ENEMY_SIZE)) return true;
-      if (G.boss && x >= G.boss.x && x < G.boss.x + BOSS_SIZE && y >= G.boss.y && y < G.boss.y + BOSS_SIZE) return true;
+      if (bossRectAt(x, y)) return true;
       if (G.prison && x >= G.prison.x && x < G.prison.x + ENEMY_SIZE && y >= G.prison.y && y < G.prison.y + ENEMY_SIZE) return true;
     }
     if (opts.roamers && G.roamers.some(r => r.x === x && r.y === y)) return true;
@@ -3029,6 +3055,221 @@
   }
   // 沙漠地图里的仙人掌：占格且不可进入（丛林里同样的格子是草丛）
   function isCactus(x, y) { return G.mapTheme === 'desert' && isBush(x, y); }
+  // ====================== 第五章「城市废墟」：废墟残墙（视为墙壁） ======================
+  // 废墟残墙占格不可进入：撞上等同撞墙（弹性墙生效时自动转向；否则 −1 兵并停在原地，只剩 1 人时覆没）；小怪绕行；炸弹 / 坦克冲撞不清除
+  function isRuin(x, y) { return !!(G.ruins && G.ruins.some(r => r.x === x && r.y === y)); }
+  function generateRuins() {
+    G.ruins = [];
+    if (G.mapTheme !== 'city') return;
+    const my = Math.floor(ROWS / 2);
+    const avoid = new Set();
+    // 出生区（蛇头及前方）与 Boss 中心区不生成废墟
+    for (let x = 0; x <= START_X + 5; x++) for (let y = my - 3; y <= my + 3; y++) avoid.add(keyOf(x, y));
+    for (let y = 3; y <= 6; y++) for (let x = 3; x <= 7; x++) avoid.add(keyOf(x, y));      // 机枪坦克出生区
+    for (let y = 12; y <= 16; y++) for (let x = 8; x <= 12; x++) avoid.add(keyOf(x, y));  // 炮击坦克出生区
+    const okCell = (x, y) => x >= 1 && y >= 1 && x < COLS - 1 && y < ROWS - 1 && !avoid.has(keyOf(x, y)) && !G.ruins.some(r => Math.abs(r.x - x) + Math.abs(r.y - y) < 3);
+    const shapes = [
+      [[0, 0], [1, 0], [2, 0]],       // 横墙 3 格
+      [[0, 0], [0, 1], [0, 2]],       // 竖墙 3 格
+      [[0, 0], [1, 0], [1, 1]],       // 折角
+      [[0, 0], [1, 0]],               // 短横墙 2 格
+      [[0, 0], [0, 1]],               // 短竖墙 2 格
+      [[0, 0], [1, 0], [0, 1]],       // L 形
+    ];
+    let made = 0, guard = 0;
+    while (made < CITY_RUIN_CLUSTERS && guard++ < 400) {
+      const shape = shapes[(Math.random() * shapes.length) | 0];
+      const sx = 2 + Math.floor(Math.random() * (COLS - 4));
+      const sy = 2 + Math.floor(Math.random() * (ROWS - 4));
+      const cells = shape.map(o => ({ x: sx + o[0], y: sy + o[1] }));
+      if (!cells.every(c => okCell(c.x, c.y))) continue;
+      // 防止两簇废墟把整行 / 整列封死：新墙与已有废墟合并后检查是否有足够通路（左右 / 上下至少能绕开）
+      const test = G.ruins.concat(cells);
+      let blockedRows = 0;
+      for (let y = 0; y < ROWS; y++) { let full = true; for (let x = 0; x < COLS; x++) if (!test.some(r => r.x === x && r.y === y)) { full = false; break; } if (full) blockedRows++; }
+      if (blockedRows > 0) continue;
+      for (const c of cells) G.ruins.push({ x: c.x, y: c.y, seed: Math.random() });
+      made++;
+    }
+  }
+  // 绘制废墟残墙：灰白混凝土残块 + 裂缝 + 露出的钢筋 + 瓦砾碎屑
+  function drawRuins(t) {
+    if (!G.ruins || !G.ruins.length) return;
+    for (const r of G.ruins) {
+      const cx = (r.x + 0.5) * CELL, cy = (r.y + 0.5) * CELL;
+      const s = r.seed || 0.5;
+      const sz = CELL * 0.92;
+      ctx.save();
+      ctx.translate(cx, cy);
+      // 底部阴影
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      roundRectPath(-sz / 2 + 2, -sz / 2 + 5, sz, sz, 6); ctx.fill();
+      // 混凝土块
+      const g = ctx.createLinearGradient(0, -sz / 2, 0, sz / 2);
+      g.addColorStop(0, '#b8b3a8'); g.addColorStop(0.55, '#8e8a80'); g.addColorStop(1, '#5f5c55');
+      ctx.fillStyle = g;
+      roundRectPath(-sz / 2, -sz / 2, sz, sz, 6); ctx.fill();
+      ctx.strokeStyle = 'rgba(30, 28, 24, 0.85)'; ctx.lineWidth = 2; ctx.stroke();
+      // 顶部受光边
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      roundRectPath(-sz / 2 + 3, -sz / 2 + 3, sz - 6, 5, 2.5); ctx.fill();
+      // 裂缝
+      ctx.strokeStyle = 'rgba(30, 28, 24, 0.7)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-sz * 0.3, -sz * 0.1 + s * 4); ctx.lineTo(-sz * 0.08, sz * 0.08); ctx.lineTo(-sz * 0.22, sz * 0.32);
+      ctx.moveTo(-sz * 0.08, sz * 0.08); ctx.lineTo(sz * 0.2, sz * 0.2 - s * 5);
+      ctx.stroke();
+      // 露出的钢筋
+      ctx.strokeStyle = '#8a4a2a'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sz * 0.2, -sz * 0.36); ctx.lineTo(sz * 0.34, -sz * 0.46 + s * 4);
+      ctx.moveTo(sz * 0.08, -sz * 0.4); ctx.lineTo(sz * 0.16, -sz * 0.5);
+      ctx.stroke();
+      // 瓦砾碎屑
+      ctx.fillStyle = '#c9c2b6';
+      ctx.beginPath(); ctx.arc(-sz * 0.3, sz * 0.3, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(sz * 0.32, sz * 0.1, 2.1, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // ====================== 第五章「城市废墟」：持枪士兵子弹 ======================
+  function fireGunnerBullet(r) {
+    if (!G.snake.length) return;
+    const target = currentHeadPixel();
+    const cx = (r.x + 0.5) * CELL, cy = (r.y + 0.5) * CELL;
+    let dx = target.x - cx, dy = target.y - cy;
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len; dy /= len;
+    const spd = CITY_GUNNER_BULLET_SPEED * CELL;
+    G.bullets.push({ x: cx + dx * 14, y: cy + dy * 14, vx: dx * spd, vy: dy * spd, r: 4, gunnerBullet: true, owner: r, ownerKind: 'roamer' });
+    r.flash = 140;
+    sfx('shot');
+  }
+
+  // ====================== 第五章「城市废墟」：定期出现的喷火装置（喷完消失） ======================
+  function updateFlameDevices(dt) {
+    if (G.mapTheme !== 'city' || G.mode === 'level') return;
+    if (!G.flameDevices) G.flameDevices = [];
+    G.flameDevTimer = (G.flameDevTimer == null ? CITY_FLAME_DEV_FIRST : G.flameDevTimer) - dt;
+    if (G.flameDevTimer <= 0) {
+      G.flameDevTimer = CITY_FLAME_DEV_GAP_MIN + Math.random() * CITY_FLAME_DEV_GAP_VAR;
+      if (G.flameDevices.length < CITY_FLAME_DEV_MAX) spawnFlameDevice();
+    }
+    for (let i = G.flameDevices.length - 1; i >= 0; i--) {
+      const d = G.flameDevices[i];
+      d.t -= dt;
+      if (d.state === 'warn') {
+        if (d.t <= 0) { d.state = 'spray'; d.t = CITY_FLAME_DEV_SPRAY; d.tickT = 0; sfx('gunCharge'); }
+        continue;
+      }
+      d.tickT -= dt;
+      if (d.tickT <= 0) {
+        const ox = (d.x + 0.5) * CELL, oy = (d.y + 0.5) * CELL;
+        const cosLim = Math.cos(CITY_FLAME_DEV_HALF);
+        const lenPx = CITY_FLAME_DEV_LEN * CELL;
+        let hit = null;
+        for (const s of G.snake) {
+          const sx = (s.x + 0.5) * CELL, sy = (s.y + 0.5) * CELL;
+          const dx = sx - ox, dy = sy - oy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > lenPx + CELL * 0.3) continue;
+          if (dist > 1 && (dx * Math.cos(d.ang) + dy * Math.sin(d.ang)) / dist < cosLim) continue;
+          hit = s; break;
+        }
+        if (hit) {
+          d.tickT = CITY_FLAME_DEV_TICK;
+          const res = damageSquad(1, 'flame');
+          if (res.blocked > 0) addFloater(ox, oy - 18, `铁头格挡 ${res.blocked}!`, '#bfe4ff');
+          else if (res.lost > 0) { addFloater(ox, oy - 18, '喷火装置灼烧! −' + res.lost + ' 兵', '#ff9a5b'); G.hitStop = Math.max(G.hitStop || 0, 25); }
+          G.shake = Math.max(G.shake, 4);
+          sfx(res.lost > 0 ? 'hurt' : 'clank');
+          if (G.snake.length <= 0) { die('flame', d.x, d.y); return; }
+          updateHUD();
+        } else d.tickT = 100;
+      }
+      if (d.t <= 0) {
+        burstCell(d.x, d.y, ['#c9c2b6', '#8d877c', '#ffd166'], 10, 0.9);
+        G.flameDevices.splice(i, 1);
+      }
+    }
+  }
+  function spawnFlameDevice() {
+    const head = G.snake[0];
+    if (!head) return null;
+    const opts = { snake: true, hostages: true, mines: true, enemies: true, roamers: true };
+    const cands = [];
+    for (let y = 1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) {
+      if (isRuin(x, y) || isCactus(x, y) || isLake(x, y)) continue;
+      if (cellTaken(x, y, opts)) continue;
+      if (G.flameDevices.some(d => Math.abs(d.x - x) + Math.abs(d.y - y) < 3)) continue;
+      if (bossRectAt(x, y)) continue;
+      if (G.boss && x >= G.boss.x - 1 && x < G.boss.x + CITY_TANK_SIZE + 1 && y >= G.boss.y - 1 && y < G.boss.y + CITY_TANK_SIZE + 1) continue;
+      if (G.bossTwin && x >= G.bossTwin.x - 1 && x < G.bossTwin.x + CITY_TANK_SIZE + 1 && y >= G.bossTwin.y - 1 && y < G.bossTwin.y + CITY_TANK_SIZE + 1) continue;
+      const d = Math.abs(x - head.x) + Math.abs(y - head.y);
+      if (d < 3 || d > 12) continue;
+      cands.push({ x, y });
+    }
+    if (!cands.length) return null;
+    const c = cands[(Math.random() * cands.length) | 0];
+    // 喷口朝向：优先朝玩家一侧（上下左右），小概率随机方向
+    const hx = head.x - c.x, hy = head.y - c.y;
+    let ang;
+    if (Math.abs(hx) >= Math.abs(hy)) ang = hx >= 0 ? 0 : Math.PI; else ang = hy >= 0 ? Math.PI / 2 : -Math.PI / 2;
+    if (Math.random() < 0.35) ang = Math.floor(Math.random() * 4) * Math.PI / 2;
+    const d = { x: c.x, y: c.y, state: 'warn', t: CITY_FLAME_DEV_WARN, ang, tickT: 0, seed: Math.random() };
+    G.flameDevices.push(d);
+    return d;
+  }
+  function drawFlameDevices(t) {
+    if (!G.flameDevices || !G.flameDevices.length) return;
+    for (const d of G.flameDevices) {
+      const ox = (d.x + 0.5) * CELL, oy = (d.y + 0.5) * CELL;
+      ctx.save();
+      if (d.state === 'warn') {
+        // 预热预警：朝喷火方向的扇形提示
+        const k = 1 - Math.max(0, d.t) / CITY_FLAME_DEV_WARN;
+        const pulse = 0.5 + 0.5 * Math.sin(t / 60 + d.seed * 6);
+        ctx.fillStyle = `rgba(255, 120, 40, ${(0.12 + 0.16 * k).toFixed(3)})`;
+        ctx.beginPath(); ctx.moveTo(ox, oy); ctx.arc(ox, oy, CITY_FLAME_DEV_LEN * CELL, d.ang - CITY_FLAME_DEV_HALF, d.ang + CITY_FLAME_DEV_HALF); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = `rgba(255, 170, 70, ${(0.5 + 0.4 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+        ctx.beginPath(); ctx.moveTo(ox, oy); ctx.arc(ox, oy, CITY_FLAME_DEV_LEN * CELL, d.ang - CITY_FLAME_DEV_HALF, d.ang + CITY_FLAME_DEV_HALF); ctx.closePath(); ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        // 喷火：锥形火舌 + 火星
+        const k = Math.max(0, Math.min(1, d.t / CITY_FLAME_DEV_SPRAY)); // 1 → 0
+        const grow = Math.min(1, (1 - k) * 6);
+        const len = CITY_FLAME_DEV_LEN * CELL * grow;
+        const half = CITY_FLAME_DEV_HALF * (0.85 + 0.15 * Math.sin(t / 50 + d.seed * 7));
+        const g = ctx.createRadialGradient(ox, oy, 4, ox, oy, Math.max(10, len));
+        g.addColorStop(0, 'rgba(255, 250, 200, 0.95)');
+        g.addColorStop(0.35, 'rgba(255, 190, 60, 0.85)');
+        g.addColorStop(0.75, 'rgba(255, 100, 30, 0.55)');
+        g.addColorStop(1, 'rgba(255, 60, 20, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.moveTo(ox, oy); ctx.arc(ox, oy, len, d.ang - half, d.ang + half); ctx.closePath(); ctx.fill();
+        for (let i = 0; i < 6; i++) {
+          const ph = ((t / 500 + i * 0.23 + d.seed) % 1);
+          const a = d.ang + (Math.sin(i * 7.3 + d.seed * 11) * 0.5) * half * 1.6;
+          const rr = 8 + ph * len * 0.9;
+          ctx.fillStyle = `rgba(255, ${190 + ((i * 37) % 50)}, 90, ${(0.8 * (1 - ph)).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(ox + Math.cos(a) * rr, oy + Math.sin(a) * rr - ph * 10, 2.2 * (1 - ph * 0.5), 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      // 喷口装置本体（金属底座 + 喷嘴）
+      ctx.translate(ox, oy);
+      ctx.rotate(d.ang);
+      ctx.fillStyle = '#3a3f48';
+      ctx.beginPath(); ctx.arc(0, 0, CELL * 0.34, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#9aa4b5'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#20242c';
+      roundRectPath(0, -CELL * 0.12, CELL * 0.42, CELL * 0.24, 3); ctx.fill();
+      ctx.fillStyle = d.state === 'warn' ? `rgba(255, ${120 + ((Math.sin(t / 60) * 0.5 + 0.5) * 80) | 0}, 40, 0.95)` : '#ffe27a';
+      ctx.beginPath(); ctx.arc(CELL * 0.38, 0, CELL * 0.09, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
   // 只有丛林草丛才有「隐蔽」效果；沙漠仙人掌不再遮挡视线
   function isHideBush(x, y) { return G.mapTheme !== 'desert' && isBush(x, y); }
 
@@ -3077,7 +3318,8 @@
     const sz = ENEMY_SIZE;
     for (const e of G.enemies) if (blockTooClose(x, y, sz, e.x, e.y, sz, gap)) return false;
     if (G.prison && blockTooClose(x, y, sz, G.prison.x, G.prison.y, sz, gap)) return false;
-    if (G.boss && blockTooClose(x, y, sz, G.boss.x, G.boss.y, BOSS_SIZE, gap)) return false;
+    if (G.boss && blockTooClose(x, y, sz, G.boss.x, G.boss.y, bossSizeOf(G.boss), gap)) return false;
+    if (G.bossTwin && blockTooClose(x, y, sz, G.bossTwin.x, G.bossTwin.y, bossSizeOf(G.bossTwin), gap)) return false;
     if (G.flameTowers) for (const ft of G.flameTowers) if (blockTooClose(x, y, sz, ft.x, ft.y, FLAME_SIZE, gap)) return false;
     return true;
   }
@@ -3149,7 +3391,7 @@
     for (let i = 0; i < nArmor; i++) { armor[sides[i]] = true; armorHp[sides[i]] = ARMOR_DURA; }
     // 火山地图：少量塔变成「火炮塔」（3×3，间歇发射岩浆炮）
     // 火山地图 & 第四章森林夜战：部分塔换成火炮塔（小火箭炮弹，爆炸 2 点伤害，不留岩浆地形）
-    const isArty = (G.mapTheme === 'volcano' || G.mapTheme === 'night') && G.mode !== 'level' && Math.random() < ARTILLERY_CHANCE;
+    const isArty = (G.mapTheme === 'volcano' || G.mapTheme === 'night' || G.mapTheme === 'city') && G.mode !== 'level' && Math.random() < ARTILLERY_CHANCE;
     G.enemies.push({
       x: spot.x, y: spot.y,
       state: 'arming', armT: ENEMY_ARM_MS,
@@ -3300,6 +3542,8 @@
     if (kind === 'hound' && isForest12() && houndFieldCount() >= FOREST12_HOUND_CAP) kind = 'roamer'; // 1-2：场上猎犬已达上限 → 改刷普通巡逻兵
     if (kind === 'hound' && volcanoIsLowerSub()) kind = 'roamer'; // 火焰山地图下篇（3-2）：不刷猎犬，全部是普通巡逻兵
     if (kind === 'hound' && G.mapTheme === 'desert') kind = 'scorpion';
+    // 第五章「城市废墟」：巡逻兵中会出现持枪的士兵（朝玩家发射子弹）
+    if (G.mapTheme === 'city' && kind === 'roamer' && Math.random() < CITY_GUNNER_CHANCE) kind = 'gunner';
     // 火山地图：少量普通巡逻兵变成「着火的巡逻兵」（死亡时小范围爆炸，波及我方 −1 兵）
     const burning = G.mapTheme === 'volcano' && kind === 'roamer' && Math.random() < BURNING_ROAMER_CHANCE;
     const r = {
@@ -3309,6 +3553,7 @@
       noXp: bossBattleActive() || undefined, // Boss 战期间新刷的小怪：被击败不给经验
     };
     r.stepMs = roamerStepBase(r);
+    if (kind === 'gunner') { r.shootTimer = 1200 + Math.random() * 900; r.stepMs = ROAMER_STEP_MS + 160; }
     G.roamers.push(r);
     if (burning) { if (!G.burningRoamers) G.burningRoamers = []; G.burningRoamers.push(r); }
     return true;
@@ -3332,11 +3577,13 @@
         for (let dx = 0; dx < ENEMY_SIZE; dx++) blocked.add(keyOf(G.prison.x + dx, G.prison.y + dy));
       }
     }
-    // BOSS-A 的 4x4 区域也不能走
-    if (G.boss) {
-      for (let dy = 0; dy < BOSS_SIZE; dy++) {
-        for (let dx = 0; dx < BOSS_SIZE; dx++) blocked.add(keyOf(G.boss.x + dx, G.boss.y + dy));
-      }
+    // 废墟残墙视为墙壁，绕行
+    if (G.ruins) for (const ru of G.ruins) blocked.add(keyOf(ru.x, ru.y));
+    // BOSS 区域（含双坦克）也不能走
+    for (const bb of [G.boss, G.bossTwin]) {
+      if (!bb) continue;
+      const sz = bossSizeOf(bb);
+      for (let dy = 0; dy < sz; dy++) for (let dx = 0; dx < sz; dx++) blocked.add(keyOf(bb.x + dx, bb.y + dy));
     }
     for (const o of G.roamers) if (o !== r) blocked.add(keyOf(o.x, o.y));
     for (const ft of G.flameTowers) { // 火焰塔占的 3×3 格子也绕开
@@ -3431,7 +3678,7 @@
     { id: 1, name: '黄沙荒漠', theme: 'desert', icon: '🌵', mapLabel: '沙漠地图', boss: '蝎王', desc: '沙漠 · 沙暴与仙人掌 · 蝎王出没' },
     { id: 2, name: '熔岩火山', theme: 'volcano', icon: '🌋', mapLabel: '火山地图', boss: '堡垒', desc: '火山 · 岩浆喷发与岩浆海 · 熔岩堡垒' },
     { id: 3, name: '森林夜战', theme: 'night', icon: '🌙', mapLabel: '夜战地图', boss: '堡垒', desc: '夜战 · 黑暗迷雾与照明弹 · 堡垒坐镇' },
-    { id: 4, name: '城市废墟', theme: 'city', icon: '🏚️', mapLabel: '废墟地图', boss: '堡垒', desc: '城市废墟 · 断壁残垣与瓦砾 · 堡垒坐镇' },
+    { id: 4, name: '城市废墟', theme: 'city', icon: '🏚️', mapLabel: '废墟地图', boss: '坦克', desc: '城市废墟 · 废墟残墙与持枪兵 · 双坦克坐镇' },
   ];
   const CHAPTER_SUB_LABELS = ['上篇', '下篇'];
   const CHAPTER_SUB_COUNT = 2;
@@ -3651,6 +3898,7 @@
     G.artyShells = [];
     G.burningRoamers = [];
     G.boss = null;
+    G.bossTwin = null;
     G.bossWarn = null;
     G.assault = null;
     G.cam = null;
@@ -3915,6 +4163,7 @@
     G.enemyTimer = 6500;
     G.roamerTimer = ROAMER_FIRST_SPAWN;
     G.boss = null;
+    G.bossTwin = null;
     G.bossSpawned = false;
     G.bossDefeated = false;
     G.bossWarn = null;
@@ -3988,6 +4237,9 @@
     if (G.mapTheme === 'arena') G.bushes = []; // 竞技场没有草丛 / 仙人掌
     if (G.mapTheme === 'training') G.bushes = []; // 训练场没有草丛 / 仙人掌
     if (G.mapTheme === 'city') { G.bushes = []; G.lakes = []; } // 城市废墟：没有草丛与湖泊
+    G.ruins = [];
+    if (G.mapTheme === 'city') generateRuins(); // 第五章：生成废墟残墙（视为墙壁）
+    G.flameDevices = []; G.flameDevTimer = CITY_FLAME_DEV_FIRST; // 第五章：定期出现的喷火装置
     fillHostages();
   }
 
@@ -4285,7 +4537,7 @@
     const consider = (x, y, kind, ref, tol) => { if (!isVisibleToPlayer(x, y, tol || 0)) return; const d = Math.hypot(x - hp.x, y - hp.y); if (d < bd) { bd = d; best = { kind, ref, x, y }; } };
     for (const e of G.enemies) if (e.state === 'active') consider((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL, 'enemy', e, ENEMY_SIZE * CELL / 2);
     for (const r of G.roamers) if (r.state === 'active') consider((r.x + 0.5) * CELL, (r.y + 0.5) * CELL, 'roamer', r, CELL * 0.5);
-    const b = G.boss; if (b && b.state === 'active' && !bossInvincible(b)) { const c = bossCenterPixel(b); consider(c.x, c.y, 'boss', b, BOSS_SIZE * CELL / 2); }
+    for (const b of [G.boss, G.bossTwin]) if (b && b.state === 'active' && !bossInvincible(b)) { const c = bossCenterPixel(b); consider(c.x, c.y, 'boss', b, bossSizeOf(b) * CELL / 2); }
     return best;
   }
   function fireAdjutantSnipe() {
@@ -4330,7 +4582,7 @@
       } else sfx('snipe');
     } else if (tgt.kind === 'boss') {
       const b = tgt.ref;
-      if (G.boss !== b) return true;
+      if (G.boss !== b && G.bossTwin !== b) return true;
       b.hp = Math.max(0, b.hp - 1);
       enemyHitReact(b, 170);
       addFloater(tgt.x - 42, b.y * CELL + 44, '−1 血', '#bfe8ff');
@@ -4432,7 +4684,8 @@
     for (const s of G.snake) blocked.add(keyOf(s.x, s.y));
     const blockRect = (bx, by, bw, bh) => { for (let dy = 0; dy < bh; dy++) for (let dx = 0; dx < bw; dx++) blocked.add(keyOf(bx + dx, by + dy)); };
     for (const e of G.enemies) blockRect(e.x, e.y, ENEMY_SIZE, ENEMY_SIZE);
-    if (G.boss) blockRect(G.boss.x, G.boss.y, BOSS_SIZE, BOSS_SIZE);
+    if (G.boss) blockRect(G.boss.x, G.boss.y, bossSizeOf(G.boss), bossSizeOf(G.boss));
+    if (G.bossTwin) blockRect(G.bossTwin.x, G.bossTwin.y, bossSizeOf(G.bossTwin), bossSizeOf(G.bossTwin));
     if (G.prison) blockRect(G.prison.x, G.prison.y, ENEMY_SIZE, ENEMY_SIZE);
     const out = [];
     const seen = new Set([keyOf(x0, y0)]);
@@ -5099,8 +5352,8 @@
     ],
     // 第五章 · 城市废墟
     [
-      '总部来电：进入城市废墟！断壁残垣里敌人还在顽抗，小心巡逻和炮塔。',
-      '突破废墟、击败最后的堡垒，就能赢下整场战争！',
+      '总部来电：进入城市废墟！断壁残垣视为墙壁，小心持枪士兵、炮塔和喷火装置。',
+      '两辆重型坦克坐镇废墟——击毁它们，赢下整场战争！',
     ],
   ];
   // 蛇形排布 n 名士兵（队首在出生点，向右行进）
@@ -5888,10 +6141,13 @@
     }
     ui.view = 'over';
     // 游戏结束时清掉 BOSS 尚未落地的炮弹与正在进行的攻击，避免结算画面杂乱
-    if (G.boss) {
-      G.boss.shells = [];
-      G.boss.windup = 0;
-      G.boss.burstLeft = 0;
+    for (const bb of [G.boss, G.bossTwin]) {
+      if (!bb) continue;
+      bb.shells = [];
+      bb.windup = 0;
+      bb.burstLeft = 0;
+      bb.tkState = 'idle';
+      bb.scState = 'idle';
     }
     G.pShots = [];
     G.ammo = 0;
@@ -5906,7 +6162,7 @@
   //          撞到墙则往回反弹、被眩晕 2 秒，并自损 3 血（血量低于 5 后不再因撞墙掉血）；沿途扬起沙尘。
   function isScorpionBoss(b) { return !!(b && b.kind === 'scorpion'); }
   // 蝎子王的冲撞技能（蓄力 chargeWind + 冲撞 charging）期间处于无敌状态：免疫一切伤害、不会被击败，也不会与我方发生对撞
-  function bossInvincible(b) { return !!(b && b.kind === 'scorpion' && (b.scState === 'chargeWind' || b.scState === 'charging')); }
+  function bossInvincible(b) { return !!(b && (b.kind === 'scorpion' || b.kind === 'tank') && (b.scState === 'chargeWind' || b.scState === 'charging')); }
   function updateScorpionBoss(b, dt) {
     const t2 = b.tier === 2;
     const gap = t2 ? SCORP_T2_SKILL_GAP : SCORP_SKILL_GAP;
@@ -6598,8 +6854,19 @@
   }
 
   // ====================== BOSS-A ======================
+  function bossSizeOf(b) { return (b && b.kind === 'tank') ? CITY_TANK_SIZE : BOSS_SIZE; }
   function bossCenterPixel(b) {
-    return { x: (b.x + BOSS_SIZE / 2) * CELL, y: (b.y + BOSS_SIZE / 2) * CELL };
+    const sz = bossSizeOf(b);
+    return { x: (b.x + sz / 2) * CELL, y: (b.y + sz / 2) * CELL };
+  }
+  // 该格是否被任意一辆 Boss（含双坦克的另一辆）占据
+  function bossRectAt(x, y) {
+    for (const b of [G.boss, G.bossTwin]) {
+      if (!b) continue;
+      const sz = bossSizeOf(b);
+      if (x >= b.x && x < b.x + sz && y >= b.y && y < b.y + sz) return b;
+    }
+    return null;
   }
   function bossInZone(x, y) {
     const b = G.boss;
@@ -6608,6 +6875,7 @@
   // 护甲：某面有钢板，且不在破绽窗口内
   function bossSideArmored(b, side) {
     if (b.kind === 'scorpion') return false; // 蝎子王没有钢板护甲
+    if (b.kind === 'tank') return !(b.stunT > 0); // 坦克正面侧面始终有装甲格挡子弹；被撞晕期间护甲暂时失效
     if (!b.armor || !b.armor[side]) return false;
     if (b.armorDownMs > 0 && b.exposed.includes(side)) return false;
     return true;
@@ -6654,7 +6922,7 @@
   }
   // 每攻击（释放技能）N 次：在没有护甲（或已被击碎）的边里随机 1 面装上钢板（抵挡值回满）
   function grantBossArmor(b) {
-    if (b.kind === 'scorpion') return; // 蝎子王不叠护甲
+    if (b.kind === 'scorpion' || b.kind === 'tank') return; // 蝎子王 / 坦克不叠护甲
     const ah = ensureArmorHp(b, BOSS_ARMOR_DURA);
     const free = ['top', 'bottom', 'left', 'right'].filter(s => !b.armor[s] || !(ah[s] > 0));
     if (!free.length) return;
@@ -6693,12 +6961,33 @@
   }
   // 击败堡垒（强攻击破 mode='assault' / 力竭自毁 mode='skill' / 狙击或火箭或炸药包击杀）
   function defeatBoss(b, mode, cost) {
-    if (G.boss !== b) return;
+    const isMainB = G.boss === b, isTwinB = !isMainB && G.bossTwin === b;
+    if (!isMainB && !isTwinB) return;
     if (bossInvincible(b)) { b.hp = Math.max(1, b.hp); return; } // 冲撞技能期间无敌：不会被击败
-    const bcx = (b.x + BOSS_SIZE / 2) * CELL, bcy = (b.y + BOSS_SIZE / 2) * CELL;
+    const bsz = bossSizeOf(b);
+    const bcx = (b.x + bsz / 2) * CELL, bcy = (b.y + bsz / 2) * CELL;
+    if (b.kind === 'tank') {
+      // 双坦克：先击毁其中一辆 → 另一辆继续战斗；两辆都击毁才算击败 Boss
+      const other = isMainB ? G.bossTwin : G.boss;
+      const otherAlive = !!(other && other !== b && other.hp > 0);
+      G.shake = 22; G.shock = { x: bcx, y: bcy, t: 0 };
+      spawnUnitDeathFx('boss', bcx, bcy);
+      burstAt(bcx, bcy, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 60, 1.6);
+      burstAt(bcx, bcy, ['#7fd65a', '#a9e38a', '#3ef0c0'], 18, 1.2);
+      burstAt(bcx, bcy, ['#dbe4f2', '#93a1ba'], 12, 1.1);
+      sfx('bossDie');
+      if (otherAlive) {
+        addFloater(bcx, b.y * CELL - 8, '击毁一辆坦克! 另一辆仍在战斗!', '#ffd166');
+        if (isMainB) { G.boss = other; G.bossTwin = null; } else { G.bossTwin = null; }
+        updateHUD();
+        return;
+      }
+      if (isTwinB) { G.boss = b; G.bossTwin = null; } // 最后一辆：走统一击败流程
+    }
     G.lastBossCenter = { x: WALL + bcx, y: WALL + bcy }; // 记录 Boss 位置：关卡胜利后飞机飞到这里接走部队
     const wasTier = b.tier || 1;
     G.boss = null;
+    G.bossTwin = null;
     G.bossDefeated = true;
     G.bossKills = (G.bossKills || 0) + 1; // 击败堡垒数 +1 → 进入下一阶段（阶段 = bossKills + 1）
     if (wasTier === 2) { G.t2Defeated = true; if (FLAME_ENABLED) G.flameTimer = FLAME_FIRST_DELAY; } // 击败更强形态（阶段 3 起）：定时刷新火焰塔（火焰塔已废弃则不再刷新）
@@ -6726,7 +7015,7 @@
     burstAt(bcx, bcy, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 60, 1.6);
     burstAt(bcx, bcy, ['#7fd65a', '#a9e38a', '#3ef0c0'], 18, 1.2);
     burstAt(bcx, bcy, ['#dbe4f2', '#93a1ba'], 12, 1.1);
-    const bn = b.kind === 'scorpion' ? '蝎王' : (b.kind === 'flamefort' ? '喷火堡垒' : '堡垒');
+    const bn = b.kind === 'scorpion' ? '蝎王' : (b.kind === 'flamefort' ? '喷火堡垒' : (b.kind === 'tank' ? '坦克' : '堡垒'));
     const killGain = Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT) * scoreBonusMul());
     const head = mode === 'skill' ? `${bn}力竭自毁! +${killGain}`
       : mode === 'execute' ? `斩杀${bn}! +${killGain}`
@@ -6862,6 +7151,7 @@
   // 第一个堡垒：累计达到 600 分刷新；之后每轮：击败上一轮堡垒后再获得 600 + 100×轮次 分刷新下一个堡垒
   function startBossEvent(tier) {
     tier = tier === 2 ? 2 : 1;
+    if (G.mapTheme === 'city') { spawnCityTanks(tier); return; } // 第五章「城市废墟」：两辆 3×3 坦克
     volcanoMaxOut(); // Boss（堡垒）出现：本阶段外围岩浆海涨到最大（上篇：上下 3 格；下篇：左右 2 格）
     G.bossSpawned = true;
     G.bossStage = Math.max(G.bossStage || 0, tier);
@@ -6943,6 +7233,15 @@
     G.bossStage = 2;
     volcanoMaxOut(); // 第二个堡垒出现：火山外围岩浆海涨到最大 3 圈
     const b = G.boss;
+    if (b && b.kind === 'tank') {
+      // 双坦克进入强化形态：两辆坦克满血重出（36 血），技能更快
+      G.boss = null; G.bossTwin = null;
+      spawnCityTanks(2);
+      addFloater(SIZE_W / 2, SIZE_H * 0.34, '两辆坦克进入强化形态!', '#ff9fd0');
+      sfx('bossPhase');
+      updateHUD();
+      return;
+    }
     if (b) {
       if (b.kind === 'flamefort') {
         // 喷火堡垒进入更强形态：血量提升、技能节奏更快
@@ -7122,9 +7421,499 @@
       return;
     }
   }
+  // ====================== 第五章「城市废墟」Boss：两辆 3×3 坦克 ======================
+  // 两辆坦克（机枪坦克 + 炮击坦克），每辆 30 血（下篇强化形态 36 血）；技能 1：撞击（蓄力后沿直线 / 斜线冲撞，同蝎子王：冲撞中无敌、撞到我方 −5 兵、撞墙反弹眩晕 2 秒自损 3 血）；
+  // 技能 2：机枪坦克扇形扫射子弹 / 炮击坦克连续对玩家周围发射预警炮弹；正面侧面始终有装甲格挡子弹（狙击弹打上去被弹开、不掉血）；
+  // 两辆坦克相撞：互相损失 5 血、眩晕 5 秒、眩晕期间护甲暂时失效（此时狙击弹 / 强攻可直击血量）。
+  function isTankBoss(b) { return !!(b && b.kind === 'tank'); }
+  function tankHpForTier(tier) { return tier === 2 ? CITY_TANK_HP2 : CITY_TANK_HP1; }
+  function tankCenterPixel(b) { return { x: (b.x + CITY_TANK_SIZE / 2) * CELL, y: (b.y + CITY_TANK_SIZE / 2) * CELL }; }
+  function makeCityTank(x, y, role, tier, seed) {
+    const hp = tankHpForTier(tier);
+    return {
+      kind: 'tank', x, y, role, state: 'active', armT: 0, tier, hp, maxHp: hp,
+      armor: { top: true, bottom: true, left: true, right: true },
+      armorHp: { top: 99, bottom: 99, left: 99, right: 99 },
+      armorGrants: 0, attacks: 0, exposed: [], armorDownMs: 0,
+      shells: [], flash: 0, hitT: 0, seed: seed == null ? Math.random() : seed,
+      scState: 'idle', scTimer: 1700 + Math.random() * 500, scSeq: 0, scDir: { x: 1, y: 0 }, scWind: 0, scWindMax: 0, stunT: 0, stunTMax: 0, chargeT: 0, chargeHitDone: false, dustT: 0,
+      tkState: 'idle', tkTimer: 0, tkWind: 0, tkWindMax: 0, tkDur: 0, tkBarrageT: 0, burstLeft: 0, burstFired: 0, burstTimer: 0, burstAngle: 0,
+    };
+  }
+  function clearAreaForTank(bx, by) {
+    const S = CITY_TANK_SIZE;
+    const inZ = (x, y) => x >= bx - 1 && x < bx + S + 1 && y >= by - 1 && y < by + S + 1;
+    for (let i = G.mines.length - 1; i >= 0; i--) if (inZ(G.mines[i].x, G.mines[i].y)) { burstCell(G.mines[i].x, G.mines[i].y, ['#6b7899', '#aab6d6', '#ff8a8a'], 8, 0.9); G.mines.splice(i, 1); }
+    for (let i = G.items.length - 1; i >= 0; i--) if (inZ(G.items[i].x, G.items[i].y)) { burstCell(G.items[i].x, G.items[i].y, ['#ffd166', '#ff8a3c', '#ffffff'], 8, 0.9); G.items.splice(i, 1); }
+    for (let i = G.enemies.length - 1; i >= 0; i--) {
+      const e = G.enemies[i];
+      if (e.x < bx + S + TOWER_MIN_GAP && e.x + ENEMY_SIZE + TOWER_MIN_GAP > bx && e.y < by + S + TOWER_MIN_GAP && e.y + ENEMY_SIZE + TOWER_MIN_GAP > by) {
+        spawnUnitDeathFx('tower', (e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL);
+        burstAt((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL, ['#ff5a36', '#ffb703', '#fff3b0'], 20, 1.2);
+        G.enemies.splice(i, 1);
+      }
+    }
+    if (G.prison && G.prison.x < bx + S + TOWER_MIN_GAP && G.prison.x + ENEMY_SIZE + TOWER_MIN_GAP > bx && G.prison.y < by + S + TOWER_MIN_GAP && G.prison.y + ENEMY_SIZE + TOWER_MIN_GAP > by) {
+      burstAt((G.prison.x + ENEMY_SIZE / 2) * CELL, (G.prison.y + ENEMY_SIZE / 2) * CELL, ['#9fd0ff', '#ffd166', '#ffffff'], 20, 1.2);
+      G.prison = null;
+    }
+    for (let i = G.roamers.length - 1; i >= 0; i--) if (inZ(G.roamers[i].x, G.roamers[i].y)) { burstCell(G.roamers[i].x, G.roamers[i].y, ['#ff5a36', '#ff8f8f', '#fff3b0'], 10, 1.0); G.roamers.splice(i, 1); }
+    for (let i = G.flameTowers.length - 1; i >= 0; i--) {
+      const ft = G.flameTowers[i];
+      if (ft.x < bx + S + TOWER_MIN_GAP && ft.x + FLAME_SIZE + TOWER_MIN_GAP > bx && ft.y < by + S + TOWER_MIN_GAP && ft.y + FLAME_SIZE + TOWER_MIN_GAP > by) { burstAt((ft.x + FLAME_SIZE / 2) * CELL, (ft.y + FLAME_SIZE / 2) * CELL, ['#ff8a3c', '#ffd166', '#ffffff'], 14, 1.0); G.flameTowers.splice(i, 1); }
+    }
+    for (let i = G.hostages.length - 1; i >= 0; i--) if (inZ(G.hostages[i].x, G.hostages[i].y)) { burstCell(G.hostages[i].x, G.hostages[i].y, ['#ffd166', '#ffb020', '#fff1c2'], 10, 0.9); G.hostages.splice(i, 1); }
+    if (G.ruins) for (let i = G.ruins.length - 1; i >= 0; i--) if (inZ(G.ruins[i].x, G.ruins[i].y)) { burstCell(G.ruins[i].x, G.ruins[i].y, ['#c9c2b6', '#8d877c', '#ffffff'], 10, 0.9); G.ruins.splice(i, 1); }
+    if (G.flameDevices) for (let i = G.flameDevices.length - 1; i >= 0; i--) if (inZ(G.flameDevices[i].x, G.flameDevices[i].y)) G.flameDevices.splice(i, 1);
+  }
+  function spawnCityTanks(tier) {
+    G.bossSpawned = true;
+    G.bossStage = Math.max(G.bossStage || 0, tier);
+    // 两辆 3×3 坦克：左侧为机枪坦克、右下为炮击坦克，分列战场中央两侧
+    const posA = { x: 4, y: 5 }, posB = { x: 9, y: 13 };
+    clearAreaForTank(posA.x, posA.y);
+    clearAreaForTank(posB.x, posB.y);
+    G.boss = makeCityTank(posA.x, posA.y, 'gun', tier, 0.31);
+    G.bossTwin = makeCityTank(posB.x, posB.y, 'arty', tier, 0.73);
+    fillHostages();
+    runLogEvent('boss_spawn', { tier, round: (G.bossKills || 0) + 1, x: posA.x, y: posA.y, hp: G.boss.hp, score: G.score, twin: true });
+    G.shake = Math.max(G.shake, tier === 2 ? 14 : 8);
+    for (const b of [G.boss, G.bossTwin]) {
+      const c = tankCenterPixel(b);
+      G.shock = { x: c.x, y: c.y, t: 0 };
+      burstAt(c.x, c.y, tier === 2 ? ['#ff5f9e', '#ffb703', '#fff3b0', '#ffffff'] : ['#ff5a36', '#ffb703', '#fff3b0', '#ffffff'], 42, 1.45);
+    }
+    G.flashFx = { t: 0, dur: 220, r: 255, g: 120, b: 80, a: 0.26 };
+    sfx('bossAlarm');
+  }
+  // 坦克移动到某位置是否受阻（越界或压到废墟残墙 → 视为撞墙）
+  function tankBlockedAt(x, y) {
+    if (x < 0 || y < 0 || x > COLS - CITY_TANK_SIZE || y > ROWS - CITY_TANK_SIZE) return true;
+    for (let dy = 0; dy < CITY_TANK_SIZE; dy++) for (let dx = 0; dx < CITY_TANK_SIZE; dx++) {
+      if (isRuin(x + dx, y + dy)) return true;
+    }
+    return false;
+  }
+  function tankRectsOverlap(ax, ay, bx, by) {
+    return ax < bx + CITY_TANK_SIZE && ax + CITY_TANK_SIZE > bx && ay < by + CITY_TANK_SIZE && ay + CITY_TANK_SIZE > by;
+  }
+  // 坦克 / 其它 Boss 受击扣血（血量归零 → 走击败流程）
+  function tankLoseHp(b, dmg, label) {
+    if (!b || b.hp <= 0) return;
+    b.hp = Math.max(0, b.hp - dmg);
+    b.hitT = Math.max(b.hitT || 0, 240);
+    b.flash = Math.max(b.flash || 0, 80);
+    const c = tankCenterPixel(b);
+    burstAt(c.x, c.y, ['#ff9aa8', '#ffd166', '#ffffff', '#ff5a5a'], 18, 1.2);
+    addFloater(c.x, b.y * CELL - 12, (label || '') + ` −${dmg} 血`, '#ff9a8f');
+    if (b.hp <= 0) defeatBoss(b, 'skill');
+  }
+  function updateTankBoss(b, dt) {
+    if (!b || b.hp <= 0) return;
+    if (b.flash > 0) b.flash = Math.max(0, b.flash - dt);
+    if (b.hitT > 0) b.hitT = Math.max(0, b.hitT - dt);
+    // 待落地的炮弹（炮击坦克）
+    for (let i = b.shells.length - 1; i >= 0; i--) {
+      const sh = b.shells[i];
+      sh.timer -= dt;
+      if (sh.timer <= 0) {
+        b.shells.splice(i, 1);
+        explodeBossShell(sh);
+        if (G.state !== 'playing' || (G.boss !== b && G.bossTwin !== b)) return;
+      }
+    }
+    // 眩晕（相撞 5 秒 / 撞墙 2 秒）：不能行动，护甲暂时失效
+    if (b.stunT > 0) {
+      b.stunT -= dt;
+      if (b.stunT <= 0) {
+        b.stunT = 0;
+        b.scState = 'idle'; b.tkState = 'idle'; b.scTimer = CITY_TANK_SKILL_GAP;
+        const c = tankCenterPixel(b);
+        burstAt(c.x, c.y, ['#dbe4f2', '#93a1ba', '#ffffff'], 14, 1.0);
+        addFloater(c.x, b.y * CELL - 14, '恢复装甲!', '#dbe4f2');
+      }
+      return;
+    }
+    // ---- 撞击技能（与蝎子王相同的冲撞状态机）----
+    if (b.scState === 'chargeWind') {
+      b.scWind -= dt;
+      if (b.scWind <= 0) { b.scState = 'charging'; b.chargeT = 0; }
+      return;
+    }
+    if (b.scState === 'charging') {
+      b.dustT = (b.dustT || 0) - dt;
+      let dg = 0;
+      while (b.dustT <= 0 && dg++ < 4) { b.dustT += 60; scorpionChargeDust(b, b.scDir || { x: 1, y: 0 }, false); }
+      b.chargeT -= dt;
+      let guard = 0;
+      while (b.scState === 'charging' && b.chargeT <= 0 && guard++ < 8) {
+        b.chargeT += CITY_TANK_STEP_MS;
+        tankChargeStep(b);
+        if (G.state !== 'playing' || (G.boss !== b && G.bossTwin !== b)) return;
+      }
+      return;
+    }
+    // ---- 技能 2：机枪坦克扫射 / 炮击坦克连续炮击 ----
+    if (b.tkState === 'wind') {
+      b.tkWind -= dt;
+      if (b.tkWind <= 0) {
+        if (b.role === 'gun') {
+          b.tkState = 'burst'; b.burstLeft = (b.tier === 2 ? 11 : 9); b.burstFired = 0; b.burstTimer = 0;
+          b.burstAngle = angleFromBossToPlayer(b);
+        } else {
+          b.tkState = 'barrage'; b.tkDur = (b.tier === 2 ? 4200 : 3400); b.tkBarrageT = 0; b.flash = 160;
+          sfx('shellLaunch');
+        }
+      }
+      return;
+    }
+    if (b.tkState === 'burst') {
+      b.burstTimer -= dt;
+      while (b.burstLeft > 0 && b.burstTimer <= 0) {
+        fireTankGunShot(b);
+        b.burstLeft -= 1; b.burstFired += 1;
+        b.burstTimer += (b.tier === 2 ? 72 : 88);
+      }
+      if (b.burstLeft <= 0) { b.tkState = 'idle'; b.scTimer = CITY_TANK_SKILL_GAP * (b.tier === 2 ? 0.8 : 1); }
+      return;
+    }
+    if (b.tkState === 'barrage') {
+      b.tkDur -= dt; b.tkBarrageT -= dt;
+      if (b.tkBarrageT <= 0) {
+        b.tkBarrageT = (b.tier === 2 ? 340 : 430);
+        launchTankShell(b);
+        sfx('shellLaunch');
+      }
+      if (b.tkDur <= 0) { b.tkState = 'idle'; b.scTimer = CITY_TANK_SKILL_GAP * (b.tier === 2 ? 0.8 : 1); }
+      return;
+    }
+    // ---- 空闲：交替释放 撞击 → 技能2 ----
+    b.scTimer -= dt;
+    if (b.scTimer <= 0) {
+      if ((b.scSeq || 0) % 2 === 0) {
+        b.scState = 'chargeWind';
+        b.scWindMax = b.scWind = (b.tier === 2 ? 1000 : 1200);
+        b.scSeq = (b.scSeq || 0) + 1;
+        b.chargeHitDone = false;
+        const head = G.snake[0];
+        const c = tankCenterPixel(b);
+        const dx = head ? (head.x + 0.5) * CELL - c.x : 100;
+        const dy = head ? (head.y + 0.5) * CELL - c.y : 0;
+        const adx = Math.abs(dx), ady = Math.abs(dy);
+        const diag = adx >= CELL * 1.2 && ady >= CELL * 1.2 && Math.max(adx, ady) <= Math.min(adx, ady) * 2;
+        if (diag) b.scDir = { x: dx >= 0 ? 1 : -1, y: dy >= 0 ? 1 : -1 };
+        else if (adx >= ady) b.scDir = { x: dx >= 0 ? 1 : -1, y: 0 };
+        else b.scDir = { x: 0, y: dy >= 0 ? 1 : -1 };
+        sfx('shellCharge');
+      } else {
+        b.tkState = 'wind';
+        b.tkWindMax = b.tkWind = (b.role === 'gun' ? 620 : 520) * (b.tier === 2 ? 0.85 : 1);
+        if (b.role === 'gun') b.burstAngle = angleFromBossToPlayer(b);
+        b.scSeq = (b.scSeq || 0) + 1;
+        sfx(b.role === 'gun' ? 'gunCharge' : 'shellCharge');
+      }
+    }
+  }
+  // 坦克冲撞走 1 格：撞墙 / 撞废墟反弹眩晕 2 秒；撞上另一辆坦克 → 双方各 −5 血、眩晕 5 秒、护甲暂时失效；
+  // 沿途碾毁地雷 / 人质 / 道具 / 小怪 / 塔 / 监狱；撞到我方固定 −5 兵（每次冲撞 1 次）
+  function tankChargeStep(b) {
+    const dir = b.scDir || { x: 1, y: 0 };
+    const diag = dir.x !== 0 && dir.y !== 0;
+    const nx = b.x + dir.x, ny = b.y + dir.y;
+    const c0 = tankCenterPixel(b);
+    if (tankBlockedAt(nx, ny)) {
+      b.scDir = { x: -dir.x, y: -dir.y };
+      b.scState = 'idle'; b.chargeT = 0;
+      b.stunT = CITY_TANK_WALL_STUN_MS; b.stunTMax = CITY_TANK_WALL_STUN_MS;
+      G.shake = Math.max(G.shake, 14);
+      G.shock = { x: c0.x, y: c0.y, t: 0 };
+      burstAt(c0.x, c0.y, ['#ffd166', '#ffb37a', '#ffffff', '#8a7f86'], 30, 1.3);
+      addFloater(c0.x, b.y * CELL - 14, '撞墙反弹 · 眩晕 2 秒!', '#ffd166');
+      if (b.hp > 5) tankLoseHp(b, 3, '撞墙!');
+      sfx('thud');
+      updateHUD();
+      return;
+    }
+    // 撞上另一辆坦克：两车各 −5 血、眩晕 5 秒、护甲暂时失效
+    const other = (G.boss === b) ? G.bossTwin : G.boss;
+    if (other && other !== b && other.hp > 0 && tankRectsOverlap(nx, ny, other.x, other.y)) {
+      b.scState = 'idle'; b.chargeT = 0;
+      b.tkState = 'idle'; b.burstLeft = 0;
+      b.stunT = CITY_TANK_STUN_MS; b.stunTMax = CITY_TANK_STUN_MS;
+      other.scState = 'idle'; other.chargeT = 0; other.tkState = 'idle'; other.burstLeft = 0;
+      other.stunT = Math.max(other.stunT || 0, CITY_TANK_STUN_MS); other.stunTMax = CITY_TANK_STUN_MS;
+      const oc = tankCenterPixel(other);
+      const mx = (c0.x + oc.x) / 2, my = (c0.y + oc.y) / 2;
+      G.shake = Math.max(G.shake, 20);
+      G.shock = { x: mx, y: my, t: 0 };
+      burstAt(mx, my, ['#ffd166', '#ffb37a', '#ffffff', '#8a7f86', '#ff5a36'], 44, 1.55);
+      G.flashFx = { t: 0, dur: 160, r: 255, g: 200, b: 120, a: 0.25 };
+      addFloater(mx, Math.min(b.y, other.y) * CELL - 18, '坦克相撞! 双方 −5 血 · 眩晕 5 秒 · 护甲失效', '#ffd166');
+      sfx('armorBreak'); sfx('thud');
+      const dmg = CITY_TANK_COLLIDE_DMG;
+      const otherHpBefore = other.hp;
+      b.hp = Math.max(0, b.hp - dmg); b.hitT = Math.max(b.hitT || 0, 240);
+      other.hp = Math.max(0, other.hp - dmg); other.hitT = Math.max(other.hitT || 0, 240);
+      addFloater(c0.x, b.y * CELL - 4, `−${dmg} 血`, '#ff9a8f');
+      addFloater(oc.x, other.y * CELL - 4, `−${dmg} 血`, '#ff9a8f');
+      if (b.hp <= 0) defeatBoss(b, 'skill');
+      if (otherHpBefore > 0 && other.hp <= 0) defeatBoss(other, 'skill');
+      updateHUD();
+      return;
+    }
+    b.x = nx; b.y = ny;
+    const bc = tankCenterPixel(b);
+    G.shake = Math.max(G.shake, 5);
+    const cells = [];
+    if (diag) {
+      const colX = dir.x > 0 ? nx + CITY_TANK_SIZE - 1 : nx;
+      const rowY = dir.y > 0 ? ny + CITY_TANK_SIZE - 1 : ny;
+      for (let y = b.y; y < b.y + CITY_TANK_SIZE; y++) cells.push({ x: colX, y });
+      for (let x = b.x; x < b.x + CITY_TANK_SIZE; x++) cells.push({ x, y: rowY });
+    } else if (dir.x !== 0) {
+      const colX = dir.x > 0 ? nx + CITY_TANK_SIZE - 1 : nx;
+      for (let y = b.y; y < b.y + CITY_TANK_SIZE; y++) cells.push({ x: colX, y });
+    } else {
+      const rowY = dir.y > 0 ? ny + CITY_TANK_SIZE - 1 : ny;
+      for (let x = b.x; x < b.x + CITY_TANK_SIZE; x++) cells.push({ x, y: rowY });
+    }
+    const setC = new Set(cells.map(c => keyOf(c.x, c.y)));
+    for (const c of cells) burstCell(c.x, c.y, ['#c9c2b6', '#8d877c', '#ffb37a', '#ffffff'], 5, 0.65);
+    scorpionChargeDust(b, dir, false);
+    for (let i = G.mines.length - 1; i >= 0; i--) {
+      const m = G.mines[i];
+      if (!setC.has(keyOf(m.x, m.y))) continue;
+      G.mines.splice(i, 1);
+      burstCell(m.x, m.y, ['#ff5a36', '#ffb703', '#fff3b0', '#ffffff'], 18, 1.3);
+      sfx('boom');
+    }
+    for (let i = G.hostages.length - 1; i >= 0; i--) { const h = G.hostages[i]; if (!setC.has(keyOf(h.x, h.y))) continue; G.hostages.splice(i, 1); burstCell(h.x, h.y, ['#ffd166', '#ffb020', '#ff8f8f', '#ffffff'], 10, 0.9); }
+    for (let i = G.items.length - 1; i >= 0; i--) { const it = G.items[i]; if (!setC.has(keyOf(it.x, it.y))) continue; burstCell(it.x, it.y, ['#ffd166', '#ff8a3c', '#ffffff'], 10, 0.9); G.items.splice(i, 1); }
+    for (let i = G.roamers.length - 1; i >= 0; i--) { const r = G.roamers[i]; if (!setC.has(keyOf(r.x, r.y))) continue; burstCell(r.x, r.y, ['#ff5a36', '#ffb703', '#fff3b0'], 12, 1.0); G.roamers.splice(i, 1); }
+    for (let i = G.enemies.length - 1; i >= 0; i--) {
+      const e = G.enemies[i];
+      let hitE = false;
+      for (let dy = 0; dy < ENEMY_SIZE && !hitE; dy++) for (let dx = 0; dx < ENEMY_SIZE && !hitE; dx++) if (setC.has(keyOf(e.x + dx, e.y + dy))) hitE = true;
+      if (!hitE) continue;
+      spawnUnitDeathFx('tower', (e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL);
+      burstAt((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 24, 1.3);
+      G.enemies.splice(i, 1);
+    }
+    if (G.prison) {
+      let hitP = false;
+      for (let dy = 0; dy < ENEMY_SIZE && !hitP; dy++) for (let dx = 0; dx < ENEMY_SIZE && !hitP; dx++) if (setC.has(keyOf(G.prison.x + dx, G.prison.y + dy))) hitP = true;
+      if (hitP) { burstAt((G.prison.x + ENEMY_SIZE / 2) * CELL, (G.prison.y + ENEMY_SIZE / 2) * CELL, ['#9fd0ff', '#ffd166', '#ff5a36', '#ffffff'], 24, 1.2); G.prison = null; }
+    }
+    const hitSquad = G.snake.some(s => setC.has(keyOf(s.x, s.y)));
+    if (hitSquad && !b.chargeHitDone) {
+      b.chargeHitDone = true;
+      const res = damageSquad(CITY_TANK_CHARGE_HIT_TROOPS, 'bossCharge');
+      if (res.lost > 0) {
+        burstAt(bc.x, bc.y, ['#ff5a36', '#ffb703', '#ffe066', '#ffffff'], 16, 1.2);
+        addFloater(bc.x, bc.y - 10, `被坦克撞飞 −${res.lost} 兵`, '#ff9a8f');
+        G.shake = Math.max(G.shake, 9);
+        sfx('hurt');
+      } else if (res.blocked > 0) {
+        addFloater(bc.x, bc.y - 10, `铁头格挡 ${res.blocked}!`, '#bfe4ff');
+        sfx('clank');
+      }
+      if (G.snake.length <= 0) { die('bossCharge', Math.floor(bc.x / CELL), Math.floor(bc.y / CELL)); return; }
+      updateHUD();
+    }
+  }
+  // 机枪坦克：扇形扫射单发子弹
+  function fireTankGunShot(b) {
+    const c = tankCenterPixel(b);
+    const n = b.tier === 2 ? 11 : 9;
+    const spread = b.tier === 2 ? 1.25 : 1.05;
+    const t = n <= 1 ? 0.5 : b.burstFired / (n - 1);
+    const a = b.burstAngle - spread / 2 + spread * t;
+    const v = (b.tier === 2 ? 8.8 : 8.2) * CELL;
+    G.bullets.push({ x: c.x + Math.cos(a) * 22, y: c.y + Math.sin(a) * 22, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 4.5, bossGun: true, owner: b, ownerKind: 'boss' });
+    b.flash = 80;
+    sfx('shot');
+  }
+  // 炮击坦克：连续向玩家当前位置及周围发射预警炮弹
+  function launchTankShell(b) {
+    const head = G.snake[0];
+    if (!head) return;
+    const targets = [];
+    const add = (x, y) => { x = Math.max(0, Math.min(COLS - 1, x)); y = Math.max(0, Math.min(ROWS - 1, y)); if (!targets.some(t => t.tx === x && t.ty === y)) targets.push({ tx: x, ty: y }); };
+    add(head.x, head.y);
+    add(head.x + G.dir.x * 3, head.y + G.dir.y * 3);
+    const ang = Math.random() * Math.PI * 2;
+    add(Math.round(head.x + Math.cos(ang) * 4), Math.round(head.y + Math.sin(ang) * 4));
+    const rad = b.tier === 2 ? 60 : 54;
+    const fall = BOSS_SHELL_FALL_MS * 0.85;
+    for (const t of targets) b.shells.push({ tx: t.tx, ty: t.ty, timer: fall, total: fall, r: rad });
+    b.flash = 140;
+  }
+  // 坦克绘制（3×3）：履带 + 装甲车身 + 炮塔；机枪坦克双联机枪、炮击坦克粗炮管；眩晕时护甲失效（虚线）+ 转圈星星；蓄力时显示冲撞方向预警
+  function drawTankBoss(b, t) {
+    if (!b) return;
+    const S = CITY_TANK_SIZE, W = S * CELL;
+    const x0 = b.x * CELL, y0 = b.y * CELL, cx = x0 + W / 2, cy = y0 + W / 2;
+    const stunned = b.stunT > 0;
+    const t2 = b.tier === 2;
+    const hp = currentHeadPixel();
+    const aim = Math.atan2(hp.y - cy, hp.x - cx);
+    // 冲撞方向预警（蓄力阶段）
+    if (b.scState === 'chargeWind') {
+      const dir = b.scDir || { x: 1, y: 0 };
+      const dl = Math.hypot(dir.x, dir.y) || 1;
+      const ux = dir.x / dl, uy = dir.y / dl;
+      const pulse = 0.5 + 0.5 * Math.sin(t / 60);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 90, 60, ${0.55 + 0.4 * pulse})`;
+      ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.setLineDash([14, 10]); ctx.lineDashOffset = -(t / 24) % 24;
+      ctx.beginPath(); ctx.moveTo(cx + ux * (W * 0.55), cy + uy * (W * 0.55)); ctx.lineTo(cx + ux * (W * 2.2), cy + uy * (W * 2.2)); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = `rgba(255, 90, 60, ${0.75 + 0.25 * pulse})`;
+      const ax = cx + ux * (W * 2.3), ay = cy + uy * (W * 2.3);
+      ctx.beginPath();
+      ctx.moveTo(ax + ux * 16, ay + uy * 16);
+      ctx.lineTo(ax - uy * 12, ay + ux * 12);
+      ctx.lineTo(ax + uy * 12, ay - ux * 12);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    // 机枪坦克扫射前的扇面预警
+    if (b.tkState === 'wind' && b.role === 'gun') {
+      const spread = b.tier === 2 ? 1.25 : 1.05;
+      const k = 1 - b.tkWind / b.tkWindMax;
+      const pulse = 0.5 + 0.5 * Math.sin(t / 45);
+      ctx.save();
+      ctx.globalAlpha = 0.10 + 0.10 * pulse + 0.08 * k;
+      ctx.fillStyle = '#ff5a4a';
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 560, b.burstAngle - spread / 2, b.burstAngle + spread / 2); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    ctx.save();
+    if (b.hitT > 0 && b.flash > 0) ctx.globalAlpha = 0.82;
+    // 车身底色（机枪坦克：军绿钢灰；炮击坦克：暗褐重钢；强化形态：紫红）
+    const hullA = t2 ? '#7a2456' : (b.role === 'gun' ? '#4d5a4a' : '#5a4a3e');
+    const hullB = t2 ? '#3a1030' : (b.role === 'gun' ? '#2b352c' : '#332a24');
+    const plate = t2 ? '#c65a9a' : '#9aa6b4';
+    // 履带（左右两条深色带 + 履带齿）
+    ctx.fillStyle = '#16181d';
+    roundRectPath(x0 + 3, y0 + 2, W - 6, 18, 5); ctx.fill();
+    roundRectPath(x0 + 3, y0 + W - 20, W - 6, 18, 5); ctx.fill();
+    ctx.fillStyle = 'rgba(160, 170, 185, 0.35)';
+    for (let i = 0; i < 7; i++) {
+      const tx = x0 + 8 + i * ((W - 16) / 6);
+      ctx.fillRect(tx - 2, y0 + 4, 4, 14);
+      ctx.fillRect(tx - 2, y0 + W - 18, 4, 14);
+    }
+    // 车身
+    const bg = ctx.createLinearGradient(0, y0, 0, y0 + W);
+    bg.addColorStop(0, hullA); bg.addColorStop(0.55, hullB); bg.addColorStop(1, '#14161a');
+    ctx.fillStyle = bg;
+    roundRectPath(x0 + 10, y0 + 16, W - 20, W - 32, 10); ctx.fill();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)'; ctx.lineWidth = 2; ctx.stroke();
+    // 车身细节：散热格栅 + 铆钉
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    for (let i = 0; i < 4; i++) ctx.fillRect(x0 + 20 + i * 9, y0 + 22, 5, 8);
+    // 炮塔底座
+    ctx.fillStyle = hullA;
+    ctx.beginPath(); ctx.arc(cx, cy, W * 0.27, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.beginPath(); ctx.arc(cx - W * 0.06, cy - W * 0.07, W * 0.12, 0, Math.PI * 2); ctx.fill();
+    // 炮管（指向玩家；机枪坦克双联细枪管，炮击坦克粗短炮管）
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(b.role === 'gun' ? (b.burstAngle || aim) : aim);
+    if (b.role === 'gun') {
+      ctx.fillStyle = '#20242b';
+      roundRectPath(W * 0.16, -8, W * 0.42, 6, 2); ctx.fill();
+      roundRectPath(W * 0.16, 2, W * 0.42, 6, 2); ctx.fill();
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath(); ctx.arc(W * 0.58, -5, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(W * 0.58, 5, 2.6, 0, Math.PI * 2); ctx.fill();
+      if (b.tkState === 'burst') {
+        ctx.fillStyle = `rgba(255, 240, 170, ${0.6 + 0.4 * Math.sin(t / 28)})`;
+        ctx.beginPath(); ctx.arc(W * 0.6, 0, 9 + 4 * Math.sin(t / 22), 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      const cg = ctx.createLinearGradient(0, -10, 0, 10);
+      cg.addColorStop(0, '#6b7482'); cg.addColorStop(0.5, '#3a4048'); cg.addColorStop(1, '#1c1f24');
+      ctx.fillStyle = cg;
+      roundRectPath(W * 0.12, -9, W * 0.46, 18, 4); ctx.fill();
+      ctx.fillStyle = '#20242b';
+      roundRectPath(W * 0.5, -12, 12, 24, 3); ctx.fill();
+      if (b.tkState === 'barrage' || b.tkState === 'wind') {
+        ctx.fillStyle = `rgba(255, 170, 70, ${0.5 + 0.5 * Math.sin(t / 40)})`;
+        ctx.beginPath(); ctx.arc(W * 0.56, 0, 6 + 3 * Math.sin(t / 30), 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+    // 护甲钢板（四面：正常为亮钢色实线；眩晕失效时为虚线暗色）
+    const ax0 = x0 + 10, ay0 = y0 + 16, ax1 = x0 + W - 10, ay1 = y0 + W - 16;
+    ctx.save();
+    if (stunned) {
+      ctx.strokeStyle = 'rgba(255, 190, 90, 0.55)';
+      ctx.setLineDash([7, 6]);
+      ctx.lineWidth = 3;
+      ctx.strokeRect(ax0, ay0, ax1 - ax0, ay1 - ay0);
+      ctx.setLineDash([]);
+    } else {
+      ctx.fillStyle = plate;
+      ctx.strokeStyle = 'rgba(20, 24, 30, 0.85)'; ctx.lineWidth = 1.4;
+      // 上下两块厚装甲板
+      roundRectPath(ax0, ay0 - 4, ax1 - ax0, 10, 3); ctx.fill(); ctx.stroke();
+      roundRectPath(ax0, ay1 - 6, ax1 - ax0, 10, 3); ctx.fill(); ctx.stroke();
+      // 左右两块厚装甲板
+      roundRectPath(ax0 - 4, ay0, 10, ay1 - ay0, 3); ctx.fill(); ctx.stroke();
+      roundRectPath(ax1 - 6, ay0, 10, ay1 - ay0, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      for (let i = 0; i < 4; i++) {
+        const rx = ax0 + 8 + i * ((ax1 - ax0 - 16) / 3);
+        ctx.beginPath(); ctx.arc(rx, ay0 + 1, 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(rx, ay1 - 1, 1.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+    // 受击闪白
+    if (b.flash > 0) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.5, b.flash / 200).toFixed(3)})`;
+      roundRectPath(x0 + 4, y0 + 4, W - 8, W - 8, 10); ctx.fill();
+    }
+    // 眩晕：头顶转圈星星
+    if (stunned) {
+      for (let i = 0; i < 3; i++) {
+        const a = t / 220 + i * 2.094;
+        const sx = cx + Math.cos(a) * 22, sy = y0 - 6 + Math.sin(a) * 5;
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath(); ctx.arc(sx, sy, 3.6, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+    // 血条 + 血量数字
+    const hpPct = Math.max(0, Math.min(1, b.hp / b.maxHp));
+    const bw = W - 16, bx = x0 + 8, by = y0 - 16;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+    roundRectPath(bx, by, bw, 10, 5); ctx.fill();
+    ctx.fillStyle = t2 ? '#ff5f9e' : (b.role === 'gun' ? '#7dffe0' : '#ffb703');
+    roundRectPath(bx + 1.5, by + 1.5, Math.max(2, (bw - 3) * hpPct), 7, 3.5); ctx.fill();
+    ctx.font = '900 12px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+    ctx.strokeText(b.hp + '/' + b.maxHp, cx, by + 5);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(b.hp + '/' + b.maxHp, cx, by + 5);
+    ctx.restore();
+  }
   function updateBoss(dt) {
     const b = G.boss;
     if (!b) return;
+    if (b.kind === 'tank') {
+      updateTankBoss(b, dt);
+      const tw = G.bossTwin;
+      if (tw && tw !== G.boss && tw.hp > 0 && G.state === 'playing') updateTankBoss(tw, dt);
+      return;
+    }
     if (b.flash > 0) b.flash = Math.max(0, b.flash - dt);
     if (b.hitT > 0) b.hitT = Math.max(0, b.hitT - dt);
     if (b.kind === 'scorpion') { updateScorpionBoss(b, dt); return; }
@@ -7244,6 +8033,8 @@
       const nx = head.x + d.x, ny = head.y + d.y;
       if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
       if (isCactus(nx, ny)) continue; // 弹性墙转向不会拐进仙人掌
+      if (isRuin(nx, ny)) continue; // 也不会拐进废墟残墙
+      let okBad = false;
       // 不能撞到自己人（尾巴即将移开，不算）
       let bad = false;
       for (let i = 0; i < G.snake.length - 1; i++) {
@@ -7261,11 +8052,16 @@
         if (squadPower() <= cost) continue;
       }
       // 撞上 BOSS-A：只有当前打得过才算正确方向
-      if (G.boss && G.boss.state === 'active' && nx >= G.boss.x && nx < G.boss.x + BOSS_SIZE && ny >= G.boss.y && ny < G.boss.y + BOSS_SIZE) {
-        const bside = hitSideOf(d);
-        const bcost = G.boss.hp + bossArmorExtra(G.boss, bside);
-        if (squadPower() <= bcost) continue;
+      for (const bb of [G.boss, G.bossTwin]) {
+        if (!bb || bb.state !== 'active') continue;
+        const bsz = bossSizeOf(bb);
+        if (nx >= bb.x && nx < bb.x + bsz && ny >= bb.y && ny < bb.y + bsz) {
+          const bside = hitSideOf(d);
+          const bcost = bb.hp + bossArmorExtra(bb, bside);
+          if (squadPower() <= bcost) { okBad = true; break; }
+        }
       }
+      if (okBad) continue;
       ok.push(d);
     }
     if (!ok.length) return null;
@@ -7280,7 +8076,7 @@
     const armored = isBoss ? bossSideArmored(ref, side) : !!(ref.armor && ref.armor[side]);
     // 破甲需要撞的次数 = 该面剩余装甲抵挡值（最多 3）；破碎/残血护甲只需对应次数，不再满额 3 下
     const armorTicks = armored ? Math.min(ARMOR_EXTRA, isBoss ? armorRemain(ref, side, BOSS_ARMOR_DURA) : armorRemain(ref, side, ARMOR_DURA)) : 0;
-    const sz = isBoss ? BOSS_SIZE : ENEMY_SIZE;
+    const sz = isBoss ? bossSizeOf(ref) : ENEMY_SIZE;
     const cx = (ref.x + sz / 2) * CELL, cy = (ref.y + sz / 2) * CELL;
     G.assault = {
       kind, ref, side, cost, armorTicks,
@@ -7352,7 +8148,14 @@
       ref.flash = Math.max(ref.flash || 0, 90);
       burstAt(a.cx + (Math.random() - 0.5) * 30, a.cy + (Math.random() - 0.5) * 30, ['#e3ebf7', '#98a6bf', '#5d6a84', '#ffffff'], 12, 1.15);
       addFloater(a.cx - 22 + (Math.random() - 0.5) * 14, a.cy - 36 - a.done * 16, '−1 兵', '#dbe4f2');
-      if (a.done >= a.armorTicks || ah[a.side] <= 0) {
+      if (isBoss && ref.kind === 'tank') {
+        // 坦克装甲不会被打碎：破甲冲锋只消耗士兵，之后仍保持装甲
+        ah[a.side] = BOSS_ARMOR_DURA;
+        ref.armor[a.side] = true;
+        burstAt(a.cx, a.cy, ['#e3ebf7', '#98a6bf', '#5d6a84', '#ffffff'], 14, 1.2);
+        addFloater(a.cx, a.cy - 50, '装甲格挡!', '#dbe4f2');
+        sfx('clank');
+      } else if (a.done >= a.armorTicks || ah[a.side] <= 0) {
         ref.armor[a.side] = false;
         ah[a.side] = 0;
         burstAt(a.cx, a.cy, ['#e3ebf7', '#98a6bf', '#5d6a84', '#ffffff'], 20, 1.35);
@@ -7402,7 +8205,7 @@
       sfx('kill');
       updateHUD();
     } else if (a.kind === 'boss') {
-      if (G.boss === ref) defeatBoss(ref, 'assault', a.cost);
+      if (G.boss === ref || G.bossTwin === ref) defeatBoss(ref, 'assault', a.cost);
     }
   }
 
@@ -7485,10 +8288,42 @@
       }
     }
 
-    // 撞上 BOSS-A（4x4，单命）：消耗 = 当前血量 +（该面有护甲且不在破绽窗口 ? 3 : 0）
-    if (G.boss && G.boss.state === 'active' && !(G.reviveInvMs > 0) && nx >= G.boss.x && nx < G.boss.x + BOSS_SIZE && ny >= G.boss.y && ny < G.boss.y + BOSS_SIZE) {
+    // 第五章「城市废墟」：废墟残墙视为墙壁 —— 撞上不移动，每次损失 1 名部队（队尾减员），部队为 0 才覆没；弹性墙生效时自动转向
+    if (isRuin(nx, ny)) {
+      let ndR = null;
+      if (G.elasticMs > 0) ndR = pickBounceDir(head);
+      if (ndR) {
+        G.dir = ndR; G.queue = [];
+        nx = head.x + G.dir.x; ny = head.y + G.dir.y;
+        G.shake = Math.max(G.shake, 5);
+        burstCell(head.x, head.y, ['#7dffe0', '#b9f58f', '#ffffff'], 10, 0.8);
+        addFloater((head.x + 0.5) * CELL, (head.y + 0.5) * CELL - 10, '弹性墙 · 转向!', '#7dffe0');
+        sfx('bounce');
+      } else {
+        const tailR = G.snake[G.snake.length - 1];
+        const absorbR = !!(tailR && tailR.vet && (tailR.hp || 2) > 1);
+        if (G.snake.length <= 1 && !absorbR) { die('wall', nx, ny); return; }
+        const rLost = hitTailOnce() ? 1 : 0; // 老兵有 2 点生命：第一次撞上只掉 1 点生命
+        for (const s of G.snake) { s.px = s.x; s.py = s.y; }
+        G.shake = Math.max(G.shake, 6);
+        burstCell(nx, ny, ['#c9c2b6', '#8d877c', '#ffd166', '#ffffff'], 12, 0.95);
+        addFloater((nx + 0.5) * CELL, ny * CELL + 4, rLost ? '−1 兵 撞上废墟!' : '老兵 −1 命', rLost ? '#ffb27a' : '#ffd166');
+        if (rLost) level1HostageLoss(1, true);
+        if (G.runLog) {
+          G.runLog.stats.damage.ruin = (G.runLog.stats.damage.ruin || 0) + rLost;
+          runLogEvent('damage', { src: 'ruin', lost: rLost, blocked: 0, squad: G.snake.length });
+        }
+        sfx('hurt');
+        updateHUD();
+        return;
+      }
+    }
+
+    // 撞上 BOSS（含双坦克）：消耗 = 当前血量 +（该面有护甲且不在破绽窗口 ? 3 : 0）
+    const bossHitB = (G.reviveInvMs > 0) ? null : [G.boss, G.bossTwin].find(bb => bb && bb.state === 'active' && nx >= bb.x && nx < bb.x + bossSizeOf(bb) && ny >= bb.y && ny < bb.y + bossSizeOf(bb));
+    if (bossHitB) {
       // （复活无敌期间跳过：不和 Boss 发生碰撞，可直接穿过）
-      const b = G.boss;
+      const b = bossHitB;
       if (bossInvincible(b)) {
         // 蝎子王冲撞（蓄力/冲撞）中无敌：不会与我方发生对撞 —— 蛇头不进入其身体（不强攻 / 不斩杀），我方被撞飞固定 −5 部队（铁头可挡；每次冲撞只撞伤 1 次）
         if (!b.chargeHitDone) {
@@ -7497,7 +8332,7 @@
           const bc = bossCenterPixel(b);
           if (res.lost > 0) {
             burstAt((nx + 0.5) * CELL, (ny + 0.5) * CELL, ['#ff5a36', '#ffb703', '#ffe066', '#ffffff'], 16, 1.2);
-            addFloater(bc.x, bc.y - 10, `撞上冲撞的蝎王! −${res.lost} 兵`, '#ff9a8f');
+            addFloater(bc.x, bc.y - 10, `撞上冲撞的${b.kind === 'tank' ? '坦克' : '蝎王'}! −${res.lost} 兵`, '#ff9a8f');
             G.shake = Math.max(G.shake, 9);
             sfx('hurt');
           } else if (res.blocked > 0) {
@@ -7511,7 +8346,7 @@
       }
       if (G.hero === 'assassin' && b.hp <= 1) {
         // 刺客：头部撞击 1 血堡垒 → 直接斩杀（无视护甲、不损兵），计入连斩
-        const bcx = (b.x + BOSS_SIZE / 2) * CELL, bcy = (b.y + BOSS_SIZE / 2) * CELL;
+        const bcx = (b.x + bossSizeOf(b) / 2) * CELL, bcy = (b.y + bossSizeOf(b) / 2) * CELL;
         const bonus = snakeUncleChain();
         burstAt(bcx, bcy, ['#9dffe6', '#3ef0c0', '#ffd166', '#ffffff'], 46, 1.6);
         addSlashFx(bcx, bcy, true); // 大号刀光斩痕
@@ -8073,7 +8908,7 @@
           if (!occupied) {
             e.state = 'active';
             e.armT = 0;
-            e.shotTimer = e.artillery ? ARTILLERY_FIRST_SHOT_MS : enemyFirstShot();
+            e.shotTimer = e.artillery ? ARTILLERY_FIRST_SHOT_MS * (G.mapTheme === 'city' ? CITY_ARTY_FIRE_MUL : 1) : enemyFirstShot();
             burstAt((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL,
               ['#ff5a5a', '#8a2436', '#ffb703'], 18, 1.0);
           }
@@ -8084,7 +8919,7 @@
           if (e.artillery) {
             // 火炮塔：向玩家所在位置发射岩浆炮（预警后落地爆炸，并把该区域变成小范围岩浆）
             fireArtilleryShell(e);
-            e.shotTimer = ARTILLERY_FIRE_MIN + Math.random() * ARTILLERY_FIRE_VAR;
+            e.shotTimer = (ARTILLERY_FIRE_MIN + Math.random() * ARTILLERY_FIRE_VAR) * (G.mapTheme === 'city' ? CITY_ARTY_FIRE_MUL : 1); // 第五章：火炮塔射击速度更快
           } else {
             fireBullet(e);
             e.shotTimer = enemyFireInterval();
@@ -8116,12 +8951,21 @@
             r.px = r.x; r.py = r.y;
             r.stepMs = roamerStepBase(r);
             r.moveTimer = r.stepMs;
-            burstCell(r.x, r.y, (r.kind === 'hound' || r.kind === 'scorpion') ? ['#ff8a3c', '#7a4a22', '#ffb703'] : ['#ff5a5a', '#8a2436', '#ffb703'], 10, 0.8);
+            if (r.kind === 'gunner') { r.stepMs = ROAMER_STEP_MS + 160; r.moveTimer = r.stepMs; r.shootTimer = 1100 + Math.random() * 800; }
+            burstCell(r.x, r.y, (r.kind === 'hound' || r.kind === 'scorpion') ? ['#ff8a3c', '#7a4a22', '#ffb703'] : (r.kind === 'gunner' ? ['#ffb703', '#ff8a3c', '#fff3b0'] : ['#ff5a5a', '#8a2436', '#ffb703']), 10, 0.8);
           }
         }
         continue;
       }
 
+      // 持枪士兵：定时朝玩家开枪（发射子弹）
+      if (r.kind === 'gunner') {
+        r.shootTimer = (r.shootTimer == null ? 1200 : r.shootTimer) - dt;
+        if (r.shootTimer <= 0) {
+          r.shootTimer = CITY_GUNNER_FIRE_MS + Math.random() * 700;
+          fireGunnerBullet(r);
+        }
+      }
       r.moveTimer -= dt;
       if (r.moveTimer > 0) continue;
 
@@ -8237,7 +9081,7 @@
               if (isLavaHazard(cx, cy)) { ok = false; break; }
               if (cellTaken(cx, cy, { snake: true, hostages: true, mines: true, enemies: true, roamers: true })) { ok = false; break; }
               if (G.prison && cx >= G.prison.x && cx < G.prison.x + ENEMY_SIZE && cy >= G.prison.y && cy < G.prison.y + ENEMY_SIZE) { ok = false; break; }
-              if (G.boss && cx >= G.boss.x && cx < G.boss.x + BOSS_SIZE && cy >= G.boss.y && cy < G.boss.y + BOSS_SIZE) { ok = false; break; }
+              if (bossRectAt(cx, cy)) { ok = false; break; }
               if (head) dist = Math.min(dist, Math.abs(cx - head.x) + Math.abs(cy - head.y));
             }
           }
@@ -8510,7 +9354,7 @@
           if (isCactus(x, y) || isLavaHazard(x, y)) continue; // 增援巡逻兵不刷在仙人掌 / 岩浆上
           if (cellTaken(x, y, { snake: true, hostages: true, mines: true, enemies: true, roamers: true })) continue;
           if (G.prison && x >= G.prison.x && x < G.prison.x + ENEMY_SIZE && y >= G.prison.y && y < G.prison.y + ENEMY_SIZE) continue;
-          if (G.boss && x >= G.boss.x && x < G.boss.x + BOSS_SIZE && y >= G.boss.y && y < G.boss.y + BOSS_SIZE) continue;
+          if (bossRectAt(x, y)) continue;
           if (head && Math.abs(x - head.x) + Math.abs(y - head.y) < minDist) continue;
           cands.push({ x, y });
         }
@@ -8760,8 +9604,10 @@
       if (b.owner) {
         const o = b.owner;
         const alive = b.ownerKind === 'boss'
-          ? (G.boss === o && (o.hp == null || o.hp > 0))
-          : (G.enemies.indexOf(o) >= 0 && (o.hp == null || o.hp > 0));
+          ? ((G.boss === o || G.bossTwin === o) && (o.hp == null || o.hp > 0))
+          : b.ownerKind === 'roamer'
+            ? (G.roamers.indexOf(o) >= 0 && (o.hp == null || o.hp > 0))
+            : (G.enemies.indexOf(o) >= 0 && (o.hp == null || o.hp > 0));
         if (!alive) {
           burstAt(b.x, b.y, ['#c9d3e6', '#ffffff'], 5, 0.5);
           G.bullets.splice(i, 1);
@@ -8836,7 +9682,7 @@
     if (kind === 'flame') {
       return G.flameTowers.includes(ref) ? { x: (ref.x + FLAME_SIZE / 2) * CELL, y: (ref.y + FLAME_SIZE / 2) * CELL } : null;
     }
-    if (kind === 'boss') return G.boss === ref ? bossCenterPixel(ref) : null;
+    if (kind === 'boss') return (G.boss === ref || G.bossTwin === ref) ? bossCenterPixel(ref) : null;
     return null;
   }
   // 命中特效：记录一次命中火花（绘制在 drawShotFx）
@@ -8927,8 +9773,8 @@
       }
       updateHUD();
     } else if (kind === 'boss') {
-      const b = G.boss;
-      if (b !== ref || b.state !== 'active') return;
+      const b = ref;
+      if ((G.boss !== b && G.bossTwin !== b) || b.state !== 'active') return;
       const c = bossCenterPixel(b);
       if (bossInvincible(b)) { // 冲撞中无敌：子弹被弹开，不受伤
         addFloater(c.x - 42, b.y * CELL + 44, '冲撞中 · 无敌!', '#ffe066');
@@ -8939,6 +9785,13 @@
       }
       // 打在带装甲且不在破绽窗口的一面：装甲抵挡值 −1（不掉血）；抵挡值归零后装甲破碎
       if (bossSideArmored(b, side)) {
+        if (b.kind === 'tank') {
+          // 坦克装甲始终存在：子弹被装甲弹开，不掉血、装甲不碎
+          armorHitFx(c.x, c.y - 10, b);
+          addFloater(c.x - 42, b.y * CELL + 44, '装甲格挡!', '#dbe4f2');
+          updateHUD();
+          return;
+        }
         chipArmor(b, side, BOSS_ARMOR_DURA, c.x, c.y - 10);
         armorHitFx(c.x, c.y - 10, b);
         updateHUD();
@@ -9251,10 +10104,10 @@
       if (Math.hypot(fx2 - cx, fy2 - cy) > bombRadiusNow()) continue;
       destroyFlameTower(ft, 'bomb');
     }
-    const b = G.boss;
-    if (b && b.state === 'active') {
+    for (const b of [G.boss, G.bossTwin]) {
+      if (!b || b.state !== 'active') continue;
       const c = bossCenterPixel(b);
-      if (Math.hypot(c.x - cx, c.y - cy) <= bombRadiusNow() + (BOSS_SIZE * CELL) / 2) {
+      if (Math.hypot(c.x - cx, c.y - cy) <= bombRadiusNow() + (bossSizeOf(b) * CELL) / 2) {
         if (bossInvincible(b)) {
           addFloater(c.x - 42, b.y * CELL + 44, '冲撞中 · 无敌!', '#ffe066'); // 冲撞中无敌：炸弹不造成伤害
         } else {
@@ -9321,12 +10174,12 @@
         if (!isVisibleToPlayer((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL, ENEMY_SIZE * CELL / 2)) continue;
         bestGap = g; best = { kind: 'enemy', ref: e };
       }
-      const b = G.boss;
-      if (b && b.state === 'active') {
-        const g = rocketGapToBlock(head.x, head.y, b.x, b.y, BOSS_SIZE);
+      for (const b of [G.boss, G.bossTwin]) {
+        if (!b || b.state !== 'active') continue;
+        const g = rocketGapToBlock(head.x, head.y, b.x, b.y, bossSizeOf(b));
         if (g <= rocketRangeNow() && g < bestGap) {
           const bc = bossCenterPixel(b);
-          if (isVisibleToPlayer(bc.x, bc.y, BOSS_SIZE * CELL / 2)) { bestGap = g; best = { kind: 'boss', ref: b }; }
+          if (isVisibleToPlayer(bc.x, bc.y, bossSizeOf(b) * CELL / 2)) { bestGap = g; best = { kind: 'boss', ref: b }; }
         }
       }
       if (best) {
@@ -9440,8 +10293,8 @@
       }
       updateHUD();
     } else if (kind === 'boss') {
-      const b = G.boss;
-      if (b !== ref || b.state !== 'active') return;
+      const b = ref;
+      if ((G.boss !== b && G.bossTwin !== b) || b.state !== 'active') return;
       const c = bossCenterPixel(b);
       G.shake = Math.max(G.shake, 24);
       G.hitStop = Math.max(G.hitStop, 70);
@@ -10297,7 +11150,7 @@
         } else if (G.assault) {
           // 若强攻目标已被其它方式摧毁，结束本次演出
           const aRef = G.assault.ref;
-          if ((G.assault.kind === 'enemy' && G.enemies.indexOf(aRef) < 0) || (G.assault.kind === 'boss' && G.boss !== aRef)) G.assault = null;
+          if ((G.assault.kind === 'enemy' && G.enemies.indexOf(aRef) < 0) || (G.assault.kind === 'boss' && G.boss !== aRef && G.bossTwin !== aRef)) G.assault = null;
         }
         if (G.assault) {
           // 强攻逐个「人头」结算演出：蛇停在原地、镜头保持聚焦；结算节拍全速推进，其它实体以半速继续行动
@@ -10337,6 +11190,7 @@
           if (!cutNow && G.state === 'playing') updateRoamers(sdt);
           if (!cutNow && G.state === 'playing') updateBurningRoamers();
           if (!cutNow && G.state === 'playing') updateFlameTowers(sdt);
+          if (!cutNow && G.state === 'playing') updateFlameDevices(wdt);
           if (!cutNow && G.state === 'playing') updateFireCells(wdt);
           if (!cutNow && G.state === 'playing') updateRoamerWaves(wdt);
           if (!cutNow && G.state === 'playing') updateSandstorm(wdt);
@@ -11573,8 +12427,7 @@
       ctx.restore();
     };
     for (const e of G.enemies) if (e.state === 'active') mark(e.x, e.y, ENEMY_SIZE);
-    const b = G.boss;
-    if (b && b.state === 'active') mark(b.x, b.y, BOSS_SIZE);
+    for (const b of [G.boss, G.bossTwin]) if (b && b.state === 'active') mark(b.x, b.y, bossSizeOf(b));
   }
 
   // 持有火箭筒时：指挥官头顶的火箭标识
@@ -12918,6 +13771,26 @@
             ctx.closePath(); ctx.fill();
           }
           ctx.restore();
+        } else if (r.kind === 'gunner') {
+          // 持枪士兵：红脸敌兵 + 深色钢盔 + 瞄准玩家的步枪
+          const hpx = currentHeadPixel();
+          const ang = Math.atan2(hpx.y - (cy + bob), hpx.x - cx);
+          ctx.save();
+          drawSoldierRifle(cx, cy + bob, CELL * 0.46, ang, r.flash > 0 ? 0.5 : 0, false);
+          ctx.restore();
+          ctx.save();
+          ctx.shadowColor = 'rgba(255, 70, 50, 0.85)';
+          ctx.shadowBlur = glowBlur(10);
+          drawQQFace(cx, cy + bob, CELL * 0.43, 'angry', t, 'red');
+          ctx.restore();
+          ctx.save();
+          ctx.beginPath(); ctx.arc(cx, cy + bob, CELL * 0.43, 0, Math.PI * 2); ctx.clip();
+          ctx.fillStyle = '#2b3340';
+          ctx.beginPath(); ctx.arc(cx, cy + bob - CELL * 0.15, CELL * 0.46, Math.PI, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+          ctx.beginPath(); ctx.ellipse(cx - CELL * 0.13, cy + bob - CELL * 0.26, CELL * 0.11, CELL * 0.05, -0.5, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+          if (r.flash > 0) r.flash = Math.max(0, r.flash - 16);
         } else {
           ctx.save();
           ctx.shadowColor = r.burning ? 'rgba(255, 130, 30, 0.95)' : 'rgba(255, 70, 50, 0.85)';
@@ -13583,6 +14456,7 @@
     const cx = x0 + W / 2, cy = y0 + W / 2;
     if (b.kind === 'scorpion') { drawScorpionBoss(b, t); return; }
     if (b.kind === 'flamefort') { drawFlameFortBoss(b, t); return; }
+    if (b.kind === 'tank') { drawTankBoss(b, t); return; }
 
     if (b.state === 'arming') {
       // 登场预警：中心 4x4 红色斜纹区 + 倒计时
@@ -13943,9 +14817,10 @@
 
   // 有预警的炮弹落点标记
   function drawBossShells(t) {
-    const b = G.boss;
-    if (!b || !b.shells.length) return;
-    for (const sh of b.shells) {
+    const list = [];
+    for (const bb of [G.boss, G.bossTwin]) if (bb && bb.shells && bb.shells.length) for (const sh of bb.shells) list.push(sh);
+    if (!list.length) return;
+    for (const sh of list) {
       const cx = (sh.tx + 0.5) * CELL, cy = (sh.ty + 0.5) * CELL;
       const k = 1 - Math.max(0, sh.timer) / sh.total; // 0 → 1 落地进度
       const blink = 0.5 + 0.5 * Math.sin(t / 55);
@@ -14034,6 +14909,20 @@
     for (const b of G.bullets) {
       const sp = Math.hypot(b.vx, b.vy) || 1;
       const bossGun = !!b.bossGun;
+      if (b.gunnerBullet) {
+        // 持枪士兵子弹：橙红色曳光弹
+        const ux = b.vx / sp, uy = b.vy / sp;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 150, 60, 0.55)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(b.x - ux * 16, b.y - uy * 16); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.fillStyle = '#ffe27a'; ctx.shadowColor = 'rgba(255, 140, 40, 0.9)'; ctx.shadowBlur = glowBlur(8);
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#ff5a36';
+        ctx.beginPath(); ctx.arc(b.x + ux * 1.5, b.y + uy * 1.5, b.r * 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        continue;
+      }
       if (b.bossSpike) {
         // 蝎王尖刺：更大更醒目的毒刺——橙白高亮光晕 + 粗亮拖尾 + 白芯（远远就能看清）
         const ux = b.vx / sp, uy = b.vy / sp;
@@ -16347,6 +17236,7 @@
       ctx.translate(-G.cam.x, -G.cam.y);
     }
     drawBoardBackdropCached(t);
+    drawRuins(t);
     drawScorchMarks();
     drawLakes(t);
     drawVolcanoLava(t);
@@ -16356,10 +17246,12 @@
     drawItems(t);
     drawEnemies(t);
     drawBoss(t);
+    if (G.bossTwin) drawTankBoss(G.bossTwin, t);
     drawBossShells(t);
     drawArtyShells(t);
     drawRoamers(t);
     drawFlameTowers(t);
+    drawFlameDevices(t);
     drawBullets();
     drawPShots();
     drawRocketShot();

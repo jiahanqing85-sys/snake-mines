@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v108'; // v108: ~1.5s enter jingle when the loading screen appears (plays on first gesture if autoplay is blocked); gentle soothing title-screen menu music (84 BPM, C major arpeggios + soft pad)
+const CACHE = 'snake-squad-pwa-v109'; // v109: chapter 5 city ruins rules — ruins act as walls, gunner roamers shoot bullets, towers & artillery fire faster, periodic flame-spray devices that vanish after spraying, boss = two 3x3 tanks (30 HP each, charge skill, MG tank + barrage tank, permanent front/side armor blocking bullets; tank-tank collision: both -5 HP, stunned 5s, armor disabled)
 const ASSETS = [
   './snake-mines.html',
   './index.html',
