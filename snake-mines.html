@@ -2058,6 +2058,32 @@
     src.connect(f); f.connect(g); g.connect(actx.destination);
     src.start();
   }
+  // ===== 街机风配音播报（原创 TTS 播报）=====
+  // 参考经典街机横版射击的激情播报风格，用浏览器语音合成播放英文短句（任务开始 / 机关枪 / 火箭筒 / 任务完成 / 人质感谢 等）。
+  // 与音效共用静音开关；多条播报会节流并只保留最新一条。
+  let lastVoiceAt = 0;
+  function voiceSay(text, pitch, rate) {
+    if (muted) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    if (now - lastVoiceAt < 240) return; // 节流：不让多条播报叠在一起
+    lastVoiceAt = now;
+    try {
+      const synth = window.speechSynthesis;
+      try { synth.cancel(); } catch (e) { /* ignore */ }
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-US';
+      u.pitch = (pitch == null) ? 1.3 : pitch;
+      u.rate = (rate == null) ? 1.12 : rate;
+      u.volume = 1;
+      try {
+        const vs = synth.getVoices ? synth.getVoices() : [];
+        const pick = vs.find(v => /en[-_]/i.test(v.lang || '') && /(male|david|mark|guy|daniel|alex|fred)/i.test(v.name || '')) || vs.find(v => /^en/i.test(v.lang || ''));
+        if (pick) u.voice = pick;
+      } catch (e2) { /* ignore */ }
+      synth.speak(u);
+    } catch (e) { /* ignore */ }
+  }
   function sfx(kind) {
     if (muted || !actx) return;
     if (kind === 'eat') {
@@ -2088,10 +2114,11 @@
       tone(210, 0.14, 'sawtooth', 0.08, 90);
       noise(0.08, 0.1, 1500);
     } else if (kind === 'kill') {
-      noise(0.45, 0.28, 800);
-      tone(120, 0.4, 'sawtooth', 0.14, 40);
-      tone(440, 0.12, 'triangle', 0.08, 660, 0.16);
-      tone(660, 0.2, 'triangle', 0.08, 990, 0.28);
+      // 击杀敌人（街机风）：利落的「啵」爆点 + 上扬确认音
+      noise(0.22, 0.2, 1700);
+      tone(880, 0.05, 'square', 0.055, 280);
+      tone(392, 0.09, 'square', 0.06, 784, 0.1);
+      tone(784, 0.14, 'square', 0.06, 1174.7, 0.2);
     } else if (kind === 'slow') {
       tone(520, 0.16, 'triangle', 0.08, 300);
       tone(330, 0.2, 'triangle', 0.07, 180, 0.12);
@@ -2150,13 +2177,17 @@
       tone(660, 0.09, 'triangle', 0.08, 880, 0.08);
       tone(880, 0.14, 'triangle', 0.09, 1320, 0.16);
     } else if (kind === 'pew') {
-      // 普通英雄：狙击枪开火
-      tone(1150, 0.07, 'square', 0.028, 320);
+      // 我方枪械射击（街机风「哒哒哒」）：短促噪声爆点 + 下扫方波 + 低音后坐（每次轻微变调）
+      const f = 1500 + Math.random() * 320;
+      noise(0.045, 0.11, 5200);
+      tone(f, 0.05, 'square', 0.04, 260);
+      tone(230, 0.06, 'triangle', 0.055, 90);
     } else if (kind === 'snipe') {
-      // 神枪手专属开火音：清脆的高频破空声 + 回响
-      tone(1900, 0.06, 'sawtooth', 0.05, 420);
-      noise(0.12, 0.16, 4200);
-      tone(900, 0.18, 'triangle', 0.035, 220, 0.05);
+      // 我方狙击开火（街机风重枪）：清脆高频破空 + 厚实回响
+      noise(0.14, 0.18, 4600);
+      tone(2100 + Math.random() * 220, 0.05, 'square', 0.055, 320);
+      tone(700, 0.22, 'sawtooth', 0.045, 160, 0.04);
+      tone(240, 0.1, 'triangle', 0.06, 80, 0.02);
     } else if (kind === 'snipeHit') {
       // 神枪手专属命中音：冰裂般的清脆爆点 + 高频余音
       noise(0.07, 0.15, 5200);
@@ -2171,8 +2202,12 @@
       tone(900, 0.07, 'square', 0.05, 520);
       noise(0.08, 0.1, 3200);
     } else if (kind === 'defuse') {
-      tone(520, 0.08, 'triangle', 0.07, 780);
-      tone(780, 0.1, 'triangle', 0.06, 1040, 0.07);
+      // 拆除地雷（街机风）：钳子「咔」一声 + 上行三连「叮叮叮」安全音
+      tone(1900, 0.03, 'square', 0.055, 900);
+      noise(0.04, 0.08, 3600);
+      tone(660, 0.07, 'square', 0.05, 660, 0.06);
+      tone(880, 0.07, 'square', 0.055, 880, 0.12);
+      tone(1320, 0.16, 'triangle', 0.075, 1320, 0.18);
     } else if (kind === 'rocket') {
       noise(0.35, 0.22, 1600);
       tone(220, 0.4, 'sawtooth', 0.1, 520);
@@ -2207,6 +2242,93 @@
       // 礼花噗的一声（喝彩演出过程中的点缀音）
       noise(0.16, 0.05, 6000);
       tone(880 + Math.random() * 500, 0.09, 'triangle', 0.035, 1320 + Math.random() * 400);
+    } else if (kind === 'missionStart') {
+      // 任务开始（街机风）：军鼓滚奏 + 上行冲锋号角
+      noise(0.09, 0.13, 2600);
+      noise(0.09, 0.13, 2600, 0);
+      for (let i = 0; i < 5; i++) noise(0.045, 0.09, 3000);
+      const seq = [[392, 0], [392, 0.09], [523.25, 0.18], [659.25, 0.27], [783.99, 0.36], [1046.5, 0.48]];
+      for (const [f, d] of seq) { tone(f, 0.14, 'square', 0.055, f, 0.1 + d); tone(f / 2, 0.14, 'triangle', 0.07, f / 2, 0.1 + d); }
+      tone(1568, 0.32, 'square', 0.05, 1568, 0.66);
+      tone(784, 0.42, 'triangle', 0.08, 784, 0.66);
+    } else if (kind === 'rescue') {
+      // 救到人质（街机风）：清脆的「叮咚」上行小铃 + 金币声
+      tone(880, 0.06, 'square', 0.045, 880);
+      tone(1174.7, 0.07, 'square', 0.05, 1174.7, 0.055);
+      tone(1568, 0.12, 'triangle', 0.07, 1568, 0.11);
+      tone(2093, 0.08, 'triangle', 0.04, 2093, 0.15);
+    } else if (kind === 'specialHostage') {
+      // 获得特殊人质（街机风）：闪烁琶音 + 上扬尾音
+      const arp = [659.25, 783.99, 987.77, 1318.5, 1568];
+      for (let i = 0; i < arp.length; i++) tone(arp[i], 0.09, 'triangle', 0.075, arp[i], i * 0.055);
+      tone(2093, 0.22, 'triangle', 0.06, 2637, 0.3);
+    } else if (kind === 'hmg') {
+      // 获得机关枪（街机风）：军鼓 + 金属上膛「咔嗒」+ 上行号角
+      noise(0.09, 0.2, 1800);
+      noise(0.06, 0.16, 2200);
+      tone(196, 0.16, 'square', 0.06, 392, 0.04);
+      tone(392, 0.14, 'square', 0.06, 523.25, 0.16);
+      tone(523.25, 0.12, 'square', 0.06, 659.25, 0.28);
+      tone(783.99, 0.3, 'square', 0.06, 783.99, 0.4);
+      tone(1046.5, 0.32, 'triangle', 0.08, 1046.5, 0.4);
+    } else if (kind === 'rocketPick') {
+      // 获得火箭筒（街机风）：发射呼啸 + 兴奋号角
+      noise(0.3, 0.18, 1200);
+      tone(160, 0.35, 'sawtooth', 0.09, 820);
+      tone(392, 0.1, 'square', 0.05, 392, 0.3);
+      tone(523.25, 0.1, 'square', 0.05, 523.25, 0.38);
+      tone(659.25, 0.14, 'square', 0.055, 659.25, 0.46);
+      tone(783.99, 0.3, 'square', 0.06, 783.99, 0.56);
+    } else if (kind === 'towerBreak') {
+      // 破坏塔（街机风）：金属撕裂 + 爆炸 + 碎块叮当
+      noise(0.5, 0.26, 900);
+      tone(520, 0.18, 'square', 0.06, 110);
+      tone(120, 0.42, 'sawtooth', 0.14, 36, 0.02);
+      noise(0.12, 0.12, 4200);
+      tone(1400, 0.1, 'triangle', 0.04, 720, 0.12);
+      tone(990, 0.12, 'triangle', 0.04, 520, 0.22);
+    } else if (kind === 'victoryFanfare') {
+      // 战斗胜利（街机风）：快速上行冲锋号 + 亮闪闪的收尾
+      const mel = [[523.25, 0], [659.25, 0.11], [783.99, 0.22], [1046.5, 0.33], [783.99, 0.47], [1046.5, 0.58], [1318.5, 0.7]];
+      for (const [f, d] of mel) { tone(f, 0.13, 'square', 0.055, f, 0.05 + d); tone(f * 2, 0.1, 'triangle', 0.035, f * 2, 0.05 + d); }
+      tone(1568, 0.55, 'triangle', 0.08, 1568, 0.9);
+      tone(1046.5, 0.55, 'triangle', 0.07, 1046.5, 0.9);
+      tone(1318.5, 0.55, 'triangle', 0.065, 1318.5, 0.9);
+      noise(0.2, 0.07, 6000);
+    } else if (kind === 'missionComplete') {
+      // 任务完成（街机风）：较长的凯旋通关短调 + 鼓点 + 和弦收尾
+      const mel = [[392, 0], [523.25, 0.12], [659.25, 0.24], [783.99, 0.36], [1046.5, 0.48], [1318.5, 0.66], [1046.5, 0.84], [1318.5, 0.96], [1568, 1.08]];
+      for (const [f, d] of mel) { tone(f, 0.15, 'square', 0.06, f, 0.05 + d); tone(f / 2, 0.15, 'triangle', 0.075, f / 2, 0.05 + d); }
+      tone(1568, 0.7, 'triangle', 0.085, 1568, 1.28);
+      tone(1046.5, 0.7, 'triangle', 0.07, 1046.5, 1.28);
+      tone(1318.5, 0.7, 'triangle', 0.07, 1318.5, 1.28);
+      tone(783.99, 0.7, 'triangle', 0.06, 783.99, 1.28);
+      for (let i = 0; i < 4; i++) noise(0.06, 0.08, 3200);
+      noise(0.3, 0.09, 5200);
+    } else if (kind === 'planeIn') {
+      // 飞机飞入（街机风）：喷气引擎由远及近的呼啸
+      tone(260, 0.85, 'sawtooth', 0.05, 720);
+      tone(520, 0.85, 'triangle', 0.035, 180, 0.02);
+      noise(0.7, 0.14, 1600);
+      noise(0.35, 0.1, 2600);
+    } else if (kind === 'planeOut') {
+      // 飞机飞出（街机风）：引擎由近及远拉高远去
+      tone(760, 0.8, 'sawtooth', 0.055, 200);
+      tone(380, 0.8, 'triangle', 0.05, 95);
+      noise(0.8, 0.17, 1400);
+      noise(0.4, 0.07, 900);
+    } else if (kind === 'mineStep') {
+      // 踩到地雷（街机风）：踩下的金属咔哒 → 猛烈爆炸
+      tone(2200, 0.03, 'square', 0.06, 1200);
+      noise(0.05, 0.12, 3000);
+      noise(0.6, 0.34, 800);
+      tone(130, 0.55, 'sawtooth', 0.17, 32, 0.03);
+      tone(70, 0.65, 'sine', 0.2, 28, 0.06);
+      noise(0.25, 0.1, 400);
+    } else if (kind === 'squadLost') {
+      // 我方部队阵亡（街机小人「呜啊」式短促下滑音）
+      tone(520, 0.1, 'square', 0.05, 240);
+      tone(300, 0.12, 'triangle', 0.05, 140, 0.06);
     }
   }
 
@@ -2558,6 +2680,7 @@
     if (!s) return false;
     if (s.vet && (s.hp || 2) > 1) { s.hp = (s.hp || 2) - 1; return false; }
     G.snake.pop();
+    sfx('squadLost'); // 我方部队阵亡：街机小人短促下滑音
     return true;
   }
   // 从队尾消耗 n 点兵力的伤害（老兵每个要 2 点）；返回实际减员人数
@@ -3276,6 +3399,7 @@
     G.state = 'intro';
     G.introT = 0;
     G.introDur = INTRO_DUR_MS;
+    sfx('planeIn'); // 开场飞机飞过：喷气引擎呼啸
     G.introLanded = false;
     renderOverlay();
     updateHUD();
@@ -3300,6 +3424,7 @@
     G.state = 'intro';
     G.introT = 0;
     G.introDur = INTRO_DUR_MS;
+    sfx('planeIn'); // 开场飞机飞过：喷气引擎呼啸
     G.introLanded = false;
     renderOverlay();
     updateHUD();
@@ -3397,6 +3522,8 @@
     G.vcheerT = VCHEER_MS;
     G.vcheerSpawnT = 0;
     G.state = 'victorycheer';
+    sfx('victoryFanfare'); // 战斗胜利：街机风冲锋号
+    voiceSay('Victory!', 1.25, 1.2); // 配音播报
     renderOverlay(); // 演出期间隐藏结算遮罩
     updateHUD();
   }
@@ -3405,6 +3532,7 @@
   }
   function beginVictoryExtraction(next) {
     rescueRemainingHostages(); // 兜底：其它入口进入胜利演出时也先救下剩余人质
+    sfx('planeIn'); // 运输机飞入：喷气引擎呼啸
     clearBattleEnemiesForVictory();
     G.squadExtracted = true; // 部队即将登机：登机后不再在战场上绘制
     // 飞机悬停点：Boss 位置（未记录时用战场中央）
@@ -3430,7 +3558,8 @@
     const next = G.victoryNext;
     G.victoryNext = null;
     G.state = next === 'chapterclear' ? 'chapterclear' : 'levelclear';
-    sfx('victory');
+    sfx('missionComplete'); // 任务完成：街机风凯旋通关短调
+    voiceSay('Mission complete!', 1.12, 1.08); // 配音播报
     renderOverlay();
     updateHUD();
   }
@@ -4181,6 +4310,7 @@
     G.state = 'intro';
     G.introT = 0;
     G.introDur = INTRO_DUR_MS;
+    sfx('planeIn'); // 开场飞机飞过：喷气引擎呼啸
     G.introLanded = false;
     renderOverlay();
     updateHUD();
@@ -4335,6 +4465,7 @@
     G.state = 'intro';
     G.introT = 0;
     G.introDur = INTRO_DUR_MS;
+    sfx('planeIn'); // 开场飞机飞过：喷气引擎呼啸
     G.introLanded = false;
     renderOverlay();
     updateHUD();
@@ -4357,6 +4488,8 @@
   }
   function onBattleStart(skippedIntro) {
     runLogEvent('battle_start', { squad: G.snake.length, skippedIntro: !!skippedIntro, mode: G.mode, level: G.level });
+    sfx('missionStart'); // 任务开始：街机风军鼓 + 冲锋号角
+    voiceSay('Mission start!', 1.3, 1.15); // 配音播报
     if (G.mode !== 'level') {
       const mlabel = G.mapTheme === 'desert' ? '🏜 沙漠地图' : G.mapTheme === 'volcano' ? '🌋 火山地图' : (G.mapTheme === 'arena' ? '⚔ 竞技场' : '🌴 丛林地图');
       const mcol = G.mapTheme === 'desert' ? '#ffd166' : G.mapTheme === 'volcano' ? '#ff8a5c' : (G.mapTheme === 'arena' ? '#ffe08a' : '#9dffe6');
@@ -4403,6 +4536,7 @@
     G.state = 'intro';
     G.introT = 0;
     G.introDur = INTRO_DUR_MS;
+    sfx('planeIn'); // 开场飞机飞过：喷气引擎呼啸
     G.introLanded = false;
     renderOverlay();
     updateHUD();
@@ -5200,7 +5334,7 @@
       G.shock = { x: cx, y: cy, t: 0 };
       burstAt(cx, cy, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 48, 1.55);
       burstAt(cx, cy, ['#7fd65a', '#a9e38a'], 14, 1.1);
-      sfx('boom');
+      sfx('mineStep'); // 踩到地雷：金属咔哒 + 猛烈爆炸
     } else if (cause === 'enemy') {
       G.shake = 14;
       const cx = (x + 0.5) * CELL, cy = (y + 0.5) * CELL;
@@ -6979,6 +7113,9 @@
       heroRescueHook(1); // 指挥官：每营救 4 个人质额外发现 1 个特殊人质
       G.eatFlash = 1;
       const fx = (nx + 0.5) * CELL, fy = ny * CELL + 6;
+      // 街机风救援音效：普通人质「叮咚」，特殊人质更华丽的琶音；普通人质偶尔配一句感谢配音
+      sfx(htype === 'normal' ? 'rescue' : 'specialHostage');
+      if (htype === 'normal' && Math.random() < 0.16) voiceSay('Thank you!', 1.5, 1.15);
       // 部队有效人数（老兵计 2）超过 15：拯救人质不再新增士兵，改为从队首开始把一名士兵升级为老兵
       const powerBefore = squadPower() - 1; // 本次救人前的部队有效人数（扣掉刚长出来的这名新兵）
       const overCap = powerBefore > VET_UPGRADE_POWER;
@@ -7024,14 +7161,16 @@
         G.gunStacks += 1; // 神枪手：拾取次数 +1（射击间隔 −0.3 秒）
         burstCell(nx, ny, ['#ff69b4', '#ffb3d9', '#ffffff'], 12, 0.9);
         addFloater(fx, fy, `狙击枪! 全军持枪 ×${G.ammo}`, '#ff9fd0');
-        sfx('powerup');
+        sfx('hmg'); // 获得机关枪：街机上司膛声 + 上行号角
+        voiceSay('Heavy machine gun!', 1.12, 1.12); // 配音播报
       } else if (htype === 'rocket') {
         // 火箭筒：储存 1 发火箭弹（只能存 1 发）；靠近 2x2 及以上敌人时自动发射
         const had = G.rocket;
         G.rocket = true;
         burstCell(nx, ny, ['#ff8a3c', '#ffd166', '#ffffff'], 12, 0.9);
         addFloater(fx, fy, had ? '火箭筒已满（最多存 1 发）' : '火箭筒! 已储存 1 发（靠近大体型敌人自动发射）', '#ffb066');
-        sfx('powerup');
+        sfx('rocketPick'); // 获得火箭筒：呼啸 + 上行号角
+        voiceSay('Rocket launcher!', 1.12, 1.12); // 配音播报
       } else if (htype === 'ironhead') {
         // 铁头：按当前兵力（部队有效人数，老兵计 2）获得等量的格挡次数（每抵挡 1 点伤害消耗 1 次即失效）
         G.blocks = squadPower();
@@ -9039,7 +9178,9 @@
       if (G.vcheerT <= 0) beginVictoryExtraction(G.victoryNext || 'levelclear');
     } else if (G.state === 'victoryfly') {
       // 胜利撤离演出：飞机飞到 Boss 位置 → 部队登机 → 飞走；结束后进入胜利喝彩特效与结算面板
+      const prevFlyT = G.vflyT || 0;
       G.vflyT += dt;
+      if (prevFlyT < VFLY_OUT_START && G.vflyT >= VFLY_OUT_START) sfx('planeOut'); // 飞机开始飞出：引擎呼啸远去
       if (G.vflyT >= VFLY_TOTAL) finishVictoryFlight();
     } else if (G.state === 'levelwin') {
       // 过关喝彩演出：礼花与喝彩文字循环出现，计时结束后才进入结算面板（冒险模式也先显示结算，点「下一关」再继续）
@@ -12916,6 +13057,7 @@
   // 刺客斩杀刀光：两道交叉的新月斩痕快速划出、扩张并淡出，中心带十字闪光
   // 敌方大型单位（3x3 塔 / 4x4 堡垒）死亡特效：冲击波环 + 爆闪 + 碎块 + 烟团
   function spawnUnitDeathFx(kind, cx, cy) {
+    if (kind === 'tower') sfx('towerBreak'); // 破坏塔：金属撕裂 + 爆炸 + 碎块叮当
     if (!G.deathFx) G.deathFx = [];
     const big = kind === 'boss';
     const r = (big ? BOSS_SIZE : ENEMY_SIZE) * CELL / 2;
@@ -16539,7 +16681,8 @@
     if (btn && btn.blur) btn.blur();
     muted = !muted;
     saveNum('snake-squad-muted', muted ? 1 : 0);
-    if (!muted) { ensureAudio(); sfx('eat'); }
+    if (muted && typeof window !== 'undefined' && window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
+    if (!muted) { ensureAudio(); sfx('rescue'); }
     updateHUD();
   };
   for (const btn of [pauseBtn, pauseBtnM]) {
