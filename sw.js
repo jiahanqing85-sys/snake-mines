@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v113'; // v113: title screen reverted to the original crowd layout with light polish (tagline + chapter/mode chips row); title music back to the original soothing C-major theme; 战狼 keeps the smiling mouth
+const CACHE = 'snake-squad-pwa-v114'; // v114: title/loading screen retuned toward combat & rescue — dark military palette with searchlight beams, crowd replaced by soldiers/commander/战狼/hostages/enemies/hound/gunner/tank/tower/mine/heli/plane, military emblem shield, rescue-mission title music (A minor, 96 BPM)
 const ASSETS = [
   './snake-mines.html',
   './index.html',

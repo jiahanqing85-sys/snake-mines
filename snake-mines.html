@@ -1019,7 +1019,7 @@
   .loading-screen {
     position: fixed; inset: 0; z-index: 9999; overflow: hidden;
     display: flex; flex-direction: column; align-items: center;
-    background: radial-gradient(120% 95% at 50% 0%, #1b5046 0%, #113b36 22%, #0b2a2c 44%, #071a1f 70%, #030c10 100%);
+    background: radial-gradient(120% 95% at 50% 0%, #2c3a2c 0%, #1c291e 24%, #121c15 48%, #0a110c 72%, #040704 100%);
     transition: opacity .5s ease, transform .5s ease;
     user-select: none; -webkit-user-select: none; touch-action: none;
     font-family: "Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -1029,7 +1029,7 @@
   .lds-cloud { position: absolute; border-radius: 50%; background: rgba(125, 255, 224, .06); filter: blur(14px); pointer-events: none; }
   .lds-rays {
     position: absolute; left: 50%; top: 44%; width: 170vmax; height: 170vmax; transform: translate(-50%, -50%);
-    background: repeating-conic-gradient(from 0deg, rgba(125, 255, 224, .11) 0deg 5deg, rgba(125, 255, 224, 0) 5deg 19deg);
+    background: repeating-conic-gradient(from 0deg, rgba(255, 214, 140, .085) 0deg 5deg, rgba(255, 214, 140, 0) 5deg 19deg); /* 探照灯光束（暖黄） */
     -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .55) 28%, transparent 60%);
     mask-image: radial-gradient(circle, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .55) 28%, transparent 60%);
     animation: ldsSpin 28s linear infinite; pointer-events: none; z-index: 0;
@@ -1044,7 +1044,7 @@
   .lds-shield { flex: none; }
   .lds-shield svg { display: block; width: 52px; height: 58px; filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .45)); }
   .lds-titles { display: flex; flex-direction: column; align-items: flex-start; line-height: 1; }
-  .lds-sub { font-size: 10.5px; font-weight: 800; letter-spacing: .3em; color: #9dffe6; text-shadow: 0 1px 3px rgba(0, 20, 16, .9), 0 0 8px rgba(125, 255, 224, .55); margin-bottom: 4px; }
+  .lds-sub { font-size: 10.5px; font-weight: 800; letter-spacing: .3em; color: #ffd28a; text-shadow: 0 1px 3px rgba(20, 10, 0, .95), 0 0 8px rgba(255, 170, 80, .45); margin-bottom: 4px; }
   .lds-title {
     font-size: clamp(24px, 6.4vw, 38px); font-weight: 900; letter-spacing: .05em;
     background: linear-gradient(180deg, #fffbe0 0%, #ffe066 38%, #ffb020 68%, #ff7a14 100%);
@@ -1055,7 +1055,7 @@
   .lds-glow {
     position: absolute; left: 50%; top: 42%; width: min(86vw, 64vh); height: min(86vw, 64vh); transform: translate(-50%, -50%);
     border-radius: 50%; pointer-events: none;
-    background: radial-gradient(circle, rgba(125, 255, 224, .40) 0%, rgba(62, 240, 192, .20) 30%, rgba(62, 240, 192, .07) 56%, rgba(62, 240, 192, 0) 72%);
+    background: radial-gradient(circle, rgba(255, 190, 90, .34) 0%, rgba(255, 140, 50, .16) 30%, rgba(255, 110, 40, .05) 56%, rgba(255, 110, 40, 0) 72%);
     animation: ldsGlow 2.2s ease-in-out infinite;
   }
   @keyframes ldsGlow { 0%, 100% { opacity: .85; transform: translate(-50%, -50%) scale(1); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.07); } }
@@ -1104,20 +1104,20 @@
   .lds-tip { font-size: 10.5px; color: rgba(240, 247, 255, .78); letter-spacing: .12em; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
   /* —— 载入界面 / 主界面背景的装饰：山丘地面、雷达环、上升光点、漂浮图标、四角金框 —— */
   .lds-hill { position: absolute; left: -35%; width: 170%; bottom: -64%; height: 100%; border-radius: 50%; pointer-events: none; z-index: 1;
-    background: linear-gradient(180deg, rgba(52, 150, 118, .46) 0%, rgba(20, 78, 68, .40) 34%, rgba(8, 34, 36, .18) 62%, rgba(4, 18, 22, 0) 80%);
-    box-shadow: inset 0 2px 0 rgba(125, 255, 224, .30), inset 0 16px 34px rgba(125, 255, 224, .08); }
+    background: linear-gradient(180deg, rgba(64, 84, 54, .52) 0%, rgba(34, 48, 30, .44) 34%, rgba(16, 24, 16, .2) 62%, rgba(6, 10, 6, 0) 80%);
+    box-shadow: inset 0 2px 0 rgba(255, 200, 120, .24), inset 0 16px 34px rgba(255, 180, 90, .06); }
   .lds-hill::after { content: ''; position: absolute; inset: 0; border-radius: inherit;
-    background-image: linear-gradient(rgba(125, 255, 224, .11) 1px, transparent 1px), linear-gradient(90deg, rgba(125, 255, 224, .11) 1px, transparent 1px);
+    background-image: linear-gradient(rgba(255, 220, 160, .08) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 220, 160, .08) 1px, transparent 1px);
     background-size: 36px 36px;
     -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .4) 30%, transparent 56%); mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .4) 30%, transparent 56%); }
-  .lds-ring { position: absolute; left: 50%; top: 42%; border-radius: 50%; border: 1.5px solid rgba(125, 255, 224, .32); pointer-events: none; opacity: 0; animation: ldsRing 3.6s ease-out infinite; }
+  .lds-ring { position: absolute; left: 50%; top: 42%; border-radius: 50%; border: 1.5px solid rgba(255, 200, 120, .26); pointer-events: none; opacity: 0; animation: ldsRing 3.6s ease-out infinite; }
   .lds-ring.r1 { width: 44vmin; height: 44vmin; animation-delay: 0s; }
   .lds-ring.r2 { width: 68vmin; height: 68vmin; animation-delay: 1.2s; }
   .lds-ring.r3 { width: 94vmin; height: 94vmin; animation-delay: 2.4s; }
   @keyframes ldsRing { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.55); } 25% { opacity: .9; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.12); } }
   .lds-sparks { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
-  .lds-sparks i { position: absolute; left: var(--x, 50%); bottom: -8px; width: var(--s, 3px); height: var(--s, 3px); border-radius: 50%; background: #ffe08a; box-shadow: 0 0 8px rgba(255, 224, 138, .9); opacity: 0; animation: ldsRise var(--dur, 7s) linear infinite; animation-delay: var(--d, 0s); }
-  .lds-sparks i:nth-child(3n) { background: #7dffe0; box-shadow: 0 0 8px rgba(125, 255, 224, .9); }
+  .lds-sparks i { position: absolute; left: var(--x, 50%); bottom: -8px; width: var(--s, 3px); height: var(--s, 3px); border-radius: 50%; background: #ffb347; box-shadow: 0 0 8px rgba(255, 150, 70, .9); opacity: 0; animation: ldsRise var(--dur, 7s) linear infinite; animation-delay: var(--d, 0s); }
+  .lds-sparks i:nth-child(3n) { background: #ff6a3c; box-shadow: 0 0 8px rgba(255, 90, 50, .9); }
   @keyframes ldsRise { 0% { transform: translate3d(0, 0, 0); opacity: 0; } 10% { opacity: .95; } 80% { opacity: .55; } 100% { transform: translate3d(var(--dx, 18px), -104vh, 0); opacity: 0; } }
   .lds-floaters { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
   .lds-floaters span { position: absolute; left: var(--x, 10%); top: var(--y, 30%); font-size: var(--s, 20px); line-height: 1; opacity: .55; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .5)); animation: ldsBob var(--dur, 5s) ease-in-out infinite; animation-delay: var(--d, 0s); }
@@ -1130,7 +1130,7 @@
   /* 主界面（标题界面）= 以载入界面为背景：铺满全屏（放在最后，覆盖手机端 .overlay 的固定定位样式） */
   .overlay.title-mode { position: fixed; inset: 0; z-index: 9998; border-radius: 0; padding: 0; display: block; overflow: hidden; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .title-scene.title-bg { position: relative; width: 100%; height: 100%; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0; padding: 0; overflow: hidden; text-align: center;
-    background: radial-gradient(120% 95% at 50% 0%, #1b5046 0%, #113b36 22%, #0b2a2c 44%, #071a1f 70%, #030c10 100%); }
+    background: radial-gradient(120% 95% at 50% 0%, #2c3a2c 0%, #1c291e 24%, #121c15 48%, #0a110c 72%, #040704 100%); }
   .title-bg .lds-cloud { position: absolute; display: block; }
   .title-bg .lds-top { margin-top: calc(env(safe-area-inset-top, 0px) + 20px); }
   .title-bg .lds-stage { position: relative; z-index: 2; width: 100%; flex: 1 1 auto; min-height: 0; }
@@ -1138,7 +1138,7 @@
   .title-bg .title-btns { position: relative; z-index: 4; margin: 0 0 4px; gap: 12px; }
   .title-bg .title-note { position: relative; z-index: 4; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 16px); }
   /* 标题界面 · 简单优化：标题下的副标题标签 + 章节地图条 */
-  .title-tag { position: relative; z-index: 3; margin-top: 6px; padding: 0 10px; font-size: 12px; font-weight: 800; color: #c8f8ec; letter-spacing: .04em; text-shadow: 0 1px 3px rgba(0, 10, 8, .95); animation: ldsDrop .6s .12s cubic-bezier(.2, 1.5, .4, 1) both; }
+  .title-tag { position: relative; z-index: 3; margin-top: 6px; padding: 0 10px; font-size: 12px; font-weight: 800; color: #ffe2b0; letter-spacing: .04em; text-shadow: 0 1px 3px rgba(10, 6, 0, .95); animation: ldsDrop .6s .12s cubic-bezier(.2, 1.5, .4, 1) both; }
   .title-maps { position: relative; z-index: 4; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; padding: 0 10px; margin: 0 0 10px; max-width: 520px; box-sizing: border-box; }
   .tp-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: rgba(6, 16, 24, .62); border: 1.5px solid rgba(255, 209, 102, .35); font-size: 10.5px; font-weight: 800; color: #fff3d6; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); animation: tpIn .5s both; }
   .tp-chip i { font-style: normal; font-size: 13px; line-height: 1; }
@@ -1177,9 +1177,9 @@
     <i style="--x:9%;--d:5.2s;--dur:7.4s;--s:2px;--dx:14px"></i><i style="--x:57%;--d:5.8s;--dur:6.7s;--s:3px;--dx:-12px"></i><i style="--x:89%;--d:3.3s;--dur:7.1s;--s:2px;--dx:20px"></i>
   </div>
   <div class="lds-floaters">
-    <span style="--x:6%;--y:33%;--s:20px;--d:0s;--dur:5.2s">⭐</span><span style="--x:91%;--y:31%;--s:22px;--d:1.2s;--dur:6s">💎</span>
+    <span style="--x:5%;--y:32%;--s:22px;--d:0s;--dur:5.2s">🚁</span><span style="--x:92%;--y:30%;--s:20px;--d:1.2s;--dur:6s">✈️</span>
     <span style="--x:12%;--y:13%;--s:18px;--d:2s;--dur:5.6s">💣</span><span style="--x:87%;--y:12%;--s:18px;--d:.6s;--dur:4.8s">🎯</span>
-    <span style="--x:27%;--y:8%;--s:15px;--d:2.6s;--dur:6.4s">✨</span><span style="--x:72%;--y:8%;--s:15px;--d:1.7s;--dur:5.9s">✨</span>
+    <span style="--x:27%;--y:8%;--s:16px;--d:2.6s;--dur:6.4s">🪖</span><span style="--x:72%;--y:8%;--s:16px;--d:1.7s;--dur:5.9s">🚀</span>
   </div>
   <div class="lds-corner tl"></div><div class="lds-corner tr"></div><div class="lds-corner bl"></div><div class="lds-corner br"></div>
   <div class="lds-top">
@@ -10740,67 +10740,68 @@
     73.42, 73.42, 73.42, 73.42, 73.42, 73.42, 73.42, 73.42,
     73.42, 73.42, 73.42, 73.42, 77.78, 77.78, 73.42, 73.42,
   ];
-  // 主界面（标题）BGM：C 大调简单舒缓的钢琴式琶音 + 柔和长音铺底，84 BPM · 16 小节循环，无鼓点
+  // 主界面（标题）BGM（战斗营救主题）：A 小调 · 96 BPM · 16 小节循环（约 40 秒）—— 军号式主旋律 + 沉稳弦乐铺底 + 行进低音与轻军鼓
+  // 和弦进行：Am → F → C → G → Am → F → Dm → E → Am → F → C → G → Dm → E → Am → Am
   const BGM_MENU_MEL = [
-    // 1~4 小节：C → Am → F → G
-    523.25, 0, 659.25, 0, 783.99, 0, 659.25, 0,
-    659.25, 0, 523.25, 0, 440.0, 0, 523.25, 0,
-    523.25, 0, 698.46, 0, 880.0, 0, 698.46, 0,
-    783.99, 0, 587.33, 0, 493.88, 0, 587.33, 0,
-    // 5~8 小节：C → Em → F → G
-    523.25, 0, 659.25, 0, 783.99, 0, 1046.5, 0,
-    987.77, 0, 783.99, 0, 659.25, 0, 783.99, 0,
-    698.46, 0, 880.0, 0, 1046.5, 0, 880.0, 0,
-    783.99, 0, 987.77, 0, 880.0, 0, 783.99, 0,
-    // 9~12 小节：Am → F → C → G
-    880.0, 0, 659.25, 0, 523.25, 0, 659.25, 0,
-    698.46, 0, 880.0, 0, 1046.5, 0, 880.0, 0,
-    783.99, 0, 659.25, 0, 523.25, 0, 659.25, 0,
-    587.33, 0, 783.99, 0, 987.77, 0, 783.99, 0,
-    // 13~16 小节：F → G → C → C
-    698.46, 0, 880.0, 0, 698.46, 0, 523.25, 0,
-    587.33, 0, 783.99, 0, 880.0, 0, 783.99, 0,
-    523.25, 0, 659.25, 0, 783.99, 0, 1046.5, 0,
-    1046.5, 0, 783.99, 0, 659.25, 0, 0, 0,
+    // 1~4 小节：Am → F → C → G（集结出发）
+    440.0, 0, 523.25, 659.25, 659.25, 0, 587.33, 523.25,
+    523.25, 0, 440.0, 523.25, 698.46, 0, 659.25, 587.33,
+    659.25, 0, 659.25, 783.99, 783.99, 0, 698.46, 659.25,
+    587.33, 0, 493.88, 587.33, 783.99, 0, 659.25, 587.33,
+    // 5~8 小节：Am → F → Dm → E（深入敌后）
+    880.0, 0, 783.99, 659.25, 659.25, 0, 523.25, 659.25,
+    698.46, 0, 659.25, 587.33, 523.25, 0, 587.33, 659.25,
+    698.46, 0, 698.46, 587.33, 440.0, 0, 523.25, 587.33,
+    659.25, 0, 659.25, 587.33, 493.88, 0, 415.3, 0,
+    // 9~12 小节：Am → F → C → G（营救突围）
+    440.0, 0, 523.25, 659.25, 659.25, 0, 587.33, 523.25,
+    523.25, 0, 440.0, 523.25, 698.46, 0, 659.25, 587.33,
+    659.25, 0, 659.25, 783.99, 783.99, 0, 698.46, 659.25,
+    587.33, 0, 493.88, 587.33, 783.99, 0, 659.25, 587.33,
+    // 13~16 小节：Dm → E → Am → Am（决战收束，接回开头）
+    587.33, 0, 698.46, 880.0, 880.0, 0, 783.99, 698.46,
+    659.25, 0, 587.33, 493.88, 415.3, 0, 493.88, 587.33,
+    659.25, 0, 523.25, 440.0, 523.25, 0, 659.25, 783.99,
+    880.0, 0, 659.25, 523.25, 440.0, 0, 0, 0,
   ];
   const BGM_MENU_BASS = [
-    130.81, 0, 0, 0, 130.81, 0, 0, 0,   // C3
-    110.0, 0, 0, 0, 110.0, 0, 0, 0,    // A2
-    87.31, 0, 0, 0, 87.31, 0, 0, 0,    // F2
-    98.0, 0, 0, 0, 98.0, 0, 0, 0,      // G2
-    130.81, 0, 0, 0, 130.81, 0, 0, 0,  // C3
-    82.41, 0, 0, 0, 82.41, 0, 0, 0,    // E2
-    87.31, 0, 0, 0, 87.31, 0, 0, 0,    // F2
-    98.0, 0, 0, 0, 98.0, 0, 0, 0,      // G2
-    110.0, 0, 0, 0, 110.0, 0, 0, 0,    // A2
-    87.31, 0, 0, 0, 87.31, 0, 0, 0,    // F2
-    130.81, 0, 0, 0, 130.81, 0, 0, 0,  // C3
-    98.0, 0, 0, 0, 98.0, 0, 0, 0,      // G2
-    87.31, 0, 0, 0, 87.31, 0, 0, 0,    // F2
-    98.0, 0, 0, 0, 98.0, 0, 0, 0,      // G2
-    130.81, 0, 0, 0, 130.81, 0, 0, 0,  // C3
-    130.81, 0, 0, 0, 130.81, 0, 0, 0,  // C3
+    110.0, 0, 110.0, 0, 110.0, 0, 164.81, 0,   // Am：A2 / E3
+    87.31, 0, 87.31, 0, 87.31, 0, 130.81, 0,   // F：F2 / C3
+    130.81, 0, 130.81, 0, 130.81, 0, 196.0, 0, // C：C3 / G3
+    98.0, 0, 98.0, 0, 98.0, 0, 146.83, 0,      // G：G2 / D3
+    110.0, 0, 110.0, 0, 110.0, 0, 164.81, 0,   // Am
+    87.31, 0, 87.31, 0, 87.31, 0, 130.81, 0,   // F
+    146.83, 0, 146.83, 0, 146.83, 0, 220.0, 0, // Dm：D3 / A3
+    82.41, 0, 82.41, 0, 82.41, 0, 123.47, 0,   // E：E2 / B2
+    110.0, 0, 110.0, 0, 110.0, 0, 164.81, 0,   // Am
+    87.31, 0, 87.31, 0, 87.31, 0, 130.81, 0,   // F
+    130.81, 0, 130.81, 0, 130.81, 0, 196.0, 0, // C
+    98.0, 0, 98.0, 0, 98.0, 0, 146.83, 0,      // G
+    146.83, 0, 146.83, 0, 146.83, 0, 220.0, 0, // Dm
+    82.41, 0, 82.41, 0, 82.41, 0, 123.47, 0,   // E
+    110.0, 0, 110.0, 0, 110.0, 0, 164.81, 0,   // Am
+    110.0, 0, 110.0, 0, 110.0, 0, 164.81, 0,   // Am
   ];
   const BGM_MENU_CHORD = [
-    [261.63, 329.63, 392.0],   // C
-    [220.0, 261.63, 329.63],   // Am
-    [174.61, 220.0, 261.63],   // F
-    [196.0, 246.94, 293.66],   // G
-    [261.63, 329.63, 392.0],   // C
-    [164.81, 196.0, 246.94],   // Em
-    [174.61, 220.0, 261.63],   // F
-    [196.0, 246.94, 293.66],   // G
     [220.0, 261.63, 329.63],   // Am
     [174.61, 220.0, 261.63],   // F
     [261.63, 329.63, 392.0],   // C
     [196.0, 246.94, 293.66],   // G
+    [220.0, 261.63, 329.63],   // Am
     [174.61, 220.0, 261.63],   // F
+    [146.83, 174.61, 220.0],   // Dm
+    [164.81, 207.65, 246.94],  // E
+    [220.0, 261.63, 329.63],   // Am
+    [174.61, 220.0, 261.63],   // F
+    [261.63, 329.63, 392.0],   // C
     [196.0, 246.94, 293.66],   // G
-    [261.63, 329.63, 392.0],   // C
-    [261.63, 329.63, 392.0],   // C
+    [146.83, 174.61, 220.0],   // Dm
+    [164.81, 207.65, 246.94],  // E
+    [220.0, 261.63, 329.63],   // Am
+    [220.0, 261.63, 329.63],   // Am
   ];
   // 各曲目速度（八分音符步数 = BPM → 章节曲 / Boss 曲整 30.00 秒一循环）
-  const BGM_BPM = { menu: 84, training: 176, jungle: 176, desert: 168, volcano: 160, night: 144, city: 176, boss: 192 };
+  const BGM_BPM = { menu: 96, training: 176, jungle: 176, desert: 168, volcano: 160, night: 144, city: 176, boss: 192 };
   let bgmKind = null, bgmStep = 0, bgmNextT = 0;
   function bgmDesired() {
     if (bgmMuted || !actx) return null;
@@ -11021,24 +11022,31 @@
         noise(0.012, 0.012, 8000, d + stepDur * 0.5);               // 十六分弱镲
         if (barPos % 16 === 0) noise(0.26, 0.06, 7200, d);          // 每两小节镲片重音
       } else if (want === 'menu') {
-        // ===== 主界面（标题）BGM：简单舒缓的钢琴式琶音 + 柔和长音铺底（84 BPM · 16 小节循环，无鼓点）=====
+        // ===== 主界面（标题）BGM（战斗营救主题）：A 小调 · 96 BPM · 16 小节循环 —— 军号式主旋律 + 沉稳弦乐铺底 + 行进低音与轻军鼓 =====
         const mf = BGM_MENU_MEL[bgmStep % BGM_MENU_MEL.length];
         if (mf) {
-          tone(mf, stepDur * 1.8, 'triangle', 0.05, undefined, d);   // 柔和旋律（三角波，余音悠长）
-          tone(mf, stepDur * 1.6, 'sine', 0.03, undefined, d);       // 正弦叠加（更圆润）
-          tone(mf * 2, stepDur * 0.8, 'sine', 0.008, undefined, d);  // 轻微高八度泛音
+          tone(mf, stepDur * 1.35, 'square', 0.026, undefined, d);   // 主旋律：军号感（方波）
+          tone(mf, stepDur * 1.5, 'triangle', 0.05, undefined, d);   // 三角波叠加（厚实）
+          tone(mf * 0.5, stepDur * 1.3, 'sawtooth', 0.012, undefined, d); // 低八度（沉稳）
         }
-        if (i16 === 0) {
-          const bar = Math.floor(bgmStep / 8) % BGM_MENU_CHORD.length;
-          const chd = BGM_MENU_CHORD[bar];
-          if (chd) for (const cf of chd) {
-            tone(cf, stepDur * 7.8, 'sine', 0.03, undefined, d);       // 和弦长音铺底
-            tone(cf, stepDur * 7.4, 'triangle', 0.011, undefined, d);  // 暖色泛音
-          }
+        const bar = Math.floor(bgmStep / 8) % BGM_MENU_CHORD.length;
+        const s8 = bgmStep % 8;
+        const chd = BGM_MENU_CHORD[bar];
+        if (chd && s8 === 0) for (const cf of chd) {
+          tone(cf, stepDur * 7.8, 'sine', 0.03, undefined, d);       // 弦乐长音铺底
+          tone(cf, stepDur * 7.4, 'triangle', 0.012, undefined, d);
         }
         const mb = BGM_MENU_BASS[bgmStep % BGM_MENU_BASS.length];
-        if (mb) tone(mb, stepDur * 3.2, 'sine', 0.06, undefined, d);   // 低音根音（柔和）
-        if (i16 === 6 && (bgmStep % 16) === 6) tone(1567.98, stepDur * 2.4, 'sine', 0.011, undefined, d); // 偶发的高音铃声点缀
+        if (mb) {
+          tone(mb, stepDur * 1.5, 'triangle', 0.062, undefined, d);  // 低音推进
+          tone(mb * 2, stepDur * 0.9, 'sawtooth', 0.016, undefined, d);
+        }
+        // 军鼓行进鼓点（轻）：每小节 2/4 拍军鼓 + 轻底鼓 + 八分踩镲
+        if (s8 === 0 || s8 === 4) noise(0.1, 0.05, 300, d);          // 底鼓
+        if (s8 === 2 || s8 === 6) noise(0.055, 0.035, 2400, d);      // 军鼓（第 2、4 拍）
+        if (s8 === 3 || s8 === 7) noise(0.02, 0.022, 3200, d);       // 军鼓装饰音
+        if (s8 % 2 === 0) noise(0.02, 0.012, 7000, d);               // 八分踩镲
+        if (bar === 0 && s8 === 0) tone(880.0, stepDur * 2.0, 'triangle', 0.02, undefined, d); // 开场号角式点缀
       } else {
         // ===== 训练营 BGM（激进军队进行曲）=====
         const f = BGM_TRAINING_MEL[bgmStep % BGM_TRAINING_MEL.length];
@@ -18128,9 +18136,9 @@
     <i style="--x:9%;--d:5.2s;--dur:7.4s;--s:2px;--dx:14px"></i><i style="--x:57%;--d:5.8s;--dur:6.7s;--s:3px;--dx:-12px"></i><i style="--x:89%;--d:3.3s;--dur:7.1s;--s:2px;--dx:20px"></i>
   </div>
   <div class="lds-floaters">
-    <span style="--x:6%;--y:33%;--s:20px;--d:0s;--dur:5.2s">⭐</span><span style="--x:91%;--y:31%;--s:22px;--d:1.2s;--dur:6s">💎</span>
+    <span style="--x:5%;--y:32%;--s:22px;--d:0s;--dur:5.2s">🚁</span><span style="--x:92%;--y:30%;--s:20px;--d:1.2s;--dur:6s">✈️</span>
     <span style="--x:12%;--y:13%;--s:18px;--d:2s;--dur:5.6s">💣</span><span style="--x:87%;--y:12%;--s:18px;--d:.6s;--dur:4.8s">🎯</span>
-    <span style="--x:27%;--y:8%;--s:15px;--d:2.6s;--dur:6.4s">✨</span><span style="--x:72%;--y:8%;--s:15px;--d:1.7s;--dur:5.9s">✨</span>
+    <span style="--x:27%;--y:8%;--s:16px;--d:2.6s;--dur:6.4s">🪖</span><span style="--x:72%;--y:8%;--s:16px;--d:1.7s;--dur:5.9s">🚀</span>
   </div>
   <div class="lds-corner tl"></div><div class="lds-corner tr"></div><div class="lds-corner bl"></div><div class="lds-corner br"></div>`;
   // 标题界面（主界面）：原版 —— 以载入界面（loading）为全屏背景（深青底 + 射线光晕 + 角色群像 + 盾牌标题），前景放【新游戏】/【继续游戏】/【无限模式】；
@@ -18154,12 +18162,10 @@
               </defs>
               <path d="M32 3 L60 9 V34 C60 50 47 63 32 69 C17 63 4 50 4 34 V9 Z" fill="url(#ttlShieldG)" stroke="url(#ttlGoldG)" stroke-width="5" stroke-linejoin="round"/>
               <path d="M32 11 L52 15.5 V34 C52 46 42 56 32 60.5 C22 56 12 46 12 34 V15.5 Z" fill="none" stroke="rgba(125,255,224,.45)" stroke-width="1.5"/>
-              <circle cx="32" cy="35" r="13.5" fill="url(#ttlGoldG)" stroke="#7a4a10" stroke-width="1.8"/>
-              <circle cx="26.6" cy="32" r="2.1" fill="#201406"/><circle cx="37.4" cy="32" r="2.1" fill="#201406"/>
-              <circle cx="27.3" cy="31.3" r="0.7" fill="#ffffff"/><circle cx="38.1" cy="31.3" r="0.7" fill="#ffffff"/>
-              <path d="M26.2 39 Q32 44 37.8 39" stroke="#201406" stroke-width="2.1" fill="none" stroke-linecap="round"/>
-              <circle cx="23.2" cy="37.8" r="1.9" fill="rgba(255,110,110,.55)"/><circle cx="40.8" cy="37.8" r="1.9" fill="rgba(255,110,110,.55)"/>
-              <path d="M22 21 L25 14 L29.5 19 L32 13 L34.5 19 L39 14 L42 21 Z" fill="url(#ttlGoldG)" stroke="#8a4a08" stroke-width="1.2" stroke-linejoin="round"/>
+              <path d="M18 50 L46 22 M46 50 L18 22" stroke="#cfd8e6" stroke-width="3" stroke-linecap="round"/>
+              <path d="M15 53 L23 46 M49 53 L41 46" stroke="#8a5a2a" stroke-width="4.5" stroke-linecap="round"/>
+              <path d="M32 17 L35.8 25.6 L45 26.6 L38.2 32.6 L40.2 41.6 L32 37 L23.8 41.6 L25.8 32.6 L19 26.6 L28.2 25.6 Z" fill="url(#ttlGoldG)" stroke="#7a3a08" stroke-width="1.4" stroke-linejoin="round"/>
+              <path d="M15 53 Q32 61 49 53 L49 58 Q32 67 15 58 Z" fill="#c62828" stroke="#6a1010" stroke-width="1"/>
             </svg>
           </div>
           <div class="lds-titles">
@@ -18167,7 +18173,7 @@
             <div class="lds-title">表情大作战</div>
           </div>
         </div>
-        <div class="title-tag">🪖 表情包小队 · 🧍 拯救人质 · 🎯 狙击爆破 · 💥 攻破堡垒</div>
+        <div class="title-tag">🪖 潜入敌后 · 🧍 解救人质 · 💣 拆除地雷 · 💥 攻破堡垒</div>
         <div class="lds-stage">
           <div class="lds-ring r1"></div><div class="lds-ring r2"></div><div class="lds-ring r3"></div>
           <div class="lds-glow"></div>
@@ -19625,6 +19631,62 @@
 
   // —— 角色头像（SVG 手绘 QQ 表情风格：黄脸士兵 / 指挥官墨镜 / 人质 / 红脸敌人 / 紫红首领），其余用 emoji ——
   function ldsFace(kind, uid) {
+    if (kind === 'heli' || kind === 'plane') return '<div class="lds-emoji">' + (kind === 'heli' ? '🚁' : '✈️') + '</div>';
+    if (kind === 'hound') {
+      // 猎犬：黑毛恶犬 + 血红发光眼 + 獠牙 + 带刺铁项圈
+      return '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M12 30 L6 8 L24 19 Z" fill="#1b1e25" stroke="#0a0c10" stroke-width="1.5" stroke-linejoin="round"/>' +
+        '<path d="M52 30 L58 8 L40 19 Z" fill="#1b1e25" stroke="#0a0c10" stroke-width="1.5" stroke-linejoin="round"/>' +
+        '<ellipse cx="32" cy="38" rx="22" ry="20" fill="#2a2e37" stroke="#0a0c10" stroke-width="1.8"/>' +
+        '<path d="M20 28 Q32 20 44 28" stroke="#e23a30" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+        '<ellipse cx="23" cy="38" rx="4.6" ry="3.8" fill="#ff3b30"/><ellipse cx="41" cy="38" rx="4.6" ry="3.8" fill="#ff3b30"/>' +
+        '<circle cx="23" cy="38" r="1.6" fill="#fff"/><circle cx="41" cy="38" r="1.6" fill="#fff"/>' +
+        '<path d="M22 48 L26 53 L30 48 L34 53 L38 48 L42 53 L46 48" stroke="#fff" stroke-width="2.4" fill="#3a0d10" stroke-linejoin="round"/>' +
+        '<path d="M14 57 Q32 67 50 57" stroke="#343a45" stroke-width="4.5" fill="none" stroke-linecap="round"/>' +
+        '<path d="M18 60 L15 65 M26 63 L25 68 M38 63 L39 68 M46 60 L49 65" stroke="#cfd8e6" stroke-width="2.2" stroke-linecap="round"/></svg>';
+    }
+    if (kind === 'gunner') {
+      // 持枪士兵：红脸敌兵 + 深色钢盔 + 步枪
+      return '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="fg' + uid + '" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffc9a0"/><stop offset=".55" stop-color="#ff8e5e"/><stop offset="1" stop-color="#c9452b"/></radialGradient></defs>' +
+        '<rect x="36" y="42" width="26" height="6" rx="2" fill="#232c3d" stroke="#0c1016" stroke-width="1"/>' +
+        '<rect x="46" y="37" width="8" height="5" rx="1.5" fill="#4d5a74"/>' +
+        '<circle cx="32" cy="36" r="22" fill="url(#fg' + uid + ')" stroke="#6a1c0c" stroke-width="1.6"/>' +
+        '<path d="M10 30 C10 10 54 10 54 30 L48 24 L42 30 L36 22 L30 30 L24 22 L18 30 L14 26 Z" fill="#2b3340" stroke="#10141c" stroke-width="1.2" stroke-linejoin="round"/>' +
+        '<circle cx="23" cy="38" r="3.1" fill="#1a0a06"/><circle cx="41" cy="38" r="3.1" fill="#1a0a06"/>' +
+        '<path d="M15 31 L27 36" stroke="#1a0a06" stroke-width="3.2" stroke-linecap="round"/><path d="M49 31 L37 36" stroke="#1a0a06" stroke-width="3.2" stroke-linecap="round"/>' +
+        '<path d="M24 50 Q32 45 40 50" stroke="#1a0a06" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
+    }
+    if (kind === 'tank') {
+      // 坦克：履带 + 装甲车身 + 炮塔 + 炮管
+      return '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect x="4" y="38" width="56" height="14" rx="5" fill="#16181d" stroke="#000" stroke-width="1.5"/>' +
+        '<rect x="8" y="41" width="6" height="8" rx="1.5" fill="#5a6472"/><rect x="20" y="41" width="6" height="8" rx="1.5" fill="#5a6472"/><rect x="32" y="41" width="6" height="8" rx="1.5" fill="#5a6472"/><rect x="44" y="41" width="6" height="8" rx="1.5" fill="#5a6472"/>' +
+        '<rect x="10" y="24" width="44" height="16" rx="4" fill="#4d5a4a" stroke="#14180f" stroke-width="1.8"/>' +
+        '<rect x="14" y="24" width="4" height="16" fill="#9aa6b4"/><rect x="46" y="24" width="4" height="16" fill="#9aa6b4"/>' +
+        '<rect x="20" y="14" width="24" height="14" rx="5" fill="#5a6a56" stroke="#14180f" stroke-width="1.8"/>' +
+        '<rect x="40" y="18" width="22" height="6" rx="2.5" fill="#232a24" stroke="#0c0f0a" stroke-width="1.2"/>' +
+        '<circle cx="32" cy="21" r="2.6" fill="#ffd166"/></svg>';
+    }
+    if (kind === 'tower') {
+      // 敌军塔：钢制碉堡 + 城垛 + 炮管 + 红灯
+      return '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect x="8" y="44" width="48" height="14" rx="3" fill="#3a3f48" stroke="#10131a" stroke-width="1.6"/>' +
+        '<path d="M10 44 L14 36 L18 44 L22 36 L26 44 L30 36 L34 44 L38 36 L42 44 L46 36 L50 44 L54 36 L54 44 Z" fill="#4a505c" stroke="#10131a" stroke-width="1.2"/>' +
+        '<rect x="14" y="20" width="36" height="18" rx="4" fill="#5b6472" stroke="#10131a" stroke-width="1.8"/>' +
+        '<rect x="24" y="24" width="16" height="10" rx="2" fill="#1c2028"/>' +
+        '<rect x="30" y="10" width="20" height="8" rx="3" fill="#2b3340" stroke="#0c0f14" stroke-width="1.2"/>' +
+        '<circle cx="22" cy="29" r="3" fill="#ff5a4a"/><circle cx="22" cy="29" r="1.2" fill="#ffe0d0"/>' +
+        '<path d="M16 20 L32 12 L48 20" fill="none" stroke="#8a94a6" stroke-width="2.4" stroke-linecap="round"/></svg>';
+    }
+    if (kind === 'mine') {
+      // 地雷：圆形雷体 + 触发刺 + 红色指示灯
+      return '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">' +
+        '<g stroke="#1a1e26" stroke-width="4.5" stroke-linecap="round"><path d="M32 6 V14 M32 50 V58 M6 32 H14 M50 32 H58 M13 13 L19 19 M45 45 L51 51 M51 13 L45 19 M19 45 L13 51"/></g>' +
+        '<circle cx="32" cy="32" r="18" fill="#2a2f3a" stroke="#0b0d12" stroke-width="2"/>' +
+        '<circle cx="32" cy="32" r="10" fill="#1a1e26"/>' +
+        '<circle cx="32" cy="32" r="4.5" fill="#ff3b30"/><circle cx="30.5" cy="30.5" r="1.5" fill="#ffd0c8"/>' +
+        '<path d="M24 24 A11 11 0 0 1 36 21" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2" stroke-linecap="round"/></svg>';
+    }
     if (kind === 'scorpion' || kind === 'crown' || kind === 'bomb' || kind === 'rocket' || kind === 'target' || kind === 'castle' || kind === 'fire' || kind === 'flag' || kind === 'gem' || kind === 'star' || kind === 'shield' || kind === 'heart' || kind === 'sparkle') {
       const em = { scorpion: '🦂', crown: '👑', bomb: '💣', rocket: '🚀', target: '🎯', castle: '🏰', fire: '🔥', flag: '🚩', gem: '💎', star: '⭐', shield: '🛡️', heart: '❤️', sparkle: '✨' }[kind];
       return '<div class="lds-emoji">' + em + '</div>';
@@ -19691,28 +19753,31 @@
   }
 
   // —— 角色群像位置（x/y 为舞台百分比，s 为缩放，r 为旋转角，d 为弹出延迟 ms） ——
+  // 角色群像（战斗营救主题）：上方是救援直升机 / 运输机与旗帜，中间是我方小队（指挥官、士兵、战狼）与待救人质，四周是敌军（巡逻兵、持枪兵、猎犬、蝎子、塔、首领）与武器道具（地雷、炸药包、火箭、靶标、火焰）
   const crowd = [
-    { k: 'crown', x: 50, y: 20, s: 0.72, r: -10, d: 30 },
-    { k: 'castle', x: 85, y: 25, s: 0.95, r: 8, d: 60 },
-    { k: 'flag', x: 16, y: 25, s: 0.8, r: -10, d: 80 },
-    { k: 'gem', x: 31, y: 21, s: 0.42, r: 12, d: 100 },
-    { k: 'star', x: 68, y: 21, s: 0.42, r: -12, d: 120 },
-    { k: 'shield', x: 5, y: 41, s: 0.5, r: 14, d: 250 },
-    { k: 'heart', x: 96, y: 45, s: 0.45, r: -10, d: 290 },
-    { k: 'enemy', x: 9, y: 61, s: 0.92, r: -16, d: 70 },
-    { k: 'soldier', x: 24, y: 47, s: 1.12, r: -10, d: 130 },
-    { k: 'commander', x: 39, y: 41, s: 1.34, r: -4, d: 190 },
-    { k: 'rambo', x: 53, y: 60, s: 1.56, r: 2, d: 210 },
-    { k: 'hostage', x: 63, y: 44, s: 1.0, r: 8, d: 230 },
-    { k: 'boss', x: 78, y: 54, s: 1.22, r: 12, d: 150 },
-    { k: 'soldier', x: 92, y: 67, s: 0.86, r: 16, d: 270 },
-    { k: 'bomb', x: 29, y: 73, s: 0.6, r: -14, d: 310 },
-    { k: 'scorpion', x: 12, y: 82, s: 0.9, r: -18, d: 330 },
-    { k: 'soldier', x: 38, y: 77, s: 0.92, r: -4, d: 360 },
-    { k: 'target', x: 67, y: 80, s: 0.58, r: 10, d: 390 },
-    { k: 'enemy', x: 83, y: 85, s: 0.86, r: 14, d: 350 },
-    { k: 'rocket', x: 93, y: 80, s: 0.56, r: 26, d: 420 },
-    { k: 'fire', x: 72, y: 69, s: 0.42, r: 0, d: 440 }
+    { k: 'heli', x: 20, y: 13, s: 0.92, r: -6, d: 40 },
+    { k: 'plane', x: 79, y: 12, s: 0.92, r: 4, d: 70 },
+    { k: 'flag', x: 50, y: 12, s: 0.66, r: 0, d: 90 },
+    { k: 'tank', x: 64, y: 21, s: 0.84, r: 0, d: 170 },
+    { k: 'mine', x: 8, y: 36, s: 0.62, r: -10, d: 110 },
+    { k: 'target', x: 93, y: 34, s: 0.55, r: 10, d: 130 },
+    { k: 'soldier', x: 21, y: 42, s: 1.0, r: -8, d: 150 },
+    { k: 'commander', x: 37, y: 35, s: 1.24, r: -4, d: 190 },
+    { k: 'rambo', x: 52, y: 56, s: 1.48, r: 2, d: 210 },
+    { k: 'soldier', x: 38, y: 70, s: 0.92, r: -4, d: 360 },
+    { k: 'soldier', x: 91, y: 66, s: 0.86, r: 14, d: 270 },
+    { k: 'hostage', x: 66, y: 40, s: 0.94, r: 6, d: 230 },
+    { k: 'hostage', x: 78, y: 59, s: 0.82, r: -8, d: 250 },
+    { k: 'enemy', x: 8, y: 57, s: 0.88, r: -14, d: 70 },
+    { k: 'gunner', x: 20, y: 76, s: 0.86, r: -6, d: 300 },
+    { k: 'hound', x: 11, y: 84, s: 0.82, r: -10, d: 330 },
+    { k: 'boss', x: 84, y: 45, s: 1.14, r: 10, d: 150 },
+    { k: 'enemy', x: 87, y: 80, s: 0.84, r: 12, d: 350 },
+    { k: 'scorpion', x: 57, y: 89, s: 0.76, r: -14, d: 380 },
+    { k: 'tower', x: 68, y: 78, s: 0.74, r: 0, d: 400 },
+    { k: 'bomb', x: 31, y: 86, s: 0.58, r: -12, d: 310 },
+    { k: 'rocket', x: 95, y: 78, s: 0.56, r: 26, d: 420 },
+    { k: 'fire', x: 74, y: 70, s: 0.44, r: 0, d: 440 }
   ];
   // 角色群像：同一份画法同时用于载入界面的 #ldsCrowd 与主界面（标题界面）背景里的 .lds-crowd-slot
   let fillSeq = 0;
