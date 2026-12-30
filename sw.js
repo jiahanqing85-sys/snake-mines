@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v86'; // v86: level-up 3-choice rework — removed x2-hostage discovery tech (replaced by one-time 「部队立刻升级为老兵」), 「击败塔获得人质」 now upgradeable to Lv.3, merged rocket damage+range into 「火箭强化」, one-time options no longer labeled 一次性, item discovery +15%, score boost → XP gain +20%, 3 rerolls per run + watch-ad to reset rerolls; keyboard 1/2/3 pick fix
+const CACHE = 'snake-squad-pwa-v87'; // v87: chapter 4 tuning — hounds available across the whole chapter (50%), some towers become artillery towers, roamer cap & hostage cap +1 vs chapter 3, boss HP 25 / 35; new serious martial drill BGM for the training camp
 const ASSETS = [
   './snake-mines.html',
   './index.html',
