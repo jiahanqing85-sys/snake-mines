@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v79'; // v79: ad revive = in-place at death spot with 1 troop + 2s invincible (passes through towers/boss); tower HP +1 per new chapter map (ch1 +0, ch2 +1, ch3 +2); volcano: burning roamers (small blast on death, -1 troop), 3x3 artillery towers (magma shell: 2 dmg + small lava pool), boss = flame fortress (rotating flame jet toward player + continuous random barrage)
+const CACHE = 'snake-squad-pwa-v80'; // v80: artillery tower new bronze/molten look + charge ring + muzzle-fire recoil animation; when lives=0 the fail panel shows BOTH ad buttons and 「退出游戏」 (clears save so 继续游戏 is unavailable); volcano boss new lavaQQ face + HP +20% (24/36); initial bomb radius -20%; demolition adjutant bomb timer 3s with countdown pill beside the hero; damage floaters > 3 rendered big red with black outline
 const ASSETS = [
   './snake-mines.html',
   './index.html',

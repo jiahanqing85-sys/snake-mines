@@ -1365,7 +1365,7 @@
   const ITEM_MAX_ON_FIELD = 2;     // 场上同时最多 2 个道具（独立刷新，不占人质名额）
   const DEMO_ITEM_FIRST = 3200;    // 爆破鬼才：第一个道具出现时间
   const DEMO_ITEM_MIN = 5000, DEMO_ITEM_VAR = 2500; // 爆破鬼才：之后刷新间隔 5~7.5 秒（更常刷出炸药包）
-  const BOMB_RADIUS = 6 * 1.3 * CELL; // 冲击波大范围半径（6 格 ×1.3 = 7.8 格，范围提升 30%；能力「爆破强化」可扩大）
+  const BOMB_RADIUS = 6 * 1.3 * 0.8 * CELL; // 冲击波半径（6 格 ×1.3 ×0.8 = 6.24 格：初始范围在 7.8 格基础上缩小 20%；能力「爆破强化」可扩大）
   const BOMB_ENEMY_DMG = 5;       // 冲击波对范围内所有敌人造成 5 点伤害
   // ---- 英雄系统 ----
   const HERO_GEM_COST = 5; // 解锁新英雄需要的钻石数量
@@ -1385,8 +1385,8 @@
     },
     {
       id: 'demolition', name: '爆破鬼才', icon: '💣', cost: HERO_GEM_COST,
-      short: '更易发现炸药包；拾取照常失一半兵，炸弹带身上 5 秒后原地引爆（爆炸不伤我方）',
-      skill: '炸药包刷新更快（更容易发现）；拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不会伤害我方部队',
+      short: '更易发现炸药包；拾取照常失一半兵，炸弹带身上 3 秒后原地引爆（爆炸不伤我方）',
+      skill: '炸药包刷新更快（更容易发现）；拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，3 秒倒计时结束后在身上原地引爆，爆炸本身不会伤害我方部队',
     },
     {
       id: 'sharpshooter', name: '神枪手', icon: '🎯', cost: HERO_GEM_COST,
@@ -1409,7 +1409,7 @@
   const HERO_CHAIN_BONUS = 15;      // 刺客：第 2 连斩起每次额外加分（第 N 连斩 +15×(N−1)）
   const ASSASSIN_STRIKE_RANGE = 1.8; // 刺客近身刺杀触发距离（格：头部到巡逻兵中心；相邻格 1 格、对角格 1.41 格都算“接近”，隔一格 2 格不算）
   const ASSASSIN_STRIKE_CD = 360;    // 刺客近身刺杀间隔（ms）
-  const DEMO_BOMB_DELAY_MS = 5000;  // 爆破鬼才：拾取炸药包后带在身上、延迟爆炸的时间
+  const DEMO_BOMB_DELAY_MS = 3000;  // 爆破鬼才：拾取炸药包后带在身上、延迟爆炸的时间（3 秒）
   const SHARPSHOOTER_INTERVAL = 2000; // 神枪手：初始射击间隔（2 秒 1 发）
   const SHARPSHOOTER_STEP = 300;      // 神枪手：每次拾取狙击枪缩短的间隔
   const SHARPSHOOTER_MIN_INTERVAL = 300; // 神枪手：最快射击间隔
@@ -1501,9 +1501,11 @@
   // 月光森林章节（丛林地图）：Boss 触发分 600，第一只 15 血、第二只（更强形态）25 血
   const FOREST_BOSS_SCORE = 600, FOREST_BOSS_HP1 = 15, FOREST_BOSS_HP2 = 25;
   function bossScoreBase() { return G.mapTheme === 'jungle' ? FOREST_BOSS_SCORE : BOSS_SCORE; }
+  const VOLCANO_BOSS_HP_MUL = 1.2; // 火山地图 Boss（喷火堡垒）：血量 +20%（20 → 24，30 → 36）
   function bossHpForTier(tier) {
     if (G.mapTheme === 'jungle') return tier === 2 ? FOREST_BOSS_HP2 : FOREST_BOSS_HP1;
-    return tier === 2 ? BOSS_T2_HP : BOSS_HP;
+    const base = tier === 2 ? BOSS_T2_HP : BOSS_HP;
+    return G.mapTheme === 'volcano' ? Math.round(base * VOLCANO_BOSS_HP_MUL) : base;
   }
   const BOSS_T2_SKILL_GAP = 3000;     // 技能间隔更短
   const BOSS_T2_GUN_SHOTS = 9;        // 扫射 9 连发
@@ -2404,9 +2406,17 @@
     for (const p of RULE_TEXT_HIDE) if (str.indexOf(p) >= 0) return true;
     return false;
   }
+  // 飘字里的伤害值是否大于 3（如「−5 兵」「岩浆炮! −4 兵」「撞飞 −6 兵」等）→ 用大号红色黑描边显示
+  function isBigDamageText(t) {
+    const m = String(t).match(/[−-]\s*(\d+)/g);
+    if (!m) return false;
+    for (const x of m) { const v = parseInt(x.replace(/[^0-9]/g, ''), 10); if (v > 3) return true; }
+    return false;
+  }
   function addFloater(px, py, text, color) {
     if (isRuleText(text)) return; // 战场中不用再显示规则文字
-    G.floaters.push({ x: px, y: py, text, color, life: 850, max: 850 });
+    const big = isBigDamageText(text);
+    G.floaters.push({ x: px, y: py, text, color, life: big ? 1100 : 850, max: big ? 1100 : 850, big: big || undefined });
   }
 
   // 某个格子是否被占用（用于各种刷新点的避让）
@@ -4261,8 +4271,8 @@
     if (cp && cp.mode === 'tutorial' && !tutorialDone()) {
       target = { type: 'tutorial', level: Math.max(1, Math.min(LEVEL_COUNT, cp.level | 0)) };
     } else {
-      const a = advLoad();
-      if (a && !a.cleared) target = { type: 'adv', stage: a.stage, a: a };
+    const a = advLoad();
+      if (a && !a.cleared && (a.lives || 0) > 0) target = { type: 'adv', stage: a.stage, a: a }; // 生命为 0 的存档不能继续
     }
     if (!target) {
       if (!tutorialDone()) target = { type: 'tutorial', level: firstUnclearedTutorialLevel() };
@@ -4292,6 +4302,13 @@
     return ok;
   }
   // 返回标题界面（新游戏 / 继续游戏入口；不再进入旧主界面）
+  // 生命耗尽后选择「退出游戏」：清除本次冒险存档（标题界面不再出现「继续游戏」），回到标题界面
+  function quitRunToTitle() {
+    try { localStorage.removeItem(ADV_KEY); } catch (e) { /* ignore */ }
+    const cp = runCheckpointLoad();
+    if (!cp || cp.mode === 'adv') runCheckpointClear();
+    backToTitle();
+  }
   function backToTitle() {
     resetBoard();
     G.state = 'ready';
@@ -5640,20 +5657,21 @@
       ctx.fillStyle = vg;
       ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI * 2); ctx.fill();
     }
-    // 中央炮塔环
+    // 中央炮塔环 + 熔岩暴君表情（喷火堡垒专属 QQ 表情形象）
     ctx.fillStyle = '#1a0d0d'; ctx.beginPath(); ctx.arc(cx, cy, 30, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(255, 150, 80, 0.75)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(cx, cy, 30, 0, Math.PI * 2); ctx.stroke();
-    // 喷火炮管（朝 ffAngle 方向）
+    drawQQFace(cx, cy, 21, 'lavaBoss', t, 'lava');
+    // 喷火炮管（朝 ffAngle 方向，从表情边缘伸出）
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(ang);
     const cannonGrad = ctx.createLinearGradient(0, -9, 0, 9);
     cannonGrad.addColorStop(0, '#8a8f9c'); cannonGrad.addColorStop(0.5, '#3c414e'); cannonGrad.addColorStop(1, '#14161c');
     ctx.fillStyle = cannonGrad;
-    roundRectPath(10, -9, 40, 18, 6); ctx.fill();
+    roundRectPath(22, -8, 32, 16, 6); ctx.fill();
     ctx.strokeStyle = 'rgba(10, 8, 8, 0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = '#ffd166';
-    roundRectPath(44, -11, 8, 22, 3); ctx.fill();
+    roundRectPath(46, -11, 8, 22, 3); ctx.fill();
     ctx.restore();
     if (b.ffState === 'flame') {
       ctx.fillStyle = 'rgba(255, 240, 180, 0.9)';
@@ -7257,7 +7275,9 @@
     if (!G.artyShells) G.artyShells = [];
     G.artyShells.push({ x0: fx0, y0: fy0, tx, ty, timer: ARTILLERY_SHELL_FALL_MS, total: ARTILLERY_SHELL_FALL_MS, r: ARTILLERY_BLAST_R * CELL });
     e.flash = 180;
-    burstAt(fx0, fy0, ['#ffb703', '#ff5a2e', '#fff3b0'], 14, 1.0);
+    e.hitT = Math.max(e.hitT || 0, 180); // 复用受击抖动：开炮瞬间塔身震动，提示是它在攻击
+    burstAt(fx0, fy0, ['#ffb703', '#ff5a2e', '#fff3b0', '#ffffff'], 22, 1.25);
+    G.shake = Math.max(G.shake, 3);
     sfx('shellLaunch');
   }
   // 把炸到的区域变成小范围岩浆（持续一段时间；复用火山岩浆池：踩上去持续扣兵）
@@ -8493,7 +8513,7 @@
     if (blocked > 0) addFloater(cx, cy - 30, `铁头格挡 ${blocked}!`, '#bfe4ff');
     if (lost > 0) addFloater(cx, cy - 14, `炸药包! −${lost} 兵`, '#ff8f8f');
     else if (cost === 0) addFloater(cx, cy - 14, '炸药包!', '#ffd166');
-    addFloater(hp.x, hp.y - 24, again ? '又捡到一包! 身上炸弹重新计时 5 秒' : '爆破鬼才 · 把炸弹带在身上（5 秒后引爆，爆炸不伤我方）', '#ffbe7a');
+    addFloater(hp.x, hp.y - 24, again ? ('又捡到一包! 身上炸弹重新计时 ' + Math.round(DEMO_BOMB_DELAY_MS / 1000) + ' 秒') : ('爆破鬼才 · 把炸弹带在身上（' + Math.round(DEMO_BOMB_DELAY_MS / 1000) + ' 秒后引爆，爆炸不伤我方）'), '#ffbe7a');
     sfx('powerup');
     updateHUD();
   }
@@ -9062,6 +9082,8 @@
       ? ['#ffe6a6', '#ffad3d', '#e0651a', 'rgba(110, 36, 8, 0.68)']   // 凶悍橙红脸（塔怪）
       : palette === 'rage'
       ? ['#ffe0ef', '#ff62a4', '#b6125c', 'rgba(110, 14, 60, 0.68)'] // 狂暴紫红脸（堡垒·更强形态）
+      : palette === 'lava'
+      ? ['#fff3b0', '#ff9a3c', '#d6321a', 'rgba(110, 24, 6, 0.75)']  // 熔岩烈焰脸（喷火堡垒）
       : red
       ? ['#ffd9b0', '#ff8e5e', '#d6452b', 'rgba(110, 30, 10, 0.6)']
       : ['#fff9c8', '#ffdb45', '#eda51c', 'rgba(120, 66, 10, 0.55)'];
@@ -9409,6 +9431,49 @@
       ctx.lineTo(cx - r * 0.12, cy + r * 0.4);
       ctx.closePath();
       ctx.fill();
+    } else if (expr === 'lavaBoss') {
+      // 熔岩暴君（喷火堡垒专属表情）：头顶跳动的火苗 + 火焰怒眉 + 炽热发光眼 + 岩浆大嘴獠牙 + 青筋
+      ctx.fillStyle = '#ff7a2a';
+      for (const [fx, fh] of [[-0.5, 0.42], [0, 0.62], [0.5, 0.42]]) {
+        const wob = Math.sin(t / 160 + fx * 3) * r * 0.07;
+        ctx.beginPath();
+        ctx.moveTo(cx + r * (fx - 0.18), cy - r * 0.8);
+        ctx.quadraticCurveTo(cx + r * (fx - 0.12), cy - r * (0.8 + fh * 0.55), cx + r * fx + wob, cy - r * (0.84 + fh));
+        ctx.quadraticCurveTo(cx + r * (fx + 0.12), cy - r * (0.8 + fh * 0.55), cx + r * (fx + 0.18), cy - r * 0.8);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.strokeStyle = '#7a1a08';
+      ctx.lineWidth = lw * 1.9;
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.56, cy - r * 0.34); ctx.lineTo(cx - r * 0.12, cy - r * 0.04);
+      ctx.moveTo(cx + r * 0.56, cy - r * 0.34); ctx.lineTo(cx + r * 0.12, cy - r * 0.04);
+      ctx.stroke();
+      for (const sgn of [-1, 1]) {
+        const ex = cx + sgn * r * 0.29, ey = cy + r * 0.1;
+        ctx.fillStyle = ink;
+        ctx.beginPath(); ctx.ellipse(ex, ey, r * 0.13, r * 0.12, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffd166';
+        ctx.shadowColor = 'rgba(255, 130, 30, 0.95)'; ctx.shadowBlur = r * 0.45;
+        ctx.beginPath(); ctx.arc(ex, ey + r * 0.01, r * 0.068, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#fffbe8';
+        ctx.beginPath(); ctx.arc(ex - r * 0.025, ey - r * 0.02, r * 0.024, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#2a0806';
+      ctx.beginPath(); ctx.ellipse(cx, cy + r * 0.5, r * 0.44, r * 0.27, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff8a2a';
+      ctx.shadowColor = 'rgba(255, 120, 30, 0.95)'; ctx.shadowBlur = r * 0.4;
+      ctx.beginPath(); ctx.ellipse(cx, cy + r * 0.66, r * 0.24, r * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#fffbe8';
+      for (const [fx, fl] of [[-0.3, 0.2], [-0.02, 0.25], [0.27, 0.2]]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + r * (fx - 0.085), cy + r * 0.27);
+        ctx.lineTo(cx + r * fx, cy + r * (0.27 + fl));
+        ctx.lineTo(cx + r * (fx + 0.085), cy + r * 0.27);
+        ctx.closePath(); ctx.fill();
+      }
+      angerMark(cx + r * 0.86, cy - r * 0.86, r * 0.36, '#ff4034');
     } else if (expr === 'boss') {
       // 暴怒：BOSS-A（红脸怒吼 + 青筋）
       brows(-0.42, -0.02, lw * 1.55);
@@ -10342,17 +10407,24 @@
     ctx.shadowColor = 'rgba(255, 200, 60, 0.95)';
     ctx.shadowBlur = 7;
     ctx.beginPath(); ctx.arc(bx - 6.4, by - 8.6, 1.5 + pulse * 1.3, 0, Math.PI * 2); ctx.fill();
-    // 头顶倒计时秒数
+    // 倒计时显示在角色旁边（英雄右侧的醒目胶囊：💣 x.xs）
     ctx.globalAlpha = 1;
-    ctx.font = 'bold 11px system-ui, "Microsoft YaHei", sans-serif';
+    const txt = '💣 ' + Math.max(0, c.t / 1000).toFixed(1) + 's';
+    ctx.font = '900 13px system-ui, "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(10, 6, 2, 0.9)';
-    const txt = Math.max(0, c.t / 1000).toFixed(1);
-    ctx.strokeText(txt, hp.x, hp.y - r - 15);
-    ctx.fillStyle = urgent ? '#ff8a70' : '#ffe08a';
-    ctx.fillText(txt, hp.x, hp.y - r - 15);
+    const tw = ctx.measureText(txt).width;
+    const pbcx = Math.max(36, Math.min(SIZE_W - 40, hp.x + r + 14 + tw / 2)), pbcy = hp.y - 2;
+    ctx.fillStyle = 'rgba(16, 8, 4, 0.84)';
+    roundRectPath(pbcx - tw / 2 - 6, pbcy - 10.5, tw + 12, 21, 10.5); ctx.fill();
+    ctx.strokeStyle = urgent ? 'rgba(255, 110, 80, 0.95)' : 'rgba(255, 190, 90, 0.9)';
+    ctx.lineWidth = 1.6;
+    roundRectPath(pbcx - tw / 2 - 6, pbcy - 10.5, tw + 12, 21, 10.5); ctx.stroke();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.95)';
+    ctx.strokeText(txt, pbcx, pbcy + 0.5);
+    ctx.fillStyle = urgent ? '#ff9a80' : '#ffe08a';
+    ctx.fillText(txt, pbcx, pbcy + 0.5);
     ctx.restore();
   }
 
@@ -11242,40 +11314,92 @@
         roundRectPath(x0 + 3, y0 + 3, W - 6, W - 6, 14);
         ctx.stroke();
         g = ctx.createLinearGradient(x0, y0, x0, y0 + W);
-        g.addColorStop(0, '#9c2c3e');
-        g.addColorStop(1, '#4a1120');
+        if (e.artillery) { g.addColorStop(0, '#8a4a1a'); g.addColorStop(1, '#3a1a08'); } // 火炮塔：青铜熔炉配色
+        else { g.addColorStop(0, '#9c2c3e'); g.addColorStop(1, '#4a1120'); }
         ctx.fillStyle = g;
         roundRectPath(x0 + 9, y0 + 9, W - 18, W - 18, 10);
         ctx.fill();
+        // 火炮塔：四角熔炉发光口 + 装填时的蓄力光圈（和普通塔一眼区分开）
+        const artyCharging = e.artillery && e.state === 'active' && e.shotTimer < 700 ? Math.max(0, 1 - e.shotTimer / 700) : 0;
+        if (e.artillery) {
+          const fl = 0.5 + 0.5 * Math.sin(t / 120 + e.seed * 6.28);
+          for (const [vx, vy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+            const px = cx + vx * (W * 0.34), py = cy + vy * (W * 0.34);
+            const vg = ctx.createRadialGradient(px, py, 1, px, py, 12);
+            vg.addColorStop(0, 'rgba(255, 236, 150, ' + (0.5 + 0.35 * fl + 0.45 * artyCharging).toFixed(3) + ')');
+            vg.addColorStop(0.55, 'rgba(255, 120, 30, ' + (0.42 + 0.3 * artyCharging).toFixed(3) + ')');
+            vg.addColorStop(1, 'rgba(120, 20, 6, 0)');
+            ctx.fillStyle = vg;
+            ctx.beginPath(); ctx.arc(px, py, 12, 0, Math.PI * 2); ctx.fill();
+          }
+          if (artyCharging > 0.02) {
+            // 装填中：塔身外圈亮起跳动蓄力环（越来越亮 → 开炮）
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 170, 70, ' + (0.3 + 0.6 * artyCharging).toFixed(3) + ')';
+            ctx.lineWidth = 3.5;
+            ctx.shadowColor = 'rgba(255, 120, 40, 0.95)'; ctx.shadowBlur = 16;
+            ctx.beginPath(); ctx.arc(cx, cy, 30 + 6 * artyCharging + 2 * fl, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          }
+        }
 
         // 2) 炮管（朝蛇头方向转动，开火后坐 + 炮口闪光）
         const hp = currentHeadPixel();
         const ang = Math.atan2(hp.y - cy, hp.x - cx);
-        const recoil = e.flash > 0 ? Math.min(4.5, (e.flash / 160) * 5) : 0;
+        const recoil = e.flash > 0 ? Math.min(e.artillery ? 8 : 4.5, (e.flash / 160) * 5 * (e.artillery ? 1.6 : 1)) : 0;
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(ang);
         ctx.translate(-recoil, 0);
-        ctx.fillStyle = '#1b202c';
-        roundRectPath(4, -7, 42, 14, 6); ctx.fill();
-        ctx.strokeStyle = 'rgba(8, 10, 16, 0.9)'; ctx.lineWidth = 1.2;
-        roundRectPath(4, -7, 42, 14, 6); ctx.stroke();
-        ctx.fillStyle = '#11141c';
-        roundRectPath(44, -9, 11, 18, 3.5); ctx.fill(); // 炮口末端位于 x=55 = TOWER_MUZZLE_DIST（子弹从这里射出）
-        if (e.flash > 0) {
-          const k = e.flash / 160;
-          ctx.fillStyle = `rgba(255, 210, 96, ${Math.min(1, k * 1.2)})`;
-          ctx.beginPath(); ctx.arc(58, 0, 6 + (1 - k) * 10, 0, Math.PI * 2); ctx.fill();
+        if (e.artillery) {
+          // 火炮塔：粗短的岩浆臼炮 + 熔岩纹 + 炮口炽热岩浆核心（开炮时喷出大火球）
+          ctx.fillStyle = '#2a2018';
+          roundRectPath(4, -11, 40, 22, 8); ctx.fill();
+          ctx.strokeStyle = 'rgba(8, 6, 4, 0.9)'; ctx.lineWidth = 1.2;
+          roundRectPath(4, -11, 40, 22, 8); ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 150, 60, ' + (0.5 + 0.4 * Math.sin(t / 100 + e.seed * 6)).toFixed(3) + ')';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(11, -5.5); ctx.lineTo(33, -5.5); ctx.moveTo(11, 5.5); ctx.lineTo(33, 5.5); ctx.stroke();
+          ctx.fillStyle = '#3a1c0e';
+          roundRectPath(40, -14, 14, 28, 4.5); ctx.fill();
+          ctx.strokeStyle = 'rgba(8, 6, 4, 0.9)'; roundRectPath(40, -14, 14, 28, 4.5); ctx.stroke();
+          const heat = 0.45 + 0.3 * (0.5 + 0.5 * Math.sin(t / 90 + e.seed * 6)) + 0.4 * artyCharging;
+          const mg = ctx.createRadialGradient(52, 0, 1, 52, 0, 10 + 4 * artyCharging);
+          mg.addColorStop(0, 'rgba(255, 246, 190, ' + Math.min(1, heat).toFixed(3) + ')');
+          mg.addColorStop(0.55, 'rgba(255, 130, 40, ' + Math.min(1, heat * 0.85).toFixed(3) + ')');
+          mg.addColorStop(1, 'rgba(120, 20, 6, 0)');
+          ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(53, 0, 10 + 4 * artyCharging, 0, Math.PI * 2); ctx.fill();
+          if (e.flash > 0) {
+            const k = Math.min(1, e.flash / 180);
+            ctx.fillStyle = 'rgba(255, 160, 60, ' + (k * 0.9).toFixed(3) + ')';
+            ctx.beginPath(); ctx.arc(58, 0, 10 + (1 - k) * 26, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(255, 220, 120, ' + (k * 0.95).toFixed(3) + ')';
+            ctx.beginPath(); ctx.arc(58, 0, 6 + (1 - k) * 15, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(255, 250, 220, ' + k.toFixed(3) + ')';
+            ctx.beginPath(); ctx.arc(58, 0, 4 + (1 - k) * 8, 0, Math.PI * 2); ctx.fill();
+          }
+        } else {
+          ctx.fillStyle = '#1b202c';
+          roundRectPath(4, -7, 42, 14, 6); ctx.fill();
+          ctx.strokeStyle = 'rgba(8, 10, 16, 0.9)'; ctx.lineWidth = 1.2;
+          roundRectPath(4, -7, 42, 14, 6); ctx.stroke();
+          ctx.fillStyle = '#11141c';
+          roundRectPath(44, -9, 11, 18, 3.5); ctx.fill(); // 炮口末端位于 x=55 = TOWER_MUZZLE_DIST（子弹从这里射出）
+          if (e.flash > 0) {
+            const k = e.flash / 160;
+            ctx.fillStyle = `rgba(255, 210, 96, ${Math.min(1, k * 1.2)})`;
+            ctx.beginPath(); ctx.arc(58, 0, 6 + (1 - k) * 10, 0, Math.PI * 2); ctx.fill();
+          }
         }
         ctx.restore();
 
-        // 3) 中枢：深色圆环 + 凶悍 QQ 脸
-        ctx.fillStyle = '#25121b';
+        // 3) 中枢：深色圆环 + 凶悍 QQ 脸（火炮塔用熔岩配色）
+        ctx.fillStyle = e.artillery ? '#2a150c' : '#25121b';
         ctx.beginPath(); ctx.arc(cx, cy, 29, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = canKill ? 'rgba(125, 255, 224, 0.9)' : 'rgba(255, 150, 120, 0.85)';
+        ctx.strokeStyle = canKill ? 'rgba(125, 255, 224, 0.9)' : (e.artillery ? 'rgba(255, 170, 80, 0.92)' : 'rgba(255, 150, 120, 0.85)');
         ctx.lineWidth = 2.2;
         ctx.beginPath(); ctx.arc(cx, cy, 29, 0, Math.PI * 2); ctx.stroke();
-        drawQQFace(cx, cy, 21.5, 'ferocious', t, 'fierce');
+        drawQQFace(cx, cy, 21.5, 'ferocious', t, e.artillery ? 'lava' : 'fierce');
 
         // 4) 护甲钢板（带护甲的面）/ 弱点凹槽（无护甲的面）
         drawArmorPlates(e, x0, y0, W);
@@ -13756,6 +13880,24 @@
       ctx.globalAlpha = Math.max(0, Math.min(1, (f.life / f.max) * 1.5));
       ctx.fillStyle = f.color;
       ctx.fillText(txt, f.x, f.y);
+      // 伤害值 > 3 的文字：另画一层大号红色黑描边（盖在普通飘字上，出现瞬间有放大弹出感）
+      if (f.big) {
+        const k = 1 - Math.max(0, Math.min(1, f.life / f.max)); // 0 → 1 时间进度
+        const pop = 1 + 0.45 * Math.max(0, 1 - k * 6);          // 出现瞬间放大再回落
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, (f.life / f.max) * 1.5));
+        ctx.translate(f.x, f.y);
+        ctx.scale(pop, pop);
+        ctx.font = '900 27px system-ui, "Microsoft YaHei", sans-serif';
+        ctx.lineJoin = 'round';
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 6.5;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.96)';
+        ctx.strokeText(txt, 0, 0);
+        ctx.fillStyle = '#ff2d1f';
+        ctx.fillText(txt, 0, 0);
+        ctx.restore();
+      }
     }
     ctx.restore();
   }
@@ -14940,7 +15082,7 @@
     const heroDef = heroById(G.hero);
     parts.push(`<span class="buff hero" title="出战英雄：${escHtml(heroDef.name)}">${heroDef.icon}</span>`);
     if (hasHeroSkill('commander')) parts.push(`<span class="buff hero" title="副官·指挥官：每营救 4 个人质，额外发现 1 个特殊人质">🎖️ ${G.rescueProgress % 4}/4</span>`);
-    if (hasAdjutant('demolition')) parts.push(`<span class="buff adj" title="副官·爆破鬼才：炸药包刷新更快，拾取后带在身上 5 秒后引爆（不伤我方）">💣</span>`);
+    if (hasAdjutant('demolition')) parts.push(`<span class="buff adj" title="副官·爆破鬼才：炸药包刷新更快，拾取后带在身上 3 秒后引爆（不伤我方）">💣</span>`);
     if (hasAdjutant('sharpshooter')) parts.push(`<span class="buff adj" title="副官·神枪手：每 3 秒锁定距离最近的敌人，造成 1 点伤害">🎯</span>`);
     if (G.hero === 'assassin' && G.chain > 0) parts.push(`<span class="buff chain" title="战狼连斩层数">🗡️ ×${G.chain}</span>`);
     if (G.carriedBomb) parts.push(`<span class="buff bombdelay" title="身上的炸弹倒计时">💣 ${(Math.max(0, G.carriedBomb.t) / 1000).toFixed(1)}s</span>`);
@@ -15119,7 +15261,7 @@
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：月光森林章节 600 分刷新（第一只 15 血、强化形态 25 血）；其他地图 600 分刷新（第一只 20 血、强化形态 30 血）；4×4 · 刷新前先全屏警报；击败后再获得 600+100×轮次 分刷新下一轮；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“普通兵每人 1 发、老兵每人 2 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br><b>老兵</b>：部队有效人数（老兵计 2）超过 15 后，拯救人质不再新增士兵，而是从第一名士兵（队首）开始把一名士兵升级为老兵——老兵有 2 点生命（受到 2 点伤害才阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队；原 ×2 人质变为「升级人质」：把当前部队全部变成老兵<br>铁头：吃下时按当前兵力（部队有效人数）获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>出战英雄：战狼</b>（红头带怒脸，默认且唯一的出战英雄，已去掉选角色系统）。战狼：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「战狼·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）。<b>副官</b>：玩家升到 6 / 12 / 18 级时，升级三选一里必有一张随机的「副官」选项卡（从还没获得的英雄里随机一位，图标为英雄形象，选中即直接获得其能力，不再弹出二级选择窗；本次冒险内永久生效）：指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（升级人质 / 工程师 / 铁头 / 减速 轮换不重复）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，5 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：每 3 秒自动锁定距离最近的敌人（塔 / 巡逻兵 / Boss），对其造成 1 点伤害。每位英雄的副官只能获得一次（已获得的不再出现），三名副官都获得后不再出现副官选项<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷升级人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“普通兵每人 1 发、老兵每人 2 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br><b>老兵</b>：部队有效人数（老兵计 2）超过 15 后，拯救人质不再新增士兵，而是从第一名士兵（队首）开始把一名士兵升级为老兵——老兵有 2 点生命（受到 2 点伤害才阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队；原 ×2 人质变为「升级人质」：把当前部队全部变成老兵<br>铁头：吃下时按当前兵力（部队有效人数）获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>出战英雄：战狼</b>（红头带怒脸，默认且唯一的出战英雄，已去掉选角色系统）。战狼：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「战狼·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）。<b>副官</b>：玩家升到 6 / 12 / 18 级时，升级三选一里必有一张随机的「副官」选项卡（从还没获得的英雄里随机一位，图标为英雄形象，选中即直接获得其能力，不再弹出二级选择窗；本次冒险内永久生效）：指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（升级人质 / 工程师 / 铁头 / 减速 轮换不重复）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，3 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：每 3 秒自动锁定距离最近的敌人（塔 / 巡逻兵 / Boss），对其造成 1 点伤害。每位英雄的副官只能获得一次（已获得的不再出现），三名副官都获得后不再出现副官选项<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷升级人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   // ====================== 主界面美术素材（内联 SVG：金币 / 钻石 / 宝箱 / 各章节浮空岛插画） ======================
@@ -15651,13 +15793,12 @@
           </div>
           <div class="btn-stack">
             ${outOfLives
-              ? `${lifeAdLeft > 0
-                  ? `<button type="button" class="btn btn-ad" id="ovAdLife">📺 看广告恢复生命（${lifeAdLeft}/${AD_LIFE_PER_CHAPTER}）</button>`
-                  : (reviveLeft > 0 ? `<button type="button" class="btn btn-ad" id="ovAdRevive">📺 看广告复活（${reviveLeft}/${AD_REVIVE_PER_CHAPTER}）</button>` : '')}
+              ? `${lifeAdLeft > 0 ? `<button type="button" class="btn btn-ad" id="ovAdLife">📺 看广告恢复生命（${lifeAdLeft}/${AD_LIFE_PER_CHAPTER}）</button>` : ''}
+            ${reviveLeft > 0 ? `<button type="button" class="btn btn-ad" id="ovAdRevive">📺 看广告复活（${reviveLeft}/${AD_REVIVE_PER_CHAPTER}）</button>` : ''}
             <button type="button" class="btn" id="ovAdvRestartCh1">💔 从第一章重新开始</button>`
               : `<button type="button" class="btn btn-orange" id="ovBtn">继续挑战</button>
             ${reviveLeft > 0 ? `<button type="button" class="btn btn-ad" id="ovAdRevive">📺 看广告复活（${reviveLeft}/${AD_REVIVE_PER_CHAPTER}）</button>` : ''}`}
-            <button type="button" class="btn" id="ovBackTitle">😴 休息一下</button>
+            ${outOfLives ? '<button type="button" class="btn" id="ovQuitGame">退出游戏</button>' : '<button type="button" class="btn" id="ovBackTitle">😴 休息一下</button>'}
           </div>
         </div>`;
     }
@@ -16077,6 +16218,7 @@
       }
     } else if (G.state === 'over') {
       onEl('ovBackTitle', () => { ensureAudio(); backToTitle(); });
+      onEl('ovQuitGame', () => { ensureAudio(); quitRunToTitle(); }); // 生命耗尽：退出游戏（清除存档，无法再通过「继续游戏」进入）
       onEl('ovReplayLevel', () => { ensureAudio(); restartRun(); }); // 关卡失败：重来
       onEl('ovAdvRestartCh1', () => { ensureAudio(); advRestartCh1(); }); // 冒险模式：生命耗尽 → 从第一章重新开始
       onEl('ovAdRevive', () => { ensureAudio(); startPlaceholderAd('revive'); }); // 失败后：看广告复活（每章 1 次，返还本次扣掉的 1 条命）
