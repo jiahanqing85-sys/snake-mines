@@ -1137,48 +1137,13 @@
   .title-bg .lds-crowd-slot { position: absolute; inset: 0; }
   .title-bg .title-btns { position: relative; z-index: 4; margin: 0 0 4px; gap: 12px; }
   .title-bg .title-note { position: relative; z-index: 4; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 16px); }
-  /* ===== 新版标题界面：用游戏内元素展示（中央微笑的战狼 + 两侧我方 / 敌方阵容 + 地图与模式） ===== */
-  .title-v2 { justify-content: flex-start; }
-  .tt-head { position: relative; z-index: 3; display: flex; align-items: center; gap: 10px; margin-top: calc(env(safe-area-inset-top, 0px) + 14px); animation: ldsDrop .6s cubic-bezier(.2, 1.5, .4, 1) both; }
-  .tt-tag { position: relative; z-index: 3; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; padding: 0 10px; font-size: 12px; font-weight: 800; color: #c8f8ec; letter-spacing: .03em; text-shadow: 0 1px 3px rgba(0, 10, 8, .95); }
-  .tt-tag i { font-style: normal; color: #ffd166; }
-  .tt-showcase { position: relative; z-index: 3; flex: 1 1 auto; min-height: 0; width: min(96vw, 560px); display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 4px 8px; box-sizing: border-box; margin-top: 2px; }
-  .tt-col { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 5px; flex: 0 0 auto; }
-  .tt-chip { display: flex; align-items: center; gap: 5px; padding: 3px 8px 3px 4px; border-radius: 999px; background: rgba(6, 16, 24, .66); border: 1.5px solid rgba(125, 255, 224, .3); box-shadow: 0 2px 6px rgba(0, 0, 0, .35); font-size: 11px; font-weight: 800; color: #e6f6ff; white-space: nowrap; animation: ttIn .5s cubic-bezier(.2, 1.4, .4, 1) both; }
-  .tt-chip b { font-weight: 800; }
-  .tt-chip .tt-ic { width: 24px; height: 24px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 16px; line-height: 1; }
-  .tt-chip .tt-ic svg { width: 100%; height: 100%; display: block; }
-  .tt-ally .tt-chip { border-color: rgba(125, 255, 224, .45); }
-  .tt-foe .tt-chip { border-color: rgba(255, 130, 110, .5); color: #ffe9e4; flex-direction: row-reverse; padding: 3px 4px 3px 8px; }
-  @keyframes ttIn { from { opacity: 0; transform: translateY(10px) scale(.8); } to { opacity: 1; transform: none; } }
-  .tt-hero { position: relative; flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  .tt-hero-glow { position: absolute; left: 50%; top: 44%; width: min(62vw, 320px); height: min(62vw, 320px); transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, rgba(255, 220, 120, .42) 0%, rgba(255, 170, 60, .18) 36%, rgba(255, 140, 40, 0) 70%); animation: ldsGlow 2.6s ease-in-out infinite; pointer-events: none; }
-  .tt-hero-ring { position: absolute; left: 50%; top: 44%; width: min(50vw, 240px); height: min(50vw, 240px); transform: translate(-50%, -50%); border-radius: 50%; border: 2px dashed rgba(255, 209, 102, .55); animation: tmSpin 22s linear infinite; pointer-events: none; }
-  .tt-hero-face { position: relative; width: min(36vw, 180px); height: min(36vw, 180px); filter: drop-shadow(0 10px 14px rgba(0, 0, 0, .55)); animation: ttBob 2.4s ease-in-out infinite; }
-  .tt-hero-face svg { width: 100%; height: 100%; display: block; }
-  @keyframes ttBob { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-8px) scale(1.035); } }
-  .tt-hero-name { position: relative; margin-top: 4px; font-size: 15px; font-weight: 900; letter-spacing: .14em; color: #fff3c4; text-shadow: 0 2px 0 #7a3a08, 0 0 12px rgba(255, 190, 80, .55); }
-  .tt-maps { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; padding: 0 10px; margin-bottom: 8px; max-width: 560px; box-sizing: border-box; }
-  .tt-maps .tt-chip { padding: 3px 8px 3px 6px; font-size: 10.5px; background: rgba(8, 22, 30, .72); border-color: rgba(255, 209, 102, .38); color: #fff3d6; }
-  .tt-maps .tt-chip i { font-style: normal; font-size: 14px; line-height: 1; }
-  .title-v2 .title-btns { position: relative; z-index: 4; margin: 0 0 4px; gap: 12px; }
-  .title-v2 .title-note { position: relative; z-index: 4; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 14px); }
-  @media (max-width: 420px) {
-    .tt-chip { font-size: 10px; padding: 2px 6px 2px 3px; gap: 4px; }
-    .tt-chip .tt-ic { width: 21px; height: 21px; font-size: 14px; }
-    .tt-foe .tt-chip { padding: 2px 3px 2px 6px; }
-    .tt-maps .tt-chip { font-size: 9.5px; padding: 2px 6px 2px 4px; }
-    .tt-hero-name { font-size: 13px; }
-  }
-  @media (max-height: 700px) {
-    .tt-col { gap: 3px; }
-    .tt-chip { font-size: 9.5px; padding: 2px 6px 2px 3px; }
-    .tt-chip .tt-ic { width: 19px; height: 19px; font-size: 13px; }
-    .tt-foe .tt-chip { padding: 2px 3px 2px 6px; }
-    .tt-hero-face { width: min(30vw, 140px); height: min(30vw, 140px); }
-    .tt-tag { display: none; }
-    .tt-head { margin-top: calc(env(safe-area-inset-top, 0px) + 8px); }
-  }
+  /* 标题界面 · 简单优化：标题下的副标题标签 + 章节地图条 */
+  .title-tag { position: relative; z-index: 3; margin-top: 6px; padding: 0 10px; font-size: 12px; font-weight: 800; color: #c8f8ec; letter-spacing: .04em; text-shadow: 0 1px 3px rgba(0, 10, 8, .95); animation: ldsDrop .6s .12s cubic-bezier(.2, 1.5, .4, 1) both; }
+  .title-maps { position: relative; z-index: 4; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; padding: 0 10px; margin: 0 0 10px; max-width: 520px; box-sizing: border-box; }
+  .tp-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: rgba(6, 16, 24, .62); border: 1.5px solid rgba(255, 209, 102, .35); font-size: 10.5px; font-weight: 800; color: #fff3d6; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); animation: tpIn .5s both; }
+  .tp-chip i { font-style: normal; font-size: 13px; line-height: 1; }
+  @keyframes tpIn { from { opacity: 0; transform: translateY(8px) scale(.85); } to { opacity: 1; transform: none; } }
+  @media (max-width: 420px) { .tp-chip { font-size: 9.5px; padding: 2px 6px; } .title-tag { font-size: 11px; } }
   /* 过关 / 失败面板的按钮组：同一组里的按钮规格完全一致（同宽、同高、同字体） */
   .btn-stack { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 100%; max-width: 320px; margin: 0 auto; }
   .btn-stack .btn { width: 100%; min-width: 0; box-sizing: border-box; }
@@ -10775,68 +10740,67 @@
     73.42, 73.42, 73.42, 73.42, 73.42, 73.42, 73.42, 73.42,
     73.42, 73.42, 73.42, 73.42, 77.78, 77.78, 73.42, 73.42,
   ];
-  // 主界面（标题）BGM（新版）：D 大调「表情大作战」冒险主题 —— 温暖明亮的主旋律 + 竖琴式琶音伴奏 + 弦乐长音铺底 + 轻柔底鼓/沙锤，92 BPM · 16 小节循环（约 42 秒）
-  // 和弦进行：D → A → Bm → G → D → A → G → A → Bm → G → D → A → G → A → D → D
+  // 主界面（标题）BGM：C 大调简单舒缓的钢琴式琶音 + 柔和长音铺底，84 BPM · 16 小节循环，无鼓点
   const BGM_MENU_MEL = [
-    // 1~4 小节：D → A → Bm → G（主题起句）
-    587.33, 0, 587.33, 659.25, 739.99, 0, 659.25, 587.33,
-    554.37, 0, 554.37, 587.33, 659.25, 0, 587.33, 554.37,
-    493.88, 0, 493.88, 587.33, 739.99, 0, 659.25, 587.33,
-    493.88, 0, 440.0, 493.88, 587.33, 0, 493.88, 440.0,
-    // 5~8 小节：D → A → G → A（主题上扬）
-    587.33, 0, 659.25, 739.99, 880.0, 0, 739.99, 659.25,
-    659.25, 0, 554.37, 659.25, 880.0, 0, 739.99, 659.25,
-    783.99, 0, 739.99, 659.25, 587.33, 0, 659.25, 739.99,
-    659.25, 0, 587.33, 554.37, 587.33, 0, 0, 0,
-    // 9~12 小节：Bm → G → D → A（副歌高音）
-    739.99, 0, 739.99, 783.99, 880.0, 0, 783.99, 739.99,
-    783.99, 0, 659.25, 587.33, 659.25, 0, 739.99, 783.99,
-    880.0, 0, 783.99, 739.99, 659.25, 0, 739.99, 659.25,
-    659.25, 0, 554.37, 587.33, 659.25, 0, 0, 0,
-    // 13~16 小节：G → A → D → D（回归收束，接回开头）
-    587.33, 0, 659.25, 783.99, 739.99, 0, 659.25, 587.33,
-    554.37, 0, 659.25, 554.37, 587.33, 0, 659.25, 739.99,
-    880.0, 0, 739.99, 587.33, 587.33, 0, 0, 0,
-    587.33, 0, 659.25, 739.99, 880.0, 0, 0, 0,
+    // 1~4 小节：C → Am → F → G
+    523.25, 0, 659.25, 0, 783.99, 0, 659.25, 0,
+    659.25, 0, 523.25, 0, 440.0, 0, 523.25, 0,
+    523.25, 0, 698.46, 0, 880.0, 0, 698.46, 0,
+    783.99, 0, 587.33, 0, 493.88, 0, 587.33, 0,
+    // 5~8 小节：C → Em → F → G
+    523.25, 0, 659.25, 0, 783.99, 0, 1046.5, 0,
+    987.77, 0, 783.99, 0, 659.25, 0, 783.99, 0,
+    698.46, 0, 880.0, 0, 1046.5, 0, 880.0, 0,
+    783.99, 0, 987.77, 0, 880.0, 0, 783.99, 0,
+    // 9~12 小节：Am → F → C → G
+    880.0, 0, 659.25, 0, 523.25, 0, 659.25, 0,
+    698.46, 0, 880.0, 0, 1046.5, 0, 880.0, 0,
+    783.99, 0, 659.25, 0, 523.25, 0, 659.25, 0,
+    587.33, 0, 783.99, 0, 987.77, 0, 783.99, 0,
+    // 13~16 小节：F → G → C → C
+    698.46, 0, 880.0, 0, 698.46, 0, 523.25, 0,
+    587.33, 0, 783.99, 0, 880.0, 0, 783.99, 0,
+    523.25, 0, 659.25, 0, 783.99, 0, 1046.5, 0,
+    1046.5, 0, 783.99, 0, 659.25, 0, 0, 0,
   ];
   const BGM_MENU_BASS = [
-    146.83, 0, 0, 0, 146.83, 0, 220.0, 0,   // D2 / A2
-    110.0, 0, 0, 0, 110.0, 0, 164.81, 0,    // A2 / E3
-    123.47, 0, 0, 0, 123.47, 0, 185.0, 0,   // B2 / F#3
-    98.0, 0, 0, 0, 98.0, 0, 146.83, 0,      // G2 / D3
-    146.83, 0, 0, 0, 146.83, 0, 220.0, 0,   // D2 / A2
-    110.0, 0, 0, 0, 110.0, 0, 164.81, 0,    // A2 / E3
-    98.0, 0, 0, 0, 98.0, 0, 146.83, 0,      // G2 / D3
-    110.0, 0, 0, 0, 110.0, 0, 164.81, 0,    // A2 / E3
-    123.47, 0, 0, 0, 123.47, 0, 185.0, 0,   // B2 / F#3
-    98.0, 0, 0, 0, 98.0, 0, 146.83, 0,      // G2 / D3
-    146.83, 0, 0, 0, 146.83, 0, 220.0, 0,   // D2 / A2
-    110.0, 0, 0, 0, 110.0, 0, 164.81, 0,    // A2 / E3
-    98.0, 0, 0, 0, 98.0, 0, 146.83, 0,      // G2 / D3
-    110.0, 0, 0, 0, 110.0, 0, 164.81, 0,    // A2 / E3
-    146.83, 0, 0, 0, 146.83, 0, 220.0, 0,   // D2 / A2
-    146.83, 0, 0, 0, 146.83, 0, 220.0, 0,   // D2 / A2
+    130.81, 0, 0, 0, 130.81, 0, 0, 0,   // C3
+    110.0, 0, 0, 0, 110.0, 0, 0, 0,    // A2
+    87.31, 0, 0, 0, 87.31, 0, 0, 0,    // F2
+    98.0, 0, 0, 0, 98.0, 0, 0, 0,      // G2
+    130.81, 0, 0, 0, 130.81, 0, 0, 0,  // C3
+    82.41, 0, 0, 0, 82.41, 0, 0, 0,    // E2
+    87.31, 0, 0, 0, 87.31, 0, 0, 0,    // F2
+    98.0, 0, 0, 0, 98.0, 0, 0, 0,      // G2
+    110.0, 0, 0, 0, 110.0, 0, 0, 0,    // A2
+    87.31, 0, 0, 0, 87.31, 0, 0, 0,    // F2
+    130.81, 0, 0, 0, 130.81, 0, 0, 0,  // C3
+    98.0, 0, 0, 0, 98.0, 0, 0, 0,      // G2
+    87.31, 0, 0, 0, 87.31, 0, 0, 0,    // F2
+    98.0, 0, 0, 0, 98.0, 0, 0, 0,      // G2
+    130.81, 0, 0, 0, 130.81, 0, 0, 0,  // C3
+    130.81, 0, 0, 0, 130.81, 0, 0, 0,  // C3
   ];
   const BGM_MENU_CHORD = [
-    [293.66, 369.99, 440.0],   // D
-    [220.0, 277.18, 329.63],   // A
-    [246.94, 293.66, 369.99],  // Bm
+    [261.63, 329.63, 392.0],   // C
+    [220.0, 261.63, 329.63],   // Am
+    [174.61, 220.0, 261.63],   // F
     [196.0, 246.94, 293.66],   // G
-    [293.66, 369.99, 440.0],   // D
-    [220.0, 277.18, 329.63],   // A
+    [261.63, 329.63, 392.0],   // C
+    [164.81, 196.0, 246.94],   // Em
+    [174.61, 220.0, 261.63],   // F
     [196.0, 246.94, 293.66],   // G
-    [220.0, 277.18, 329.63],   // A
-    [246.94, 293.66, 369.99],  // Bm
+    [220.0, 261.63, 329.63],   // Am
+    [174.61, 220.0, 261.63],   // F
+    [261.63, 329.63, 392.0],   // C
     [196.0, 246.94, 293.66],   // G
-    [293.66, 369.99, 440.0],   // D
-    [220.0, 277.18, 329.63],   // A
+    [174.61, 220.0, 261.63],   // F
     [196.0, 246.94, 293.66],   // G
-    [220.0, 277.18, 329.63],   // A
-    [293.66, 369.99, 440.0],   // D
-    [293.66, 369.99, 440.0],   // D
+    [261.63, 329.63, 392.0],   // C
+    [261.63, 329.63, 392.0],   // C
   ];
   // 各曲目速度（八分音符步数 = BPM → 章节曲 / Boss 曲整 30.00 秒一循环）
-  const BGM_BPM = { menu: 92, training: 176, jungle: 176, desert: 168, volcano: 160, night: 144, city: 176, boss: 192 };
+  const BGM_BPM = { menu: 84, training: 176, jungle: 176, desert: 168, volcano: 160, night: 144, city: 176, boss: 192 };
   let bgmKind = null, bgmStep = 0, bgmNextT = 0;
   function bgmDesired() {
     if (bgmMuted || !actx) return null;
@@ -11057,33 +11021,24 @@
         noise(0.012, 0.012, 8000, d + stepDur * 0.5);               // 十六分弱镲
         if (barPos % 16 === 0) noise(0.26, 0.06, 7200, d);          // 每两小节镲片重音
       } else if (want === 'menu') {
-        // ===== 主界面（标题）BGM（新版）：D 大调冒险主题 —— 温暖明亮的主旋律 + 竖琴式琶音 + 弦乐长音铺底 + 轻柔底鼓/沙锤（92 BPM · 16 小节循环）=====
+        // ===== 主界面（标题）BGM：简单舒缓的钢琴式琶音 + 柔和长音铺底（84 BPM · 16 小节循环，无鼓点）=====
         const mf = BGM_MENU_MEL[bgmStep % BGM_MENU_MEL.length];
         if (mf) {
-          tone(mf, stepDur * 1.7, 'triangle', 0.055, undefined, d);   // 主旋律（三角波，圆润悠长）
-          tone(mf, stepDur * 1.5, 'sine', 0.032, undefined, d);       // 正弦叠加（更温暖）
-          tone(mf * 2, stepDur * 0.7, 'sine', 0.008, undefined, d);   // 轻微高八度泛音
+          tone(mf, stepDur * 1.8, 'triangle', 0.05, undefined, d);   // 柔和旋律（三角波，余音悠长）
+          tone(mf, stepDur * 1.6, 'sine', 0.03, undefined, d);       // 正弦叠加（更圆润）
+          tone(mf * 2, stepDur * 0.8, 'sine', 0.008, undefined, d);  // 轻微高八度泛音
         }
-        const bar = Math.floor(bgmStep / 8) % BGM_MENU_CHORD.length;
-        const s8 = bgmStep % 8;
-        const chd = BGM_MENU_CHORD[bar];
-        if (chd) {
-          if (s8 === 0) for (const cf of chd) {
-            tone(cf, stepDur * 7.8, 'sine', 0.028, undefined, d);       // 弦乐长音铺底
-            tone(cf, stepDur * 7.4, 'triangle', 0.01, undefined, d);    // 暖色泛音
+        if (i16 === 0) {
+          const bar = Math.floor(bgmStep / 8) % BGM_MENU_CHORD.length;
+          const chd = BGM_MENU_CHORD[bar];
+          if (chd) for (const cf of chd) {
+            tone(cf, stepDur * 7.8, 'sine', 0.03, undefined, d);       // 和弦长音铺底
+            tone(cf, stepDur * 7.4, 'triangle', 0.011, undefined, d);  // 暖色泛音
           }
-          // 竖琴式琶音伴奏（每小节 8 个八分音符：根-三-五 往返）
-          const arp = [0, 1, 2, 1, 2, 1, 0, 1];
-          const af = chd[arp[s8]] * 2;
-          tone(af, stepDur * 1.1, 'triangle', 0.02, undefined, d);
-          if (s8 === 0 || s8 === 4) tone(af * 2, stepDur * 0.8, 'sine', 0.006, undefined, d);
         }
         const mb = BGM_MENU_BASS[bgmStep % BGM_MENU_BASS.length];
-        if (mb) tone(mb, stepDur * 2.6, 'sine', 0.06, undefined, d);   // 低音根音（柔和）
-        // 轻柔的节奏垫：每拍极轻的底鼓 + 八分沙锤
-        if (s8 === 0 || s8 === 4) noise(0.09, 0.032, 240, d);
-        if (s8 % 2 === 0) noise(0.018, 0.008, 8200, d);
-        if (bar === 0 && s8 === 0) tone(1174.66, stepDur * 3.2, 'sine', 0.012, undefined, d); // 乐段开头一声清亮铃音
+        if (mb) tone(mb, stepDur * 3.2, 'sine', 0.06, undefined, d);   // 低音根音（柔和）
+        if (i16 === 6 && (bgmStep % 16) === 6) tone(1567.98, stepDur * 2.4, 'sine', 0.011, undefined, d); // 偶发的高音铃声点缀
       } else {
         // ===== 训练营 BGM（激进军队进行曲）=====
         const f = BGM_TRAINING_MEL[bgmStep % BGM_TRAINING_MEL.length];
@@ -18178,21 +18133,19 @@
     <span style="--x:27%;--y:8%;--s:15px;--d:2.6s;--dur:6.4s">✨</span><span style="--x:72%;--y:8%;--s:15px;--d:1.7s;--dur:5.9s">✨</span>
   </div>
   <div class="lds-corner tl"></div><div class="lds-corner tr"></div><div class="lds-corner bl"></div><div class="lds-corner br"></div>`;
-  // 标题界面（主界面）：用游戏内的元素重新设计 —— 深青底色 + 射线光晕 + 山丘光点 + 四角金框；
-  // 中央是微笑的队首英雄「战狼」，两侧是我方（士兵 / 指挥官 / 人质 / 狙击枪 / 火箭筒 / 炸药包 / 铁头 / 减速 / 生命）与
-  // 敌方（巡逻兵 / 猎犬 / 持枪兵 / 小蝎子 / 塔 / 火炮塔 / 喷火装置 / 堡垒 / 坦克）阵容，下方是各章节地图与模式入口，前景放【新游戏】/【继续游戏】/【无限模式】
+  // 标题界面（主界面）：原版 —— 以载入界面（loading）为全屏背景（深青底 + 射线光晕 + 角色群像 + 盾牌标题），前景放【新游戏】/【继续游戏】/【无限模式】；
+  // 简单优化：标题下加一行副标题标签，按钮上方加一排章节地图 / 模式小标签（轻量展示游戏内容，不改变原版布局）
   function titleHtml() {
     const hasSave = hasGameSave();
-    const maps = CHAPTERS.map(c => `<span class="tt-chip" title="${escHtml(c.desc || c.name)}"><i>${c.icon}</i>${escHtml(c.name)}</span>`).join('');
     return `
-      <div class="title-scene title-bg title-v2">
+      <div class="title-scene title-bg">
         <button type="button" class="title-gm" id="ovGm" title="GM 测试工具：直接选关">🛠 GM</button>
         <div class="lds-cloud" style="left:-6%;top:8%;width:46vw;height:16vw;background:rgba(125,255,224,.07)"></div>
         <div class="lds-cloud" style="right:-10%;top:20%;width:52vw;height:18vw;background:rgba(125,255,224,.05)"></div>
         <div class="lds-cloud" style="left:20%;top:52%;width:60vw;height:20vw;background:rgba(125,255,224,.04)"></div>
         <div class="lds-rays"></div>
         ${LDS_DECO_HTML}
-        <div class="tt-head">
+        <div class="lds-top">
           <div class="lds-shield">
             <svg viewBox="0 0 64 72" xmlns="http://www.w3.org/2000/svg">
               <defs>
@@ -18214,18 +18167,13 @@
             <div class="lds-title">表情大作战</div>
           </div>
         </div>
-        <div class="tt-tag"><span>🪖 表情包小队</span><i>·</i><span>🧍 拯救人质</span><i>·</i><span>🎯 狙击爆破</span><i>·</i><span>💥 攻破堡垒</span></div>
-        <div class="tt-showcase">
-          <div class="tt-col tt-ally" id="ttAlly"></div>
-          <div class="tt-hero">
-            <div class="tt-hero-glow"></div>
-            <div class="tt-hero-ring"></div>
-            <div class="tt-hero-face" id="ttHeroFace"></div>
-            <div class="tt-hero-name">😠 战狼</div>
-          </div>
-          <div class="tt-col tt-foe" id="ttFoe"></div>
+        <div class="title-tag">🪖 表情包小队 · 🧍 拯救人质 · 🎯 狙击爆破 · 💥 攻破堡垒</div>
+        <div class="lds-stage">
+          <div class="lds-ring r1"></div><div class="lds-ring r2"></div><div class="lds-ring r3"></div>
+          <div class="lds-glow"></div>
+          <div class="lds-crowd-slot"></div>
         </div>
-        <div class="tt-maps">${maps}<span class="tt-chip"><i>⚔️</i>竞技场</span><span class="tt-chip"><i>♾</i>无限模式</span></div>
+        <div class="title-maps">${CHAPTERS.map((c, i) => `<span class="tp-chip" style="animation-delay:${90 + i * 55}ms"><i>${c.icon}</i>${escHtml(c.name)}</span>`).join('')}<span class="tp-chip" style="animation-delay:${90 + CHAPTERS.length * 55}ms"><i>⚔️</i>竞技场</span><span class="tp-chip" style="animation-delay:${90 + (CHAPTERS.length + 1) * 55}ms"><i>♾</i>无限模式</span></div>
         <div class="title-btns">
           <button type="button" class="btn-start" id="ovNewGame">新游戏</button>
           ${hasSave ? '<button type="button" class="btn-start alt" id="ovContinueGame">继续游戏</button>' : ''}
@@ -18934,7 +18882,6 @@
       overlay.innerHTML = heroSelectHtml();
     }
     if (G.state === 'ready' && ui.view === 'title' && typeof window.__fillLdsCrowd === 'function') window.__fillLdsCrowd(); // 主界面背景的角色群像
-    if (G.state === 'ready' && ui.view === 'title' && typeof window.__fillTitleShowcase === 'function') window.__fillTitleShowcase(); // 新版标题界面：用游戏内角色 / 敌人 / 道具填充展示区
     bindOverlayUi();
   }
 
@@ -19781,33 +19728,6 @@
     });
   };
   window.__fillLdsCrowd();
-  // —— 新版标题界面展示区：用游戏内的角色 / 敌人 / 道具图标填充（中央：微笑的战狼；两侧：我方 / 敌方阵容）——
-  window.__fillTitleShowcase = function () {
-    const heroEl = document.getElementById('ttHeroFace');
-    const allyEl = document.getElementById('ttAlly');
-    const foeEl = document.getElementById('ttFoe');
-    if (!heroEl || !allyEl || !foeEl) return;
-    if (heroEl.getAttribute('data-filled')) return;
-    const pre = 't' + (++fillSeq) + '_';
-    const iconHtml = function (ic, uid) {
-      if (!/^[\x00-\x7F]+$/.test(ic)) return '<span class="tt-ic">' + ic + '</span>'; // 非 ASCII：直接显示 emoji
-      return '<span class="tt-ic">' + ldsFace(ic, uid) + '</span>';
-    };
-    const ally = [
-      ['soldier', '士兵'], ['commander', '指挥官'], ['hostage', '人质'],
-      ['🎯', '狙击枪'], ['🚀', '火箭筒'], ['💣', '炸药包'],
-      ['🛡️', '铁头'], ['🐢', '减速'], ['❤️', '生命']
-    ];
-    const foe = [
-      ['enemy', '巡逻兵'], ['🐕', '猎犬'], ['🔫', '持枪兵'], ['🦂', '小蝎子'],
-      ['🏰', '塔'], ['💥', '火炮塔'], ['🔥', '喷火装置'], ['boss', '堡垒'], ['🚙', '坦克']
-    ];
-    heroEl.innerHTML = ldsFace('rambo', pre + 'hero');
-    allyEl.innerHTML = ally.map(function (a, i) { return '<span class="tt-chip" style="animation-delay:' + (120 + i * 45) + 'ms">' + iconHtml(a[0], pre + 'a' + i) + '<b>' + a[1] + '</b></span>'; }).join('');
-    foeEl.innerHTML = foe.map(function (a, i) { return '<span class="tt-chip" style="animation-delay:' + (160 + i * 45) + 'ms">' + iconHtml(a[0], pre + 'f' + i) + '<b>' + a[1] + '</b></span>'; }).join('');
-    heroEl.setAttribute('data-filled', '1');
-  };
-  window.__fillTitleShowcase();
 
   // —— 进度条动画：约 1.5 秒从 0% 涨到 100%（先快后慢），到达 100% 后稍作停顿再淡出 ——
   let pct = 0, finished = false, rafId = null, t0 = null;
