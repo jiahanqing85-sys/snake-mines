@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v81'; // v81: arcade-style (Metal Slug-inspired, originally synthesized) SFX + TTS voice callouts: mission start, hostage rescue, enemy kill, tower break, heavy machine gun, rocket launcher, special hostage, victory fanfare, plane fly-in/out, landmine step, mine defuse, squad loss, mission complete, gunfire
+const CACHE = 'snake-squad-pwa-v82'; // v82: volcano mines capped at 3; fail (Game Over) SFX; volcano 3-2 hounds -> patrol roamers; artillery shells no longer create lava terrain + small-rocket projectile visual; natural lava eruptions 1-3 random patches per wave; engineer hostage look restored (blue helmet) and on volcano grants both elastic walls + fire suit; flame-fortress barrage shells show parabolic trajectory
 const ASSETS = [
   './snake-mines.html',
   './index.html',

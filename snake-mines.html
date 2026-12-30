@@ -1533,7 +1533,7 @@
   const VOLCANO_ERUPT_GAP_MIN = 5200, VOLCANO_ERUPT_GAP_VAR = 2600; // 两波喷发间隔 5.2~7.8 秒
   const VOLCANO_ERUPT_WARN = 1300;       // 喷发前的地面预警时长（ms）
   const VOLCANO_ERUPT_DUR_MIN = 4200, VOLCANO_ERUPT_DUR_VAR = 2600; // 每块岩浆持续 4.2~6.8 秒
-  const VOLCANO_ERUPT_PATCH_MIN = 2, VOLCANO_ERUPT_PATCH_VAR = 1;   // 每波 2~3 块小区域
+  const VOLCANO_ERUPT_PATCH_MIN = 1, VOLCANO_ERUPT_PATCH_VAR = 2;   // 每波随机 1~3 块小区域
   const VOLCANO_LAVA_TICK = 500;         // 站在岩浆上每 0.5 秒 −1 兵（铁头可挡）
   const VOLCANO_RING_MAX = 3;            // 外围岩浆海最多吞噬 3 圈
   const VOLCANO_RING_MS = 150000;        // （旧规则已废弃：改为按玩家获取分数上涨）
@@ -1941,7 +1941,7 @@
   const GROWTH_META = {
     squad:   { name: '初始部队数',     icon: '🪖', big: true,  desc: '开局上阵的士兵数量（每升 1 级直接 +1 人）', base: 3,      max: 7,     fmt: v => Math.round(v) + ' 人' },
     item:    { name: '道具发现速度',   icon: '🎁', big: false, desc: '道具刷新间隔更短',                   base: 0.8333, max: 1.25,  fmt: v => '×' + v.toFixed(2) },
-    elastic: { name: '工程兵持续时间', icon: '🔧', big: false, desc: '工程师的弹性墙 / 火焰山地图消防队的防火服持续时间',         base: 7.5,    max: 11.25, fmt: v => v.toFixed(1) + ' 秒' },
+    elastic: { name: '工程兵持续时间', icon: '🔧', big: false, desc: '工程师的弹性墙 / 防火服（火焰山地图工程师同时获得）持续时间',         base: 7.5,    max: 11.25, fmt: v => v.toFixed(1) + ' 秒' },
     slow:    { name: '减速幅度与时长', icon: '🐢', big: false, desc: '减速所有敌人与敌方子弹的幅度与持续时间（越升越慢越久）', base: 3.5, max: 8.0, fmt: v => { const p = Math.max(0, Math.min(1, (v - 3.5) / (8.0 - 3.5))); const f = 1.10 + (1.32 - 1.10) * p; return '×' + f.toFixed(2) + ' · ' + v.toFixed(1) + ' 秒'; } },
     rocket:  { name: '火箭筒射程',     icon: '🚀', big: false, desc: '靠近敌人自动发射的距离',             base: 4,      max: 6,     fmt: v => v.toFixed(1) + ' 格' },
     ammo:    { name: '吃枪子弹增加',   icon: '🎯', big: false, desc: '拾取狙击枪后获得子弹的倍率',         base: 0.8333, max: 1.25,  fmt: v => '×' + v.toFixed(2) },
@@ -2329,6 +2329,12 @@
       // 我方部队阵亡（街机小人「呜啊」式短促下滑音）
       tone(520, 0.1, 'square', 0.05, 240);
       tone(300, 0.12, 'triangle', 0.05, 140, 0.06);
+    } else if (kind === 'fail') {
+      // 失败（街机风 Game Over）：下行小调琶音 + 低音长音收尾
+      const mel = [[659.25, 0], [587.33, 0.14], [523.25, 0.28], [392, 0.44], [329.63, 0.6], [261.63, 0.78]];
+      for (const [f, d] of mel) { tone(f, 0.16, 'square', 0.06, f * 0.94, d); tone(f / 2, 0.16, 'triangle', 0.07, f / 2 * 0.94, d); }
+      tone(130.81, 0.55, 'sawtooth', 0.09, 92, 0.98);
+      noise(0.25, 0.08, 600);
     }
   }
 
@@ -2587,9 +2593,8 @@
   // 指挥官技能：特殊人质品种（×2 翻倍 / 工程师 / 铁头 / 减速）与中文名
   const COMMANDER_SPECIAL_TYPES = ['double', 'engineer', 'ironhead', 'slow'];
   const COMMANDER_SPECIAL_NAMES = { double: '升级人质', engineer: '工程师', ironhead: '铁头', slow: '减速' };
-  // 特殊人质显示名：火焰山地图里「工程师」变成「消防队」（吃掉后获得防火服，一段时间内无视火焰地形）
+  // 特殊人质显示名（火焰山地图也显示为工程师：形象不变，只是吃掉后额外获得防火服）
   function hostageTypeLabel(type) {
-    if (type === 'engineer' && G.mapTheme === 'volcano') return '消防队';
     return COMMANDER_SPECIAL_NAMES[type] || '特殊人质';
   }
   // 伪随机袋：一轮内 4 种特殊人质各出一次、不重复（部队 > 20 时不再出 ×2，避免被动态难度降级成普通人质）
@@ -2715,7 +2720,7 @@
   }
 
   // ---- 各种上限 / 刷新频率（受 BOSS 战局 & 动态难度调整影响） ----
-  function mineCap() { return MAX_MINES + (G.bossDefeated ? 1 : 0); }
+  function mineCap() { if (G.mapTheme === 'volcano') return 3; return MAX_MINES + (G.bossDefeated ? 1 : 0); } // 火焰山地图：地雷数量始终最多 3 颗（击败 Boss 后也不再 +1）
   function roamerCap() { return G.bossDefeated ? POST_BOSS_ROAMER_CAP : MAX_ROAMERS; }
   // 动态：部队很少时，地图上会刷新更多的人质
   function hostageCap() {
@@ -3157,6 +3162,7 @@
     // 击败第一个堡垒后：巡逻兵刷新时按阶段概率变成移动更快的「猎犬怪」（沙漠地图里由小蝎子代替）
     let kind = (G.bossDefeated && Math.random() < houndSpawnChance()) ? 'hound' : 'roamer';
     if (kind === 'hound' && isForest12() && houndFieldCount() >= FOREST12_HOUND_CAP) kind = 'roamer'; // 1-2：场上猎犬已达上限 → 改刷普通巡逻兵
+    if (kind === 'hound' && volcanoIsLowerSub()) kind = 'roamer'; // 火焰山地图下篇（3-2）：不刷猎犬，全部是普通巡逻兵
     if (kind === 'hound' && G.mapTheme === 'desert') kind = 'scorpion';
     // 火山地图：少量普通巡逻兵变成「着火的巡逻兵」（死亡时小范围爆炸，波及我方 −1 兵）
     const burning = G.mapTheme === 'volcano' && kind === 'roamer' && Math.random() < BURNING_ROAMER_CHANCE;
@@ -5320,6 +5326,7 @@
     G.state = 'dying';
     G.cause = cause;
     G.deathTaunt = pickDeathTaunt(); // 死亡嘲讽表情（显示在失败原因旁边）
+    sfx('fail'); // 失败音效：街机风下行 Game Over 短调
     G.dyingT = DEATH_ANIM_MS;
     G.dyingMax = DEATH_ANIM_MS;
     G.assault = null;
@@ -7139,19 +7146,18 @@
         addFloater(fx, fy, upN > 0 ? `全员升级为老兵 ×${upN}!` : '全员已是老兵!', '#ffd43b');
         sfx('double');
       } else if (htype === 'engineer') {
+        // 工程师（形象保持蓝安全帽工程人质）：墙壁暂时变弹性，期间地雷变成可拆除的
+        G.elasticMs = growthElasticMs();
         if (G.mapTheme === 'volcano') {
-          // 火焰山地图：工程师变成「消防队」→ 获得防火服，一段时间内无视火焰地形（岩浆池 / 岩浆海 / 火海）
+          // 火焰山地图：同时获得防火服——一段时间内无视火焰地形（岩浆池 / 岩浆海 / 火海）
           G.fireSuitMs = growthElasticMs();
-          burstCell(nx, ny, ['#ff8a5c', '#ffd166', '#ffffff'], 12, 0.9);
-          addFloater(fx, fy, '消防队 · 防火服 ' + Math.round(growthElasticMs() / 1000) + ' 秒（无视火焰地形）', '#ffb37a');
-          sfx('engineer');
+          burstCell(nx, ny, ['#64f0c8', '#ffd166', '#ffffff'], 12, 0.9);
+          addFloater(fx, fy, '工程师 · 弹性墙 + 防火服 ' + Math.round(growthElasticMs() / 1000) + ' 秒（无视火焰地形）', '#7dffe0');
         } else {
-          // 工程师：墙壁暂时变弹性，期间地雷变成可拆除的
-          G.elasticMs = growthElasticMs();
           burstCell(nx, ny, ['#64f0c8', '#b9f58f', '#ffffff'], 12, 0.9);
           addFloater(fx, fy, '工程师 · 弹性墙 ' + Math.round(growthElasticMs() / 1000) + ' 秒（地雷可拆）', '#7dffe0');
-          sfx('engineer');
         }
+        sfx('engineer');
       } else if (htype === 'gunner') {
         // 狙击手（枪）：不加入部队 → 部队数不增加；全军变成持枪形态：子弹数 = 部队人数 × 成长倍率
         G.snake.pop(); // 抵消这次的生长，部队人数保持不变
@@ -7442,8 +7448,7 @@
     G.flashFx = { t: 0, dur: hits > 0 ? 180 : 120, r: 255, g: 150, b: 80, a: hits > 0 ? 0.3 : 0.2 };
     burstAt(cx, cy, ['#fff3b0', '#ffd166', '#ff8a3c', '#ff5a2e', '#ffffff'], hits > 0 ? 34 : 22, 1.55);
     burstAt(cx, cy, ['#ffe066', '#fff3b0', '#ffffff'], 14, 2.0);
-    // 把炸到的区域变成小范围岩浆（持续一段时间）
-    spawnMiniLavaPool(sh.tx, sh.ty, ARTILLERY_LAVA_R, ARTILLERY_LAVA_MS);
+    // 火炮塔炮弹爆炸不再留下火焰 / 岩浆地形（只造成爆炸伤害与视觉效果）
     if (hits > 0) {
       // 爆炸本身造成 2 点伤害（铁头护盾可逐次抵挡，老兵可吸收）
       const res = damageSquad(ARTILLERY_DMG, 'shell');
@@ -7475,11 +7480,12 @@
     if (!G.artyShells || !G.artyShells.length) return;
     for (const sh of G.artyShells) {
       const cx = (sh.tx + 0.5) * CELL, cy = (sh.ty + 0.5) * CELL;
-      const k = 1 - Math.max(0, sh.timer) / sh.total; // 0 → 1 落地进度
+      const k = Math.max(0, Math.min(1, 1 - Math.max(0, sh.timer) / sh.total)); // 0 → 1 飞行进度
       const blink = 0.5 + 0.5 * Math.sin(t / 55);
       const fast = sh.timer < 320;
       const R = sh.r || ARTILLERY_BLAST_R * CELL;
       ctx.save();
+      // 落点危险区（虚线外圈 + 收缩圈）
       ctx.fillStyle = `rgba(255, 120, 50, ${0.10 + 0.12 * (fast ? blink : k)})`;
       ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = `rgba(255, 160, 80, ${0.65 + 0.35 * (fast ? blink : 0)})`;
@@ -7488,11 +7494,50 @@
       ctx.setLineDash([]);
       ctx.strokeStyle = 'rgba(255, 220, 120, 0.95)'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(cx, cy, Math.max(3, R * (1 - k)), 0, Math.PI * 2); ctx.stroke();
-      // 陨落的岩浆弹：从上方斜落的火球
-      const fy = cy - (1 - k) * 220, fx = cx + (1 - k) * 70;
-      ctx.fillStyle = 'rgba(255, 210, 120, 0.95)';
-      ctx.shadowColor = 'rgba(255, 120, 40, 0.95)'; ctx.shadowBlur = 12;
-      ctx.beginPath(); ctx.arc(fx, fy, 5 + 3 * k, 0, Math.PI * 2); ctx.fill();
+      // 小火箭：从火炮塔炮口飞向落点（带尾焰与烟迹）
+      const sx = (typeof sh.x0 === 'number') ? sh.x0 : cx, sy = (typeof sh.y0 === 'number') ? sh.y0 : cy;
+      const dx = cx - sx, dy = cy - sy;
+      const dist = Math.hypot(dx, dy) || 1;
+      const ang = Math.atan2(dy, dx);
+      const px = sx + dx * k, py = sy + dy * k;
+      // 烟迹（刚才飞过的路径上渐隐的烟点）
+      for (let i = 1; i <= 6; i++) {
+        const kk = k - i * 0.035;
+        if (kk <= 0) break;
+        const tx2 = sx + dx * kk, ty2 = sy + dy * kk;
+        ctx.fillStyle = 'rgba(220, 214, 205, ' + (0.34 - i * 0.045).toFixed(3) + ')';
+        ctx.beginPath(); ctx.arc(tx2, ty2, 2.2 + i * 0.8, 0, Math.PI * 2); ctx.fill();
+      }
+      if (k > 0.02) {
+        // 尾焰（喷射火光）
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        ctx.shadowColor = 'rgba(255, 140, 50, 0.95)'; ctx.shadowBlur = 12;
+        const fl = 1 + 0.35 * Math.sin(t / 28);
+        const fg = ctx.createLinearGradient(-22 * fl, 0, -6, 0);
+        fg.addColorStop(0, 'rgba(255, 90, 30, 0)');
+        fg.addColorStop(0.5, 'rgba(255, 160, 50, 0.85)');
+        fg.addColorStop(1, 'rgba(255, 245, 190, 0.98)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.moveTo(-5, -3.6);
+        ctx.quadraticCurveTo(-14 * fl, -1.5, -22 * fl, 0);
+        ctx.quadraticCurveTo(-14 * fl, 1.5, -5, 3.6);
+        ctx.closePath(); ctx.fill();
+        ctx.shadowBlur = 0;
+        // 小火箭弹体（银灰机身 + 红色尖头 + 尾翼）
+        ctx.fillStyle = '#e8edf5';
+        roundRectPath(-8, -3.2, 13, 6.4, 2.6); ctx.fill();
+        ctx.strokeStyle = 'rgba(40, 44, 56, 0.8)'; ctx.lineWidth = 0.9;
+        roundRectPath(-8, -3.2, 13, 6.4, 2.6); ctx.stroke();
+        ctx.fillStyle = '#ff5a3c';
+        ctx.beginPath(); ctx.moveTo(5, -3.4); ctx.lineTo(12.5, 0); ctx.lineTo(5, 3.4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#9aa7bd';
+        ctx.beginPath(); ctx.moveTo(-8, -3); ctx.lineTo(-12.5, -6); ctx.lineTo(-5.5, -3); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-8, 3); ctx.lineTo(-12.5, 6); ctx.lineTo(-5.5, 3); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
       ctx.restore();
     }
   }
@@ -8001,7 +8046,7 @@
     if (G.waveCounts[phase] >= WAVE_MAX_PER_PHASE) return 0;
     const n = WAVE_SIZES[phase] || 3;
     // 不会刷出不符合阶段的巡逻兵：只有阶段 2/3 且已击败堡垒1 才会出现猎犬怪
-    const allowHound = phase >= 1 && G.bossDefeated && !isForest12(); // 1-2：增援波里不混猎犬
+    const allowHound = phase >= 1 && G.bossDefeated && !isForest12() && !volcanoIsLowerSub(); // 1-2 / 火焰山下篇：增援波里不混猎犬（下篇全部为巡逻兵）
     let spawned = 0;
     for (let k = 0; k < n; k++) {
       const cell = pickWaveSpot();
@@ -10056,10 +10101,8 @@
   }
 
   function drawHostages(t) {
-    const fireMap = G.mapTheme === 'volcano';
     for (const h of G.hostages) {
-      const fireman = fireMap && h.type === 'engineer'; // 火焰山地图：工程师变成「消防队」
-      const st = HOSTAGE_STYLE[fireman ? 'firefighter' : h.type] || HOSTAGE_STYLE.normal;
+      const st = HOSTAGE_STYLE[h.type] || HOSTAGE_STYLE.normal; // 火焰山地图工程师同样使用工程师形象（蓝安全帽 + 「工」角标）
       const cx = (h.x + 0.5) * CELL, cy = (h.y + 0.5) * CELL;
       const pulse = 0.5 + 0.5 * Math.sin(t / 260 + h.seed * 6.28);
       const fr = CELL * 0.42;
@@ -10082,37 +10125,8 @@
       else drawQQFace(cx, cy, fr, st.expr, t, st.pal || null);
       ctx.restore();
 
-      // 消防队（火焰山地图的工程师）：红色消防头盔 + 帽顶脊线 + 金色帽徽
-      if (h.type === 'engineer' && fireman) {
-        ctx.save();
-        const fg = ctx.createLinearGradient(cx, cy - fr * 1.5, cx, cy - fr * 0.4);
-        fg.addColorStop(0, '#ffa072');
-        fg.addColorStop(1, '#d8321f');
-        ctx.fillStyle = fg;
-        ctx.beginPath();
-        ctx.arc(cx, cy - fr * 0.52, fr * 0.82, Math.PI, Math.PI * 2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(70, 14, 6, 0.7)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        roundRectPath(cx - fr * 1.08, cy - fr * 0.6, fr * 2.16, fr * 0.26, fr * 0.12);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255, 226, 150, 0.95)';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy - fr * 0.86, fr * 0.18, fr * 0.28, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffd166';
-        ctx.beginPath();
-        ctx.arc(cx, cy - fr * 0.52, fr * 0.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(120, 60, 0, 0.8)';
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
-        ctx.restore();
-      } else if (h.type === 'engineer') {
-        // 工程师：蓝色安全帽
+      // 工程师：蓝色安全帽
+      if (h.type === 'engineer') {
         ctx.save();
         const cg = ctx.createLinearGradient(cx, cy - fr * 1.4, cx, cy - fr * 0.4);
         cg.addColorStop(0, '#9bd8ff');
@@ -12797,6 +12811,53 @@
       ctx.moveTo(cx, cy - R - 4); ctx.lineTo(cx, cy - R + 8);
       ctx.moveTo(cx, cy + R - 8); ctx.lineTo(cx, cy + R + 4);
       ctx.stroke();
+      // 喷火堡垒（火山 Boss）的炮击：显示从堡垒中心升起、沿抛物线砸向落点的炮弹（烟痕 + 尾焰 + 落点阴影）
+      if (b.kind === 'flamefort' && b.state === 'active') {
+        const bc = bossCenterPixel(b);
+        const sx2 = bc.x, sy2 = bc.y, ex2 = cx, ey2 = cy;
+        const ddx = ex2 - sx2, ddy = ey2 - sy2;
+        const dist = Math.hypot(ddx, ddy) || 1;
+        // 控制点：在起点与落点中间抬高，形成高高的弧线（落点越远抛得越高）
+        const ctrlX = sx2 + ddx * 0.5 + 0, ctrlY = Math.min(sy2, ey2) - Math.max(70, dist * 0.42);
+        const qp = (u) => ({
+          x: (1 - u) * (1 - u) * sx2 + 2 * (1 - u) * u * ctrlX + u * u * ex2,
+          y: (1 - u) * (1 - u) * sy2 + 2 * (1 - u) * u * ctrlY + u * u * ey2,
+        });
+        ctx.save();
+        // 已飞过的弧线烟痕（虚线）
+        ctx.strokeStyle = 'rgba(255, 190, 120, 0.30)';
+        ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.setLineDash([5, 7]);
+        ctx.beginPath();
+        const steps = Math.max(2, Math.ceil(26 * k));
+        for (let i = 0; i <= steps; i++) { const p = qp((i / steps) * k); if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // 尾焰火点
+        for (let i = 3; i >= 1; i--) {
+          const tr = qp(Math.max(0, k - i * 0.032));
+          ctx.fillStyle = 'rgba(255, ' + (150 - i * 18) + ', 50, ' + (0.42 - i * 0.09).toFixed(3) + ')';
+          ctx.beginPath(); ctx.arc(tr.x, tr.y, 6 - i * 1.2, 0, Math.PI * 2); ctx.fill();
+        }
+        // 炮弹本体（朝切线方向倾斜）
+        const cur = qp(k), nxt = qp(Math.min(1, k + 0.02));
+        const ang2 = Math.atan2(nxt.y - cur.y, nxt.x - cur.x);
+        ctx.save();
+        ctx.translate(cur.x, cur.y);
+        ctx.rotate(ang2);
+        ctx.shadowColor = 'rgba(255, 130, 40, 0.95)'; ctx.shadowBlur = 14;
+        ctx.fillStyle = '#2a1a12';
+        roundRectPath(-9, -5.2, 16, 10.4, 4); ctx.fill();
+        ctx.fillStyle = '#ff6a3c';
+        ctx.beginPath(); ctx.moveTo(6, -5.2); ctx.lineTo(14, 0); ctx.lineTo(6, 5.2); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255, 230, 150, 0.95)';
+        ctx.beginPath(); ctx.arc(-8, 0, 3.2 + Math.sin(t / 35) * 1.2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        // 落点地面阴影（随炮弹接近越来越大）
+        ctx.fillStyle = 'rgba(0, 0, 0, ' + (0.14 + 0.26 * k).toFixed(3) + ')';
+        ctx.beginPath(); ctx.ellipse(cx, cy + 4, 8 + 15 * k, 4 + 6.5 * k, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
       ctx.restore();
     }
   }
@@ -14066,7 +14127,7 @@
     ctx.restore();
   }
 
-  // 防火服（火焰山地图 · 消防队效果）：棋盘四周的橙红隔热能量边框
+  // 防火服（火焰山地图 · 工程师附带效果）：棋盘四周的橙红隔热能量边框
   function drawFireSuitBorder(t) {
     if (!(G.fireSuitMs > 0)) return;
     const k = Math.min(1, G.fireSuitMs / 700); // 快结束时淡出
@@ -15391,11 +15452,11 @@
   const HELP_LEGEND_HTML = `            <span><i class="dot hostage"></i>人质：+1 兵 +10 分</span>
             <span><i class="dot slow"></i>减速人质：限时减速所有敌人与敌方子弹（敌方单位、炮塔射速、堡垒/蝎王技能、敌方子弹全部变慢，我方不受影响；初始约 3.5 秒、幅度 ×1.10，金币养成可提升幅度与时长）+ 永久减速 1 档（自身每档 +10%）</span>
             <span><i class="dot double"></i>升级人质：不新增士兵，把当前部队全部升级为老兵（老兵 2 点生命、拾枪 2 发、计 2 个部队）</span>
-            <span><i class="dot engineer"></i>工程师：弹性墙 9 秒（撞墙转向 + 可拆雷 +30）；<b>火焰山地图</b>里工程师变成<b>消防队</b>（红色消防头盔）：吃掉后获得防火服一段时间，期间无视岩浆池 / 岩浆海 / 火海等火焰地形</span>
+            <span><i class="dot engineer"></i>工程师：弹性墙 9 秒（撞墙转向 + 可拆雷 +30）；在<b>火焰山地图</b>里吃掉工程师会同时获得弹性墙与防火服：一段时间内无视岩浆池 / 岩浆海 / 火海等火焰地形</span>
             <span><i class="dot gunner"></i>狙击枪（道具·限时 12 秒）：不占兵力、不加兵；全军持枪，每人从自己头上发 1 弹（≤部队数），钢板可挡</span>
             <span><i class="dot rocket"></i>火箭筒（道具·限时 12 秒）：不占兵力、不加兵；存 1 发，靠近 3×3 及以上敌人 5 格内自动发射 −4 血</span>
             <span><i class="dot ironhead"></i>铁头：按当前兵力获得等量格挡（挡 1 次即失效）</span>
-            <span><i class="dot bush"></i>草丛（丛林）：里面的东西看不见；沙漠仙人掌：像墙一样阻挡，撞上持续 −1 兵，可被炸药包炸毁；沙漠会间歇刮起局部沙尘暴（区域内能见度约 36%）；火山会间歇喷发几块小区域岩浆（先预警再喷发，踩上去持续扣兵），火山分上下篇：上篇战场上下最外围会被岩浆海随分数向内淹没（0~3 格，Boss 出现时涨满 3 格）；下篇继承上篇进度（上下已淹 3 格），左右最外围随分数淹没 0~2 格；被吞噬的区域不再喷发岩浆；火山关卡里少量巡逻兵是<b>着火的巡逻兵</b>（死亡时小范围爆炸，波及我方 −1 兵），少量塔是 3×3 <b>火炮塔</b>（间歇发射岩浆炮：爆炸造成 2 点伤害并把落点变成一小片岩浆），Boss 是<b>喷火堡垒</b>（技能 1：朝我方方向持续喷火并缓慢顺/逆时针转动；技能 2：持续对地图上随机位置无差别炮击）</span>
+            <span><i class="dot bush"></i>草丛（丛林）：里面的东西看不见；沙漠仙人掌：像墙一样阻挡，撞上持续 −1 兵，可被炸药包炸毁；沙漠会间歇刮起局部沙尘暴（区域内能见度约 36%）；火山会间歇喷发岩浆（每波随机 1~3 块小区域；先预警再喷发，踩上去持续扣兵），火山分上下篇：上篇战场上下最外围会被岩浆海随分数向内淹没（0~3 格，Boss 出现时涨满 3 格）；下篇继承上篇进度（上下已淹 3 格），左右最外围随分数淹没 0~2 格；被吞噬的区域不再喷发岩浆；火山关卡里少量巡逻兵是<b>着火的巡逻兵</b>（死亡时小范围爆炸，波及我方 −1 兵），少量塔是 3×3 <b>火炮塔</b>（间歇发射小火箭炮弹：落地爆炸造成 2 点伤害，不再留下岩浆地形）；下篇不出现猎犬，全部是巡逻兵；Boss 是<b>喷火堡垒</b>（技能 1：朝我方方向持续喷火并缓慢顺/逆时针转动；技能 2：持续对地图上随机位置无差别炮击，炮弹沿抛物线弹道落下）</span>
             <span><i class="dot prison"></i>监狱（小概率 · 我方 3×3 · 占人质名额不占塔名额）：碰到解救 3 名人质 +3 兵 +30 分</span>
             <span><i class="dot bomb"></i>炸药包（道具·限时 12 秒）：失去一半部队（可格挡），大范围敌人 −5 血，并炸毁范围内地雷/人质/监狱</span>
             <span><i class="dot hostage"></i>道具类（炸药包 / 狙击枪 / 火箭筒）统一为限时道具：约 12 秒消失、带倒计时环、最后 3.5 秒闪烁、场景上最多同时 1 个随机刷新<br>我方有利物（人质 / 监狱 / 道具）场上最多同时 4 个</span>
