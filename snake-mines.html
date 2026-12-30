@@ -1582,7 +1582,7 @@
   // ---- 动态难度调整（DDA） ----
   const DOUBLE_HOSTAGE_MAX_SQUAD = 20; // 部队数 > 20 时不再刷出 ×2 人质
   const FORTRESS_3_SQUAD = 15;         // 部队数 ≥ 15 时，塔堡垒上限 2 → 3
-  const HOSTAGE_REGEN_MS = 2200;       // 部队少/上限提高时，每隔约 2.2 秒补刷 1 个人质直到达到上限
+  const HOSTAGE_REGEN_MS = 2750;       // 部队少/上限提高时，每隔约 2.75 秒补刷 1 个人质直到达到上限（发现/补刷速度降低 20%：2.2s → 2.75s）
   const MAX_BENEFICIAL = 4;       // 场上最多同时 4 个我方有利的东西：人质（含特殊人质）+ 监狱 + 道具（炸药包/狙击枪/火箭筒）
   const BOSS_WARN_MS = 1800;      // 堡垒刷新前的全屏警报时长
   const BOSS_SPAWN_SKILL_DELAY = 1400; // 堡垒登场后的首次技能延迟（登场瞬间不再立刻起手）
@@ -2015,7 +2015,7 @@
   ];
   const GROWTH_META = {
     squad:   { name: '初始部队数',     icon: '🪖', big: true,  desc: '开局上阵的士兵数量（每升 1 级直接 +1 人）', base: 3,      max: 7,     fmt: v => Math.round(v) + ' 人' },
-    item:    { name: '道具发现速度',   icon: '🎁', big: false, desc: '道具刷新间隔更短',                   base: 0.8333, max: 1.25,  fmt: v => '×' + v.toFixed(2) },
+    item:    { name: '道具发现速度',   icon: '🎁', big: false, desc: '道具刷新间隔更短',                   base: 0.6667, max: 1.25,  fmt: v => '×' + v.toFixed(2) },
     elastic: { name: '工程兵持续时间', icon: '🔧', big: false, desc: '工程师的弹性墙 / 防火服（火焰山地图工程师同时获得）持续时间',         base: 7.5,    max: 11.25, fmt: v => v.toFixed(1) + ' 秒' },
     slow:    { name: '减速幅度与时长', icon: '🐢', big: false, desc: '减速所有敌人与敌方子弹的幅度与持续时间（越升越慢越久）', base: 3.5, max: 8.0, fmt: v => { const p = Math.max(0, Math.min(1, (v - 3.5) / (8.0 - 3.5))); const f = 1.10 + (1.32 - 1.10) * p; return '×' + f.toFixed(2) + ' · ' + v.toFixed(1) + ' 秒'; } },
     rocket:  { name: '火箭筒射程',     icon: '🚀', big: false, desc: '靠近敌人自动发射的距离',             base: 4,      max: 6,     fmt: v => v.toFixed(1) + ' 格' },
@@ -2478,7 +2478,9 @@
     levelMiniSpawned: false, // 第 3 关：堡垒 是否已召出
     levelClearInfo: null,    // 过关信息：{ idx, firstClear, unlockedEndless }
     bossStage: 0,     // 堡垒阶段：0 未出现 / 1 初始堡垒 / 2 更强形态及之后各轮
-    nextBossScore: BOSS_SCORE, // 下一个堡垒的刷新分数门槛（第一轮 600；之后为：击败上一轮后 +600+100×轮次）
+    nextBossScore: BOSS_SCORE, // 下一个堡垒的刷新分数门槛（第一轮 600×倍率；之后为：击败上一轮后 +（600+100×轮次）×倍率）
+    nextBossAnchorScore: 0,    // 下一次堡垒门槛的起算分（击败上一轮时的分数）
+    nextBossNeedRaw: BOSS_SCORE, // 下一次堡垒门槛的基础增量（未乘同步倍率：600 + 100×轮次）
     assault: null,    // 逐个「人头」结算的强攻演出：{ kind:'enemy'|'boss', ref, side, cost, armorTicks, hpTicks, done, timer, interval, cx, cy }
     cam: null,        // 聚焦镜头：{ x, y, zoom }
     introT: 0,        // 开场入场动画计时（飞机 + 空降）
@@ -2587,6 +2589,10 @@
   // 得分倍率 = 击败堡垒倍率（每次 ×1.2） × 冒险通关加成（从第一章起每通过一关 +10%）
   function scoreBonusMul() { return 1 + 0.1 * Math.max(0, G.advClearBonus || 0); }
   function scoreGainMult() { return (G.scoreMult || 1) * scoreBonusMul(); }
+  // Boss 遭遇分数门槛的同步倍率 = 得分效率倍率（每通过一关 +10%、击败堡垒 ×1.2）× 三选一「经验获取 +20%/级」加成
+  // （获取积分速度提升多少，遭遇 Boss 需要的分数也同步提升相同幅度）
+  function bossReqScale() { return scoreGainMult() * boostXpMul(); }
+  function computeNextBossScore() { return Math.round((G.nextBossAnchorScore || 0) + (G.nextBossNeedRaw || bossScoreBase()) * bossReqScale()); }
   // 加分（受得分倍率影响）；opts.noXp=true 时只加分、不计经验（Boss 战期间新刷的小怪）
   function addScore(base, opts) {
     if (levelScoreHidden()) return; // 关卡模式：除分数目标关（第 3 关）外不记录分数
@@ -3484,7 +3490,8 @@
     G.bossStage = 1;
     G.t2Defeated = false;
     G.scoreMult = BOSS_SCORE_MULT;   // 击败 boss1 后的得分效率 ×1.2
-    G.nextBossScore = bossScoreBase() + BOSS_ROUND_STEP * 1; // 下一个 Boss（boss2）门槛：再获得 600 + 100×1 = 700 分
+    // 下一个 Boss（boss2）门槛：再获得（600 + 100×1 = 700 分）× 当前得分效率同步倍率
+    G.nextBossAnchorScore = 0; G.nextBossNeedRaw = bossScoreBase() + BOSS_ROUND_STEP * 1; G.nextBossScore = computeNextBossScore();
   }
   // 开始某一子章节：使用所属章节的地图；达到 400 分得宝箱 1，击败 Boss 即通关本节
   // （下篇 = 原整章第二阶段：开局直接处于击败 boss1 之后的状态，Boss 为本章 boss2）
@@ -3859,6 +3866,8 @@
     G.levelTowerC = null;
     G.awaitInput = false;
     G.bossStage = 0;
+    G.nextBossAnchorScore = 0;
+    G.nextBossNeedRaw = bossScoreBase();
     G.nextBossScore = bossScoreBase();
     G.assault = null;
     G.cam = null;
@@ -4222,6 +4231,7 @@
       burstAt(hp.x, hp.y, ['#ffe066', '#9dffe6', '#ffffff'], 20, 1.1);
     }
     advSave(a);
+    G.nextBossScore = computeNextBossScore(); // 三选一提升了得分/经验获取速度后，Boss 遭遇分数门槛同步提升相同幅度
     sfx('double');
     finishLevelUpFlow();
     return true;
@@ -4570,6 +4580,8 @@
     G.chapterIdx = i;
     G.chapterLinked = false;
     G.advRun = true;
+    // 遭遇 Boss 需要的分数随得分效率同步提升相同幅度（新章节加成 × 三选一经验加成 × 击败堡垒倍率）
+    G.nextBossAnchorScore = 0; G.nextBossNeedRaw = bossScoreBase(); G.nextBossScore = computeNextBossScore();
     showTravelMap(i); // 切换场景：显示场景进度演示，我的位置移动到当前地图
     if (sub.sub === CHAPTER_SUB_COUNT - 1) applyChapterPhase2Start(); // 下篇 = 原来一整章的第二阶段（Boss 为强化形态 boss2）
     // 火山地图 · 下篇（3-2）：继承上篇的岩浆海淹没进度——上下已淹没 3 格；左右随后随分数淹没 0~2 格
@@ -6670,11 +6682,13 @@
     }
     registerKill();
     addScore(BOSS_KILL_SCORE);
-    // 下一轮堡垒刷新门槛：击败本轮后，再获得 600 + 100 × 轮次（= 已击败堡垒数）分时刷新
-    G.nextBossScore = G.score + bossScoreBase() + BOSS_ROUND_STEP * G.bossKills;
-    runLogEvent('boss_kill', { tier: wasTier, mode, kills: G.bossKills, score: G.score, nextBossScore: G.nextBossScore, squad: G.snake.length });
     // 每次击败堡垒：获取分数效率提高 20%（×1.2，可叠加）
     G.scoreMult = Math.round((G.scoreMult || 1) * BOSS_SCORE_MULT * 100) / 100;
+    // 下一轮堡垒刷新门槛：击败本轮后，再获得（600 + 100 × 轮次（= 已击败堡垒数）分）× 当前得分效率同步倍率 时刷新
+    G.nextBossAnchorScore = G.score;
+    G.nextBossNeedRaw = bossScoreBase() + BOSS_ROUND_STEP * G.bossKills;
+    G.nextBossScore = computeNextBossScore();
+    runLogEvent('boss_kill', { tier: wasTier, mode, kills: G.bossKills, score: G.score, nextBossScore: G.nextBossScore, squad: G.snake.length });
     G.bossDeathFx = { t: 0, dur: 800, x: WALL + bcx, y: WALL + bcy }; // Boss 死亡全屏特效（约 0.8 秒；全屏坐标含墙偏移）
     G.shake = 22;
     G.shock = { x: bcx, y: bcy, t: 0 };
