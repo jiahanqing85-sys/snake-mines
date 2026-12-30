@@ -1644,7 +1644,10 @@
   function fitCanvas() {
     const isTouchUI = !!((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (window.innerWidth || 0) <= 640);
     // 手机端把画布渲染分辨率限制在 1.5x（原 2x）：显示尺寸不变，像素填充减少约 44%，明显降低发热
-    const dpr = Math.min(window.devicePixelRatio || 1, isTouchUI ? 1.5 : 2);
+    // 舒适版：手机竖屏画布用 1x 逻辑分辨率（720×972，显示在 ~370px 宽的舞台上仍约 2 倍清晰度），
+    // 填充像素比 1.5x 少 56%，同样发热下可支撑 60fps；平板等大屏保留 1.5x，桌面最高 2x
+    const smallScreen = Math.min(window.innerWidth || 0, window.innerHeight || 0) < 600;
+    const dpr = isTouchUI ? (smallScreen ? 1 : 1.5) : Math.min(window.devicePixelRatio || 1, 2);
     curDpr = dpr;
     canvas.width = VIEW_W * dpr;
     canvas.height = VIEW_H * dpr;
@@ -4393,9 +4396,11 @@
   ];
   const TRAVEL_TOTAL_MS = 2000; // 演示总时长（不可跳过）
   let travelMapTimer = null;
+  let travelMapOpen = false; // 场景演示显示中：主循环跳过底下战场的重绘
   let travelMapLastNode = -1;   // 上一次演示结束时我的位置所在格（-1 = 本次会话尚未演示过）
   const travelThumbCache = {};
   function hideTravelMap() {
+    travelMapOpen = false;
     if (travelMapTimer) { clearTimeout(travelMapTimer); travelMapTimer = null; }
     const el = document.getElementById('travelMap');
     if (el) el.classList.remove('show');
@@ -4435,7 +4440,7 @@
         ctx = prevCtx;
         G.mapTheme = keep.mapTheme; G.bushes = keep.bushes; G.lakes = keep.lakes; G.lavaDepth = keep.lavaDepth; G.lavaErupt = keep.lavaErupt;
       }
-      url = c.toDataURL('image/png');
+      url = c.toDataURL('image/jpeg', 0.82); // JPEG 编码比 PNG 快一个数量级、体积小 5~8 倍，避免切场景时卡一下
     } catch (e) { url = ''; }
     travelThumbCache[key] = url;
     return url;
@@ -4491,6 +4496,7 @@
     }
     el.innerHTML = html;
     el.classList.add('show');
+    travelMapOpen = true;
     const me = document.getElementById('tsMe');
     const rowY = (n) => {
       const r = el.querySelector('.ts-row[data-node="' + n + '"]');
@@ -10055,7 +10061,7 @@
         ctx.fill();
         ctx.fillStyle = '#ff3b2e';
         ctx.shadowColor = 'rgba(255, 60, 40, 0.95)';
-        ctx.shadowBlur = r * 0.3;
+        ctx.shadowBlur = glowBlur(r * 0.3);
         ctx.beginPath();
         ctx.arc(ex - sgn * r * 0.015, ey + r * 0.015, r * 0.052, 0, Math.PI * 2);
         ctx.fill();
@@ -10140,7 +10146,7 @@
         ctx.fillStyle = ink;
         ctx.beginPath(); ctx.ellipse(ex, ey, r * 0.13, r * 0.12, 0, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#ffd166';
-        ctx.shadowColor = 'rgba(255, 130, 30, 0.95)'; ctx.shadowBlur = r * 0.45;
+        ctx.shadowColor = 'rgba(255, 130, 30, 0.95)'; ctx.shadowBlur = glowBlur(r * 0.45);
         ctx.beginPath(); ctx.arc(ex, ey + r * 0.01, r * 0.068, 0, Math.PI * 2); ctx.fill();
         ctx.shadowBlur = 0;
         ctx.fillStyle = '#fffbe8';
@@ -10149,7 +10155,7 @@
       ctx.fillStyle = '#2a0806';
       ctx.beginPath(); ctx.ellipse(cx, cy + r * 0.5, r * 0.44, r * 0.27, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ff8a2a';
-      ctx.shadowColor = 'rgba(255, 120, 30, 0.95)'; ctx.shadowBlur = r * 0.4;
+      ctx.shadowColor = 'rgba(255, 120, 30, 0.95)'; ctx.shadowBlur = glowBlur(r * 0.4);
       ctx.beginPath(); ctx.ellipse(cx, cy + r * 0.66, r * 0.24, r * 0.08, 0, 0, Math.PI * 2); ctx.fill();
       ctx.shadowBlur = 0;
       ctx.fillStyle = '#fffbe8';
@@ -10620,7 +10626,7 @@
       // 狙击手 / 火箭筒：武器图标；其他是 QQ 表情人质
       ctx.save();
       ctx.shadowColor = st.glow;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = glowBlur(10);
       if (h.type === 'gunner') drawSniperGun(cx, cy);
       else if (h.type === 'rocket') drawRocketLauncher(cx, cy);
       else drawQQFace(cx, cy, fr, st.expr, t, st.pal || null);
@@ -10755,7 +10761,7 @@
     ctx.save();
     // 我方设施：青色柔光
     ctx.shadowColor = `rgba(120, 220, 255, ${0.55 + 0.3 * pulse})`;
-    ctx.shadowBlur = 14 + pulse * 8;
+    ctx.shadowBlur = glowBlur(14 + pulse * 8);
     // 牢房石墙底座（深蓝灰石砌）
     const g = ctx.createLinearGradient(x0, y0, x0, y0 + W);
     g.addColorStop(0, '#4a6278');
@@ -10802,7 +10808,7 @@
     for (let i = 0; i < 3; i++) {
       const fx = cx + (i - 1) * 27;
       ctx.save();
-      ctx.shadowColor = 'rgba(255, 190, 80, 0.6)'; ctx.shadowBlur = 5;
+      ctx.shadowColor = 'rgba(255, 190, 80, 0.6)'; ctx.shadowBlur = glowBlur(5);
       drawQQFace(fx, fy, 11, 'cry', t, null);
       ctx.restore();
       // 抓着栏杆的小手
@@ -10921,7 +10927,7 @@
     ctx.save();
     ctx.translate(bx, by);
     ctx.shadowColor = 'rgba(255, 140, 60, 0.95)';
-    ctx.shadowBlur = 8;
+    ctx.shadowBlur = glowBlur(8);
     // 尾焰
     ctx.fillStyle = '#ffd166';
     ctx.beginPath();
@@ -10973,7 +10979,7 @@
       if (it.kind === 'bomb') {
         // 炸药包本体
         ctx.shadowColor = `rgba(255, 90, 40, ${0.7 + 0.3 * pulse})`;
-        ctx.shadowBlur = 12;
+        ctx.shadowBlur = glowBlur(12);
         ctx.fillStyle = '#d8322e';
         roundRectPath(cx - 8.2, cy - 7.4, 6.8, 15, 2.4); ctx.fill();
         ctx.fillStyle = '#e2423a';
@@ -10996,19 +11002,19 @@
         ctx.stroke();
         ctx.fillStyle = '#ffe066';
         ctx.shadowColor = 'rgba(255, 200, 60, 0.95)';
-        ctx.shadowBlur = 7;
+        ctx.shadowBlur = glowBlur(7);
         ctx.beginPath();
         ctx.arc(cx + 7, cy - 11.2, 1.5 + pulse * 1.2, 0, Math.PI * 2);
         ctx.fill();
       } else if (it.kind === 'gun') {
         // 狙击枪道具（武器图标 + 粉色光晕）
         ctx.shadowColor = `rgba(255, 105, 180, ${0.65 + 0.35 * pulse})`;
-        ctx.shadowBlur = 12;
+        ctx.shadowBlur = glowBlur(12);
         drawSniperGun(cx, cy);
       } else {
         // 火箭筒道具（武器图标 + 橙色光晕）
         ctx.shadowColor = `rgba(255, 140, 60, ${0.65 + 0.35 * pulse})`;
-        ctx.shadowBlur = 12;
+        ctx.shadowBlur = glowBlur(12);
         drawRocketLauncher(cx, cy);
       }
       ctx.restore();
@@ -11040,7 +11046,7 @@
     const bx = hp.x - r * 0.98, by = hp.y + r * 0.46;
     ctx.globalAlpha = blink;
     ctx.shadowColor = `rgba(255, 90, 40, ${0.7 + 0.3 * pulse})`;
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = glowBlur(12);
     // 背带
     ctx.strokeStyle = '#3a2a14';
     ctx.lineWidth = 2.2;
@@ -11061,7 +11067,7 @@
     ctx.beginPath(); ctx.moveTo(bx, by - 5.4); ctx.quadraticCurveTo(bx - 3, by - 10, bx - 6, by - 8.4); ctx.stroke();
     ctx.fillStyle = '#ffe066';
     ctx.shadowColor = 'rgba(255, 200, 60, 0.95)';
-    ctx.shadowBlur = 7;
+    ctx.shadowBlur = glowBlur(7);
     ctx.beginPath(); ctx.arc(bx - 6.4, by - 8.6, 1.5 + pulse * 1.3, 0, Math.PI * 2); ctx.fill();
     // 倒计时显示在角色旁边（英雄右侧的醒目胶囊：💣 x.xs）
     ctx.globalAlpha = 1;
@@ -11234,7 +11240,7 @@
         ctx.globalAlpha = (1 - f.t / 110) * 0.95;
         ctx.fillStyle = '#fffdf0';
         ctx.shadowColor = 'rgba(255, 230, 160, 1)';
-        ctx.shadowBlur = 30;
+        ctx.shadowBlur = glowBlur(30);
         ctx.beginPath(); ctx.arc(0, 0, R * (0.3 + 0.35 * (f.t / 110)), 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
@@ -11298,7 +11304,7 @@
     // 3) 中心 4×4 落点预告：底色 + 缓慢流动斜纹 + 四角粗括号
     ctx.save();
     ctx.shadowColor = 'rgba(255, 70, 50, 0.9)';
-    ctx.shadowBlur = 20 + 10 * blink;
+    ctx.shadowBlur = glowBlur(20 + 10 * blink);
     ctx.fillStyle = `rgba(255, 60, 50, ${0.12 + 0.08 * blink})`;
     roundRectPath(zx, zy, zw, zw, 16); ctx.fill();
     ctx.restore();
@@ -11322,7 +11328,7 @@
     ctx.lineWidth = 5.5;
     ctx.lineCap = 'round';
     ctx.shadowColor = 'rgba(255, 70, 50, 0.9)';
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = glowBlur(12);
     const L = zx - pad, T = zy - pad, R = zx + zw + pad, B = zy + zw + pad;
     ctx.beginPath();
     ctx.moveTo(L, T + len); ctx.lineTo(L, T); ctx.lineTo(L + len, T);
@@ -11341,7 +11347,7 @@
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)'; ctx.lineWidth = 6;
     ctx.beginPath(); ctx.arc(zcx, zcy, 31, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = '#ff5a48'; ctx.lineWidth = 6; ctx.lineCap = 'round';
-    ctx.shadowColor = 'rgba(255, 80, 60, 0.9)'; ctx.shadowBlur = 10;
+    ctx.shadowColor = 'rgba(255, 80, 60, 0.9)'; ctx.shadowBlur = glowBlur(10);
     ctx.beginPath(); ctx.arc(zcx, zcy, 31, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, 1 - k)); ctx.stroke();
     ctx.shadowBlur = 0;
     ctx.fillStyle = '#ffffff';
@@ -11369,7 +11375,7 @@
     tg.addColorStop(1, '#ff3f30');
     ctx.fillStyle = tg;
     ctx.shadowColor = 'rgba(255, 60, 30, 0.95)';
-    ctx.shadowBlur = 20 + 10 * blink;
+    ctx.shadowBlur = glowBlur(20 + 10 * blink);
     ctx.fillText('⚠ 堡垒来袭!', 0, 0);
     ctx.shadowBlur = 0;
     if (w.tier === 2 || w.mode === 'second') {
@@ -11401,7 +11407,7 @@
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.shadowColor = 'rgba(255, 130, 30, 0.95)';
-    ctx.shadowBlur = 16;
+    ctx.shadowBlur = glowBlur(16);
     const flame = (L, halfW, c0, c1) => {
       const g = ctx.createLinearGradient(-10, 0, -10 - L, 0);
       g.addColorStop(0, c0);
@@ -11491,7 +11497,7 @@
         ctx.setLineDash([]);
 
         ctx.shadowColor = 'rgba(255, 176, 32, 0.8)';
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = glowBlur(10);
         ctx.fillStyle = `rgba(255, 190, 60, ${0.5 + 0.5 * blink})`;
         ctx.beginPath();
         ctx.moveTo(0, -CELL * 0.27);
@@ -11515,7 +11521,7 @@
         ctx.save();
         ctx.translate(mx, my);
         ctx.shadowColor = 'rgba(255, 60, 60, 0.85)';
-        ctx.shadowBlur = 14 + (0.5 + 0.5 * Math.sin(t / 150 + phase)) * 8;
+        ctx.shadowBlur = glowBlur(14 + (0.5 + 0.5 * Math.sin(t / 150 + phase)) * 8);
 
         ctx.fillStyle = '#1b2338';
         ctx.strokeStyle = 'rgba(255, 110, 110, 0.55)';
@@ -11544,7 +11550,7 @@
 
         ctx.fillStyle = `rgba(255, 70, 70, ${0.72 + 0.28 * Math.sin(t / 120 + phase)})`;
         ctx.shadowColor = 'rgba(255, 60, 60, 0.95)';
-        ctx.shadowBlur = 8;
+        ctx.shadowBlur = glowBlur(8);
         ctx.beginPath();
         ctx.arc(-R * 0.14, -R * 0.14, R * 0.15, 0, Math.PI * 2);
         ctx.fill();
@@ -11635,7 +11641,7 @@
     roundRectPath(x0 - padX, cy - H / 2, total + padX * 2, H, H / 2); ctx.fill();
     ctx.strokeStyle = 'rgba(255, 92, 80, 0.95)';
     ctx.lineWidth = 2 * k;
-    ctx.shadowColor = 'rgba(255, 70, 50, 0.8)'; ctx.shadowBlur = 8 * k;
+    ctx.shadowColor = 'rgba(255, 70, 50, 0.8)'; ctx.shadowBlur = glowBlur(8 * k);
     roundRectPath(x0 - padX, cy - H / 2, total + padX * 2, H, H / 2); ctx.stroke();
     ctx.shadowBlur = 0;
     drawHeartIcon(x0 + heartR, cy + 0.4 * k, heartR, '#ff4d3d');
@@ -11664,7 +11670,7 @@
     roundRectPath(x0 - 6 * k, cy - 9.5 * k, total + 12 * k, 19 * k, 9.5 * k); ctx.stroke();
     drawSoldierIcon(x0 + iconR, cy, iconR);
     ctx.fillStyle = canKill ? '#7dffe0' : '#ffb3a0';
-    ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 3;
+    ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = glowBlur(3);
     ctx.fillText(num, x0 + iconR * 2 + 3 * k, cy + 0.8 * k);
     ctx.restore();
   }
@@ -11760,7 +11766,7 @@
     ctx.strokeText(String(value), px, py + 0.6);
     ctx.fillStyle = cracked ? '#ffd15a' : '#f6fbff';
     ctx.shadowColor = cracked ? 'rgba(255, 160, 40, 0.85)' : 'rgba(160, 210, 255, 0.6)';
-    ctx.shadowBlur = 4;
+    ctx.shadowBlur = glowBlur(4);
     ctx.fillText(String(value), px, py + 0.6);
     ctx.restore();
   }
@@ -11921,7 +11927,7 @@
         ctx.strokeText('⚠ 敌袭!', cx, cy - 38);
         ctx.fillStyle = 'rgb(255, ' + Math.round(120 + 80 * alertBlink) + ', 96)';
         ctx.shadowColor = 'rgba(255, 60, 40, 0.9)';
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = glowBlur(10);
         ctx.fillText('⚠ 敌袭!', cx, cy - 38);
         ctx.restore();
         // 预警区：用「❤ + 血量数字」图标
@@ -11951,10 +11957,10 @@
         if (canKill) {
           const p = 0.5 + 0.5 * Math.sin(t / 180);
           ctx.shadowColor = 'rgba(62, 240, 192, 0.9)';
-          ctx.shadowBlur = 16 + p * 10;
+          ctx.shadowBlur = glowBlur(16 + p * 10);
         } else {
           ctx.shadowColor = 'rgba(255, 60, 60, 0.55)';
-          ctx.shadowBlur = 12;
+          ctx.shadowBlur = glowBlur(12);
         }
 
         // 1) 简洁底座：深色金属外框 + 红色装甲板（去掉网格、警示斜纹、铆钉、警示灯等多余线条）
@@ -11993,7 +11999,7 @@
             ctx.save();
             ctx.strokeStyle = 'rgba(255, 170, 70, ' + (0.3 + 0.6 * artyCharging).toFixed(3) + ')';
             ctx.lineWidth = 3.5;
-            ctx.shadowColor = 'rgba(255, 120, 40, 0.95)'; ctx.shadowBlur = 16;
+            ctx.shadowColor = 'rgba(255, 120, 40, 0.95)'; ctx.shadowBlur = glowBlur(16);
             ctx.beginPath(); ctx.arc(cx, cy, 30 + 6 * artyCharging + 2 * fl, 0, Math.PI * 2); ctx.stroke();
             ctx.restore();
           }
@@ -12121,7 +12127,7 @@
           ctx.translate(cx, cy + bob);
           ctx.scale(u, u);
           ctx.shadowColor = 'rgba(255, 130, 40, 0.65)';
-          ctx.shadowBlur = 10;
+          ctx.shadowBlur = glowBlur(10);
           // 六条腿（每侧 3 条）
           ctx.strokeStyle = '#7a4a1e'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
           for (const sgn of [-1, 1]) for (let k = 0; k < 3; k++) {
@@ -12160,7 +12166,7 @@
           ctx.strokeStyle = 'rgba(70, 36, 10, 0.6)'; ctx.lineWidth = 1.1;
           ctx.beginPath(); ctx.moveTo(-5, 3); ctx.lineTo(5, 3); ctx.moveTo(-4, 6); ctx.lineTo(4, 6); ctx.stroke();
           // 发光的毒眼
-          ctx.fillStyle = '#ffef9a'; ctx.shadowColor = 'rgba(255, 170, 40, 0.95)'; ctx.shadowBlur = 6;
+          ctx.fillStyle = '#ffef9a'; ctx.shadowColor = 'rgba(255, 170, 40, 0.95)'; ctx.shadowBlur = glowBlur(6);
           ctx.beginPath(); ctx.arc(-3.2, -2.4, 1.5, 0, Math.PI * 2); ctx.fill();
           ctx.beginPath(); ctx.arc(3.2, -2.4, 1.5, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
@@ -12171,7 +12177,7 @@
           ctx.translate(cx, cy + bob);
           ctx.scale(u, u);
           ctx.shadowColor = 'rgba(255, 40, 40, 0.65)';
-          ctx.shadowBlur = 12;
+          ctx.shadowBlur = glowBlur(12);
           // 立起的尖耳（深色毛 + 暗红内耳）
           for (const sgn of [-1, 1]) {
             ctx.fillStyle = '#1b1e25';
@@ -12208,7 +12214,7 @@
           // 血红发光眼 + 怒眉 + 竖瞳
           for (const sgn of [-1, 1]) {
             ctx.fillStyle = '#ff3b30';
-            ctx.shadowColor = 'rgba(255, 50, 40, 0.95)'; ctx.shadowBlur = 8;
+            ctx.shadowColor = 'rgba(255, 50, 40, 0.95)'; ctx.shadowBlur = glowBlur(8);
             ctx.beginPath(); ctx.ellipse(sgn * 6.2, -2.6, 3.2, 2.0, sgn * 0.35, 0, Math.PI * 2); ctx.fill();
             ctx.shadowBlur = 0;
             ctx.fillStyle = '#160d08';
@@ -12255,7 +12261,7 @@
         } else {
           ctx.save();
           ctx.shadowColor = r.burning ? 'rgba(255, 130, 30, 0.95)' : 'rgba(255, 70, 50, 0.85)';
-          ctx.shadowBlur = 12;
+          ctx.shadowBlur = glowBlur(12);
           drawQQFace(cx, cy + bob, CELL * 0.43, 'angry', t, 'red');
           ctx.restore();
           if (r.burning) drawBurningFlames(cx, cy + bob, t, seed); // 着火的巡逻兵：头顶火焰
@@ -12271,7 +12277,7 @@
     ctx.save();
     ctx.strokeStyle = `rgba(190, 228, 255, ${0.65 + 0.3 * p})`;
     ctx.shadowColor = 'rgba(150, 210, 255, 0.95)';
-    ctx.shadowBlur = 8;
+    ctx.shadowBlur = glowBlur(8);
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -12406,7 +12412,7 @@
     ctx.save();
     if (!dying) {
       ctx.shadowColor = 'rgba(140, 230, 110, 0.38)';
-      ctx.shadowBlur = 8;
+      ctx.shadowBlur = glowBlur(8);
       drawQQFace(cx, cy, r, squadFaceExpr('smile'), t, null);
       ctx.shadowBlur = 0;
     } else {
@@ -12515,7 +12521,7 @@
     } else if (hero === 'commander') {
       // ---- 指挥官：正常（墨镜 + 大檐军帽） ----
       ctx.shadowColor = 'rgba(180, 255, 130, 0.55)';
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = glowBlur(12);
       drawQQFace(cx, cy, r, squadFaceExpr('cool'), t, null);
       ctx.shadowBlur = 0;
       // 金色制服滚边
@@ -12561,7 +12567,7 @@
       // ---- 默认英雄「蓝波」：红头带怒脸（黄色头顶 + 横跨额头的红头带 + 右侧打结与两条飘带；怒眉大眼撇嘴） ----
       ctx.save();
       ctx.shadowColor = 'rgba(255, 100, 90, 0.45)';
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = glowBlur(10);
       drawQQFace(cx, cy, r, squadFaceExpr('rambo'), t, null);
       ctx.restore();
       const wave = Math.sin(t / 240);            // 飘带轻微摆动
@@ -12632,7 +12638,7 @@
     } else if (hero === 'demolition') {
       // ---- 爆破鬼才：疯狂（乱翘刺猬头 + 额头护目镜 + 血丝眼狂笑 + 烟灰印） ----
       ctx.shadowColor = 'rgba(255, 150, 60, 0.6)';
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = glowBlur(12);
       drawQQFace(cx, cy, r, squadFaceExpr('crazy'), t, null);
       ctx.shadowBlur = 0;
       // 乱翘的刺猬头
@@ -12673,7 +12679,7 @@
     } else if (hero === 'sharpshooter') {
       // ---- 神枪手：冷静（银白短发 + 单眼瞄准镜片 + 直线嘴） ----
       ctx.shadowColor = 'rgba(130, 210, 255, 0.6)';
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = glowBlur(12);
       drawQQFace(cx, cy, r, squadFaceExpr('calm'), t, null);
       ctx.shadowBlur = 0;
       // 利落的银白短发
@@ -12817,7 +12823,7 @@
       const ip = 0.5 + 0.5 * Math.sin(t / 85);
       ctx.save();
       ctx.strokeStyle = 'rgba(255, 230, 120, ' + (0.5 + 0.4 * ip).toFixed(3) + ')';
-      ctx.shadowColor = 'rgba(255, 220, 100, 0.95)'; ctx.shadowBlur = 12;
+      ctx.shadowColor = 'rgba(255, 220, 100, 0.95)'; ctx.shadowBlur = glowBlur(12);
       ctx.lineWidth = 2.6;
       ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y - hop0, CELL * (0.58 + 0.05 * ip), 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
@@ -12898,7 +12904,7 @@
       const sx = cx + Math.cos(ang) * rr;
       const sy = cy + Math.sin(ang) * rr * 0.8;
       ctx.fillStyle = 'rgba(255, ' + Math.round(170 + 70 * a) + ', 80, ' + a.toFixed(3) + ')';
-      ctx.shadowColor = 'rgba(255, 150, 50, 0.9)'; ctx.shadowBlur = 8;
+      ctx.shadowColor = 'rgba(255, 150, 50, 0.9)'; ctx.shadowBlur = glowBlur(8);
       ctx.beginPath(); ctx.arc(sx, sy, 1.6 + a * 2.2, 0, Math.PI * 2); ctx.fill();
     }
     ctx.shadowBlur = 0;
@@ -13029,7 +13035,7 @@
     // 2) 外层重型金属堡体（切角八边形 + 外发光）
     ctx.save();
     ctx.shadowColor = canKill ? 'rgba(62, 240, 192, 0.9)' : accentGlow;
-    ctx.shadowBlur = 22 + glowPulse * 14;
+    ctx.shadowBlur = glowBlur(22 + glowPulse * 14);
     let g = ctx.createLinearGradient(x0, y0, x0, y0 + W);
     g.addColorStop(0, '#646d84');
     g.addColorStop(0.42, '#363e52');
@@ -13196,7 +13202,7 @@
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     ctx.shadowColor = t2 ? 'rgba(255, 80, 180, 0.9)' : 'rgba(255, 140, 60, 0.85)';
-    ctx.shadowBlur = 10;
+    ctx.shadowBlur = glowBlur(10);
     for (let i = 0; i < 3; i++) {
       const a0 = t / 520 + i * Math.PI * 2 / 3;
       ctx.beginPath(); ctx.arc(cx, cy, RING - 10, a0, a0 + 0.85); ctx.stroke();
@@ -13252,7 +13258,7 @@
     ctx.strokeText(`${b.hp} / ${b.maxHp}`, barX + barW / 2, barY + barH / 2 + 0.8);
     ctx.fillStyle = '#ffffff';
     ctx.shadowColor = 'rgba(0,0,0,0.95)';
-    ctx.shadowBlur = 3;
+    ctx.shadowBlur = glowBlur(3);
     ctx.fillText(`${b.hp} / ${b.maxHp}`, barX + barW / 2, barY + barH / 2 + 0.8);
     ctx.shadowBlur = 0;
 
@@ -13346,7 +13352,7 @@
         ctx.save();
         ctx.translate(cur.x, cur.y);
         ctx.rotate(ang2);
-        ctx.shadowColor = 'rgba(255, 130, 40, 0.95)'; ctx.shadowBlur = 14;
+        ctx.shadowColor = 'rgba(255, 130, 40, 0.95)'; ctx.shadowBlur = glowBlur(14);
         ctx.fillStyle = '#2a1a12';
         roundRectPath(-9, -5.2, 16, 10.4, 4); ctx.fill();
         ctx.fillStyle = '#ff6a3c';
@@ -13384,7 +13390,7 @@
         ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.fill();
         // 拖尾（更粗更亮）
         ctx.shadowColor = 'rgba(255, 150, 50, 0.95)';
-        ctx.shadowBlur = 14;
+        ctx.shadowBlur = glowBlur(14);
         ctx.strokeStyle = 'rgba(255, 205, 110, 0.8)';
         ctx.lineWidth = 5; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(-6, 0); ctx.stroke();
@@ -13407,7 +13413,7 @@
       const ty = b.y - (b.vy / sp) * 16;
       ctx.save();
       ctx.shadowColor = bossGun ? 'rgba(255, 70, 70, 0.95)' : 'rgba(255, 120, 40, 0.95)';
-      ctx.shadowBlur = 14;
+      ctx.shadowBlur = glowBlur(14);
       // 尾焰
       const trail = ctx.createLinearGradient(tx, ty, b.x, b.y);
       trail.addColorStop(0, bossGun ? 'rgba(255, 70, 70, 0)' : 'rgba(255, 90, 40, 0)');
@@ -13447,7 +13453,7 @@
       ctx.save();
       ctx.lineCap = 'round';
       ctx.shadowColor = s.ice ? 'rgba(110, 200, 255, 0.85)' : 'rgba(255, 214, 110, 0.85)';
-      ctx.shadowBlur = 5;
+      ctx.shadowBlur = glowBlur(5);
       ctx.strokeStyle = s.ice ? 'rgba(140, 212, 255, 0.82)' : 'rgba(255, 224, 140, 0.82)';
       ctx.lineWidth = 1.15;
       ctx.beginPath();
@@ -13483,7 +13489,7 @@
         ctx.globalAlpha = a * 0.62;
         ctx.fillStyle = fx.ice ? '#e6f7ff' : '#fff6cf';
         ctx.shadowColor = fx.ice ? 'rgba(110, 200, 255, 0.7)' : 'rgba(255, 200, 90, 0.7)';
-        ctx.shadowBlur = 5;
+        ctx.shadowBlur = glowBlur(5);
         ctx.beginPath();
         ctx.moveTo(ux * len, uy * len);
         ctx.lineTo(-uy * 2.1, ux * 2.1);
@@ -13527,7 +13533,7 @@
       const head = Math.min(len, len * (0.3 + 0.7 * Math.min(1, k * 2.4)));
       const tail = Math.max(0, head - Math.max(48, len * 0.55));
       const x0 = sh.x0 + ux * tail, y0 = sh.y0 + uy * tail, x1 = sh.x0 + ux * head, y1 = sh.y0 + uy * head;
-      ctx.shadowColor = 'rgba(120, 220, 255, 0.9)'; ctx.shadowBlur = 12;
+      ctx.shadowColor = 'rgba(120, 220, 255, 0.9)'; ctx.shadowBlur = glowBlur(12);
       ctx.strokeStyle = 'rgba(160, 228, 255, 0.85)'; ctx.lineWidth = 5.5 * a + 1;
       ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
       ctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.95 * a).toFixed(3) + ')'; ctx.lineWidth = 2.2 * a + 0.8;
@@ -13564,7 +13570,7 @@
         ctx.strokeStyle = `rgba(180, 230, 255, ${(0.85 * a).toFixed(3)})`;
         ctx.lineWidth = 3.2 * a + 0.8;
         ctx.shadowColor = 'rgba(110, 190, 255, 0.95)';
-        ctx.shadowBlur = 14;
+        ctx.shadowBlur = glowBlur(14);
         ctx.beginPath(); ctx.arc(w.x, w.y, Math.max(1, rr), 0, Math.PI * 2); ctx.stroke();
         ctx.strokeStyle = `rgba(120, 200, 255, ${(0.45 * a).toFixed(3)})`;
         ctx.lineWidth = 1.6;
@@ -13599,7 +13605,7 @@
       eg(SIZE_W, 0, SIZE_W - h, 0, SIZE_W - h, 0, h, SIZE_H);
       ctx.strokeStyle = `rgba(170, 225, 255, ${((0.5 + 0.3 * pul) * fade).toFixed(3)})`;
       ctx.lineWidth = 2.4;
-      ctx.shadowColor = 'rgba(110, 190, 255, 0.9)'; ctx.shadowBlur = 12;
+      ctx.shadowColor = 'rgba(110, 190, 255, 0.9)'; ctx.shadowBlur = glowBlur(12);
       ctx.strokeRect(1.5, 1.5, SIZE_W - 3, SIZE_H - 3);
       ctx.shadowBlur = 0;
       for (let i = 0; i < 16; i++) {
@@ -13724,7 +13730,7 @@
       const pos = posAt(p);
       ctx.translate(pos.x, pos.y);
       ctx.rotate(Math.sin(p * Math.PI) * 0.5 * s.spin + Math.atan2(uy, ux) * 0.25);
-      ctx.shadowColor = 'rgba(255, 220, 130, 0.9)'; ctx.shadowBlur = 12;
+      ctx.shadowColor = 'rgba(255, 220, 130, 0.9)'; ctx.shadowBlur = glowBlur(12);
       drawSoldier(0, 0, 11.5, 0.55, false, 0, t, false, null);
       ctx.shadowBlur = 0;
       ctx.restore();
@@ -13746,7 +13752,7 @@
         ctx.globalAlpha = Math.max(0, alpha);
         ctx.strokeStyle = color;
         ctx.shadowColor = color;
-        ctx.shadowBlur = blur;
+        ctx.shadowBlur = glowBlur(blur);
         ctx.lineWidth = Math.max(1, width);
         ctx.beginPath();
         ctx.arc(0, 0, Math.max(1, radius), start, end);
@@ -13770,7 +13776,7 @@
         ctx.globalAlpha = Math.max(0, (1 - k / 0.55) * 0.95);
         ctx.fillStyle = '#ffffff';
         ctx.shadowColor = 'rgba(125, 255, 224, 0.95)';
-        ctx.shadowBlur = 14;
+        ctx.shadowBlur = glowBlur(14);
         const L = (s.big ? CELL * 1.6 : CELL * 0.95) * (0.55 + k * 0.9);
         const W = s.big ? 3.6 : 2.3;
         ctx.beginPath();
@@ -14344,6 +14350,33 @@
     ctx.restore();
   }
   // 火山岩浆绘制（棋盘坐标，画在角色下方）：外围岩浆海（随时间吞噬外圈）+ 火山孔 & 圆形喷发岩浆池
+  // 岩浆纹理缓存：把 46 个流动热斑 + 26 个冷却壳的整幅岩浆纹理烘焙到离屏画布，
+  // 手机端约每 0.4 秒刷新一次、0.6 倍分辨率烘焙，每帧只贴一张图（原实现每帧重绘上百个径向渐变）
+  let lavaTexCache = null, lavaTexAt = -1e9, lavaTexKey = '';
+  function drawLavaTextureCached(t, alpha) {
+    const a = alpha == null ? 1 : alpha;
+    const realNow = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    const scale = TOUCH_UI ? 0.6 : 0.8;
+    const k = (curDpr || 1) * scale;
+    const key = k.toFixed(3);
+    const interval = TOUCH_UI ? 380 : 220;
+    if (!lavaTexCache || lavaTexKey !== key || realNow - lavaTexAt > interval || realNow < lavaTexAt - 1000) {
+      const prevCtx = ctx;
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(SIZE_W * k));
+      c.height = Math.max(1, Math.round(SIZE_H * k));
+      ctx = c.getContext('2d');
+      try {
+        ctx.setTransform(k, 0, 0, k, 0, 0);
+        paintLavaTexture((typeof t === 'number' && isFinite(t)) ? t : 0, 1);
+      } finally { ctx = prevCtx; }
+      lavaTexCache = c; lavaTexAt = realNow; lavaTexKey = key;
+    }
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, a));
+    ctx.drawImage(lavaTexCache, 0, 0, SIZE_W, SIZE_H);
+    ctx.restore();
+  }
   function drawVolcanoLava(t) {
     if (G.mapTheme !== 'volcano') return;
     const d = G.lavaDepth || { top: 0, bottom: 0, left: 0, right: 0 };
@@ -14359,7 +14392,7 @@
       ctx.rect(-2, -2, SIZE_W + 4, SIZE_H + 4);
       if (R > L + 1 && B > T + 1) ctx.rect(L, T, R - L, B - T);
       ctx.clip('evenodd');
-      paintLavaTexture(t, 1);
+      drawLavaTextureCached(t, 1);
       ctx.restore();
       // 岩浆海内缘的炽热亮边 + 向可玩区域渗出的热光
       const rimA = 0.75 + 0.25 * Math.sin(t / 260);
@@ -14368,7 +14401,7 @@
         ctx.strokeStyle = `rgba(255, 232, 150, ${rimA.toFixed(3)})`;
         ctx.lineWidth = 3.2;
         ctx.shadowColor = 'rgba(255, 120, 30, 0.95)';
-        ctx.shadowBlur = 16;
+        ctx.shadowBlur = glowBlur(16);
         ctx.strokeRect(L, T, R - L, B - T);
         ctx.shadowBlur = 0;
         const heat = 26;
@@ -14404,7 +14437,7 @@
           ctx.strokeStyle = `rgba(255, 170, 70, ${(0.45 + 0.5 * k * pulse).toFixed(3)})`;
           ctx.lineWidth = 2 + 1.6 * k;
           ctx.shadowColor = 'rgba(255, 120, 30, 0.9)';
-          ctx.shadowBlur = 8 + 6 * k;
+          ctx.shadowBlur = glowBlur(8 + 6 * k);
           ctx.beginPath(); ctx.ellipse(px, py, holeR, holeR * 0.72, 0, 0, Math.PI * 2); ctx.stroke();
           ctx.shadowBlur = 0;
           // 放射地裂纹
@@ -14442,7 +14475,7 @@
           ctx.beginPath(); ctx.arc(px, py, rr * 1.22, 0, Math.PI * 2); ctx.fill();
           // 圆形岩浆池（与外围岩浆海同一套纹理）
           ctx.beginPath(); ctx.arc(px, py, rr, 0, Math.PI * 2); ctx.clip();
-          paintLavaTexture(t + p.seed * 2500, 0.3 + 0.7 * fade);
+          drawLavaTextureCached(t + p.seed * 2500, 0.3 + 0.7 * fade);
           ctx.restore();
           // 炽热亮边
           ctx.save();
@@ -14450,7 +14483,7 @@
           ctx.strokeStyle = `rgba(255, 232, 150, ${rimA.toFixed(3)})`;
           ctx.lineWidth = 3;
           ctx.shadowColor = 'rgba(255, 120, 30, 0.95)';
-          ctx.shadowBlur = 14;
+          ctx.shadowBlur = glowBlur(14);
           ctx.beginPath(); ctx.arc(px, py, Math.max(2, rr - 1.5), 0, Math.PI * 2); ctx.stroke();
           ctx.shadowBlur = 0;
           // 孔口喷泉：从中心向外飞溅的岩浆滴 + 中心喷涌亮柱
@@ -14576,7 +14609,7 @@
     ctx.textBaseline = 'middle';
     ctx.font = 'bold 14px system-ui, "Microsoft YaHei", sans-serif';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-    ctx.shadowBlur = 4;
+    ctx.shadowBlur = glowBlur(4);
     const hideScore = levelScoreHidden();
     for (const f of G.floaters) {
       let txt = f.text;
@@ -14616,7 +14649,7 @@
     ctx.lineWidth = 9;
     ctx.strokeStyle = `rgba(125, 255, 224, ${(0.35 + 0.4 * pulse) * k})`;
     ctx.shadowColor = 'rgba(125, 255, 224, 0.95)';
-    ctx.shadowBlur = 22;
+    ctx.shadowBlur = glowBlur(22);
     roundRectPath(1, 1, SIZE_W - 2, SIZE_H - 2, 10);
     ctx.stroke();
     ctx.shadowBlur = 0;
@@ -14638,7 +14671,7 @@
     ctx.lineWidth = 9;
     ctx.strokeStyle = `rgba(255, 138, 60, ${(0.35 + 0.4 * pulse) * k})`;
     ctx.shadowColor = 'rgba(255, 120, 40, 0.95)';
-    ctx.shadowBlur = 22;
+    ctx.shadowBlur = glowBlur(22);
     roundRectPath(1, 1, SIZE_W - 2, SIZE_H - 2, 10);
     ctx.stroke();
     ctx.shadowBlur = 0;
@@ -14813,6 +14846,22 @@
     ctx.restore();
   }
   // 黑暗迷雾：只看得见队首周围 4 格（圈外完全陷入黑暗，边缘柔和过渡）；照明弹亮起时全图可见
+  // 迷雾黑暗精灵：一次烘焙 256×256 的「中心透明 → 外缘深色」径向渐变，每帧只 drawImage 缩放贴到视野圈上
+  // （原实现每帧整屏创建径向渐变 + evenodd 填充，手机端开销大）
+  let nightFogSpriteCache = null;
+  function nightFogSprite() {
+    if (nightFogSpriteCache) return nightFogSpriteCache;
+    const N = 256;
+    const c = document.createElement('canvas'); c.width = N; c.height = N;
+    const g2 = c.getContext('2d');
+    const rg = g2.createRadialGradient(N / 2, N / 2, (N / 2) * 0.640625, N / 2, N / 2, N / 2);
+    rg.addColorStop(0, 'rgba(2, 4, 14, 0)');
+    rg.addColorStop(0.5, 'rgba(2, 4, 14, 0.62)');
+    rg.addColorStop(1, 'rgba(2, 4, 14, 0.965)');
+    g2.fillStyle = rg; g2.fillRect(0, 0, N, N);
+    nightFogSpriteCache = c;
+    return c;
+  }
   function drawNightFog(t) {
     if (G.mapTheme !== 'night') return;
     // 覆盖整幅画面（含四周墙体）：黑暗中墙体同样变暗，靠近墙面时视野光圈会自然照亮附近墙体
@@ -14829,17 +14878,22 @@
     }
     // 视野圈：半径由 nightViewRadius() 给出——黑夜为 4 格；照明弹最后 3 秒从全图缓缓收拢回 4 格
     const R = nightViewRadius();
-    const g = ctx.createRadialGradient(hx, hy, R * 0.82, hx, hy, R * 1.28);
-    g.addColorStop(0, 'rgba(2, 4, 14, 0)');
-    g.addColorStop(0.5, 'rgba(2, 4, 14, 0.62)');
-    g.addColorStop(1, 'rgba(2, 4, 14, 0.965)');
-    ctx.fillStyle = g;
-    ctx.fillRect(X0, Y0, FW, FH);
-    ctx.fillStyle = 'rgba(2, 4, 14, 0.965)';
-    ctx.beginPath();
-    ctx.rect(X0, Y0, FW, FH);
-    ctx.arc(hx, hy, R * 1.28, 0, Math.PI * 2, true);
-    ctx.fill('evenodd');
+    const RR = R * 1.28; // 完全黑暗的外缘半径
+    const x0 = hx - RR, y0 = hy - RR, sz = RR * 2;
+    // 外缘以外的区域：4 块纯色矩形铺满
+    const DARK = 'rgba(2, 4, 14, 0.965)';
+    ctx.fillStyle = DARK;
+    if (y0 > Y0) ctx.fillRect(X0, Y0, FW, Math.min(y0, Y0 + FH) - Y0);
+    const yb = y0 + sz;
+    if (yb < Y0 + FH) ctx.fillRect(X0, Math.max(yb, Y0), FW, Y0 + FH - Math.max(yb, Y0));
+    const yt = Math.max(Y0, y0), yh = Math.min(Y0 + FH, yb) - yt;
+    if (yh > 0) {
+      if (x0 > X0) ctx.fillRect(X0, yt, Math.min(x0, X0 + FW) - X0, yh);
+      const xb = x0 + sz;
+      if (xb < X0 + FW) ctx.fillRect(Math.max(xb, X0), yt, X0 + FW - Math.max(xb, X0), yh);
+    }
+    // 圆形渐变洞（预烘焙精灵缩放贴图）
+    ctx.drawImage(nightFogSprite(), x0, y0, sz, sz);
     // 视野圈边缘的月光虚线圈（随半径一起收拢）
     if (R * 1.02 < Math.hypot(VIEW_W, VIEW_H)) {
       ctx.strokeStyle = 'rgba(150, 190, 255, 0.16)';
@@ -14868,7 +14922,7 @@
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(0, 0, CELL * (0.34 + pr * 0.42), 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = 'rgba(255, 60, 50, ' + (0.72 + 0.28 * blink).toFixed(3) + ')';
-      ctx.shadowColor = 'rgba(255, 60, 40, 0.9)'; ctx.shadowBlur = 10;
+      ctx.shadowColor = 'rgba(255, 60, 40, 0.9)'; ctx.shadowBlur = glowBlur(10);
       ctx.beginPath();
       ctx.moveTo(0, -CELL * 0.3); ctx.lineTo(CELL * 0.3, CELL * 0.22); ctx.lineTo(-CELL * 0.3, CELL * 0.22);
       ctx.closePath(); ctx.fill();
@@ -14906,7 +14960,7 @@
       ctx.beginPath(); ctx.arc(tx, ty, Math.max(0.6, 3.5 - i * 0.2), 0, Math.PI * 2); ctx.fill();
     }
     ctx.fillStyle = '#ffffff';
-    ctx.shadowColor = 'rgba(255, 245, 200, 0.95)'; ctx.shadowBlur = 26 * (0.3 + 0.7 * lf);
+    ctx.shadowColor = 'rgba(255, 245, 200, 0.95)'; ctx.shadowBlur = glowBlur(26 * (0.3 + 0.7 * lf));
     ctx.beginPath(); ctx.arc(x, y, (7 + 1.5 * Math.sin(t / 70)) * (0.4 + 0.6 * lf), 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0;
     ctx.restore();
@@ -15581,13 +15635,14 @@
   }
 
   // —— 省电降温：把背景烘焙到离屏画布，每帧只 drawImage 一张图，避免每帧重复绘制大量渐变 / 椭圆 / 砖块 ——
-  function bakeToOffscreen(w, h, drawFn) {
+  function bakeToOffscreen(w, h, drawFn, scale) {
+    const k = curDpr * (scale || 1);
     const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(w * curDpr));
-    c.height = Math.max(1, Math.round(h * curDpr));
+    c.width = Math.max(1, Math.round(w * k));
+    c.height = Math.max(1, Math.round(h * k));
     const cctx = c.getContext('2d');
     const prev = ctx; ctx = cctx;
-    try { ctx.setTransform(curDpr, 0, 0, curDpr, 0, 0); drawFn(); } finally { ctx = prev; }
+    try { ctx.setTransform(k, 0, 0, k, 0, 0); drawFn(); } finally { ctx = prev; }
     return c;
   }
   function drawSceneBackdropCached() {
@@ -15603,10 +15658,11 @@
   function drawBoardBackdropCached(t) {
     const key = G.mapTheme || 'jungle';
     const now = (typeof t === 'number' && isFinite(t)) ? t : 0;
-    // 战场地面有轻微动画（光柱摇摆 / 萤火虫 / 熔岩微光）：每 0.6 秒重绘一次缓存，其余帧直接贴图
-    if (!bgBoardCache || bgBoardKey !== key || now - bgBoardAt > 600 || now < bgBoardAt - 1000) {
+    // 战场地面有轻微动画（光柱摇摆 / 萤火虫 / 熔岩微光）：手机端每 1 秒、桌面每 0.6 秒重绘一次缓存，其余帧直接贴图
+    // 手机端缓存以 0.75 倍分辨率烘焙（再放大贴回），重烘焙的瞬时开销大幅降低，避免周期性掉帧
+    if (!bgBoardCache || bgBoardKey !== key || now - bgBoardAt > (TOUCH_UI ? 1000 : 600) || now < bgBoardAt - 1000) {
       const tt = now;
-      bgBoardCache = bakeToOffscreen(SIZE_W, SIZE_H, () => drawBoardBackdrop(tt));
+      bgBoardCache = bakeToOffscreen(SIZE_W, SIZE_H, () => drawBoardBackdrop(tt), TOUCH_UI ? 0.75 : 1);
       bgBoardKey = key; bgBoardAt = now;
     }
     ctx.drawImage(bgBoardCache, 0, 0, SIZE_W, SIZE_H);
@@ -15737,7 +15793,7 @@
       ctx.save();
       ctx.translate(px0, py0);
       ctx.rotate(-0.03 + 0.02 * Math.sin(it / 210));
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.5)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 10;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.5)'; ctx.shadowBlur = glowBlur(16); ctx.shadowOffsetY = 10;
       const fg = ctx.createLinearGradient(0, -20, 0, 22);
       fg.addColorStop(0, '#a9bccf'); fg.addColorStop(0.55, '#63798d'); fg.addColorStop(1, '#33434f');
       ctx.fillStyle = fg;
@@ -15807,7 +15863,7 @@
         ctx.fillStyle = 'rgba(10, 24, 18, 0.35)';
         ctx.beginPath(); ctx.ellipse(hx2, canopyY + 2, cr, cr * 0.16, 0, 0, Math.PI * 2); ctx.fill();
         // 主角（指挥官：酷脸 + 绿军帽 + 金边）
-        ctx.shadowColor = 'rgba(180, 255, 130, 0.6)'; ctx.shadowBlur = 12;
+        ctx.shadowColor = 'rgba(180, 255, 130, 0.6)'; ctx.shadowBlur = glowBlur(12);
         drawQQFace(hx2, hy2, 15, 'cool', t, null);
         ctx.shadowBlur = 0;
         ctx.fillStyle = '#2f6b2c';
@@ -15836,7 +15892,7 @@
       const tg = ctx.createLinearGradient(-120, -30, 120, 30);
       tg.addColorStop(0, '#d8ffb0'); tg.addColorStop(0.5, '#7dffe0'); tg.addColorStop(1, '#ffd166');
       ctx.fillStyle = tg;
-      ctx.shadowColor = 'rgba(62, 240, 192, 0.85)'; ctx.shadowBlur = 22;
+      ctx.shadowColor = 'rgba(62, 240, 192, 0.85)'; ctx.shadowBlur = glowBlur(22);
       ctx.fillText('任务开始!', 0, 0);
       ctx.shadowBlur = 0;
       ctx.font = 'bold 14px system-ui, "Microsoft YaHei", sans-serif';
@@ -15929,7 +15985,7 @@
     ctx.translate(px, py);
     ctx.rotate(rot * dirSign);
     ctx.scale(sc * dirSign, sc);
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 10;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)'; ctx.shadowBlur = glowBlur(16); ctx.shadowOffsetY = 10;
     const fg = ctx.createLinearGradient(0, -20, 0, 22);
     fg.addColorStop(0, '#a9bccf'); fg.addColorStop(0.55, '#63798d'); fg.addColorStop(1, '#33434f');
     ctx.fillStyle = fg;
@@ -16079,7 +16135,7 @@
     const tg = ctx.createLinearGradient(-130, -44, 130, 44);
     tg.addColorStop(0, '#fff6c8'); tg.addColorStop(0.45, '#ffd166'); tg.addColorStop(1, '#ff9d2e');
     ctx.fillStyle = tg;
-    ctx.shadowColor = 'rgba(255, 190, 60, 0.9)'; ctx.shadowBlur = 26;
+    ctx.shadowColor = 'rgba(255, 190, 60, 0.9)'; ctx.shadowBlur = glowBlur(26);
     ctx.fillText('胜利!', 0, 0);
     ctx.shadowBlur = 0;
     ctx.restore();
@@ -17565,6 +17621,8 @@
 
   // 滑动控制（仅桌面鼠标拖拽保留；手机端已取消屏幕滑动/按键转向，只保留虚拟摇杆）
   const TOUCH_UI = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (window.innerWidth || 0) <= 640;
+  // 手机端关闭画布阴影模糊（shadowBlur 在 iOS Safari 上非常昂贵）：发光细节让位给更高更稳的帧率
+  function glowBlur(v) { return TOUCH_UI ? 0 : v; }
   let touchStart = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (skipChapterDialogue()) { touchStart = null; return; } // 章节开场对白：点一下屏幕跳过剩余对白
@@ -17775,19 +17833,43 @@
   // ====================== 主循环 ======================
   let lastT = 0;
   let lastRenderT = 0;
+  let renderCostEma = 0;   // 平滑后的单帧渲染耗时（ms），用于自适应控帧
+  let renderSampleN = 0;   // 已计入统计的渲染帧数（前几帧是烘焙/预热，不计入）
+  let frameEma = 16.7;     // 平滑后的实际帧间隔（ms）
+  let lastLoopState = '';
+  const STATIC_RENDER_STATES = { paused: 1, over: 1, levelclear: 1, chapterclear: 1, levelup: 1, heroselect: 1 };
   function loop(t) {
     if (!lastT) lastT = t;
-    const dt = Math.min(t - lastT, 50);
+    const rawDt = t - lastT;
+    const dt = Math.min(rawDt, 50);
     lastT = t;
+    if (rawDt > 0 && rawDt < 50) frameEma = frameEma * 0.9 + rawDt * 0.1;
     update(dt); // 逻辑每帧正常推进（移动、判定、计时不受影响）
-    // 省电降温：① 标题界面（画布被全屏标题遮住）不重绘画布；② 手机端限制渲染约 30fps（每帧间隔 < 28ms 时跳过重绘）
-    const minGap = TOUCH_UI ? 28 : 0;
-    if (G.state !== 'ready' && (t - lastRenderT >= minGap || t < lastRenderT)) {
+    // 舒适帧率：
+    //  · 手机端渲染上限约 60fps（120Hz 屏也只到 60，避免翻倍耗电）；
+    //  · 自适应保护：单帧渲染耗时偏高或实际帧间隔明显变长时，自动降到约 30fps 保持稳定不卡顿，恢复后自动升回；
+    //  · 标题界面（画布被遮住）、暂停/结算等静态面板、场景演示遮挡期间不重绘战场，省电且避免无谓卡顿。
+    let minGap = 0;
+    if (TOUCH_UI) minGap = (renderSampleN > 6 && (renderCostEma > 11 || frameEma > 26)) ? 30 : 12;
+    const st = G.state;
+    const staticNow = !!STATIC_RENDER_STATES[st];
+    const covered = travelMapOpen || st === 'ready';
+    const needRender = !covered && (!staticNow || lastLoopState !== st);
+    if (needRender && (t - lastRenderT >= minGap || t < lastRenderT)) {
       lastRenderT = t;
+      const r0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
       render(t);
+      if (r0) {
+        const cost = Math.min(40, performance.now() - r0);
+        renderSampleN++;
+        if (renderSampleN > 4) renderCostEma = renderCostEma ? renderCostEma * 0.9 + cost * 0.1 : cost;
+      }
     }
+    lastLoopState = st;
     requestAnimationFrame(loop);
   }
+  // 尺寸变化后（静态面板期间画布被清空）强制补画一帧
+  window.addEventListener('resize', () => { lastLoopState = ''; lastRenderT = 0; });
 
   // ====================== 启动 ======================
   // 调试 / 自动化测试用的小接口（不影响游戏）
@@ -17801,6 +17883,8 @@
   updateHUD();
   updateTutorialSkipBtn();
   requestAnimationFrame(loop);
+  // 标题界面空闲时预先烘焙场景演示缩略图：进入关卡时瞬间显示、不卡顿
+  setTimeout(function () { try { for (let ti = 0; ti < TRAVEL_NODES.length; ti++) travelSceneThumb(TRAVEL_NODES[ti].theme, 480, 150); } catch (e) { /* ignore */ } }, 1600);
 })();
 </script>
 <script>
