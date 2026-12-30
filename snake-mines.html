@@ -2137,6 +2137,36 @@
     src.connect(f); f.connect(g); g.connect(actx.destination);
     src.start(actx.currentTime + (delay || 0));
   }
+  // ====================== 进入 Loading 界面的进入音效（约 1.5 秒：上行琶音 + 柔和铺底和弦） ======================
+  let enterJingleDone = false;
+  function enterJingle() {
+    if (enterJingleDone) return true;
+    if (muted) { enterJingleDone = true; return true; } // 音效已关闭：不播放
+    ensureAudio();
+    if (!actx || actx.state !== 'running') return false; // 浏览器尚未允许发声：等用户第一次触摸 / 点击 / 按键后补播
+    enterJingleDone = true;
+    try {
+      noise(0.5, 0.045, 6800, 0);                            // 柔和的上扬气声
+      tone(392.0, 0.2, 'triangle', 0.07, undefined, 0.0);      // G4
+      tone(523.25, 0.2, 'triangle', 0.075, undefined, 0.12);   // C5
+      tone(659.25, 0.24, 'triangle', 0.08, undefined, 0.24);   // E5
+      tone(783.99, 0.5, 'triangle', 0.085, undefined, 0.36);   // G5
+      tone(1046.5, 0.62, 'sine', 0.05, undefined, 0.36);       // C6
+      tone(261.63, 0.85, 'sine', 0.06, undefined, 0.36);       // C4 和声铺底
+      tone(329.63, 0.85, 'sine', 0.04, undefined, 0.36);       // E4
+      tone(392.0, 0.85, 'sine', 0.035, undefined, 0.36);       // G4
+      tone(1318.51, 0.4, 'sine', 0.02, undefined, 0.5);        // 高音闪亮收尾
+    } catch (e) { /* ignore */ }
+    return true;
+  }
+  window.__enterJingle = enterJingle;
+  // 首次触摸 / 点击 / 按键时解锁音频（主界面舒缓音乐与加载进入音效需要用户手势后才能发声）
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    const unlockAudio = () => { try { ensureAudio(); } catch (e) { /* ignore */ } };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio);
+  }
   // ===== 对白语音播报（已关闭）=====
   // 之前的英文 TTS 播报（任务开始 / 机关枪 / 火箭筒 / 任务完成 等）听感不自然，已整体去掉；游戏内合成音效不受影响。
   // 如需恢复，把下面 voiceSay 里的 return 去掉即可。
@@ -9776,11 +9806,71 @@
     73.42, 73.42, 73.42, 73.42, 73.42, 73.42, 73.42, 73.42,
     73.42, 73.42, 73.42, 73.42, 77.78, 77.78, 73.42, 73.42,
   ];
+  // 主界面（标题）BGM：C 大调简单舒缓的钢琴式琶音 + 柔和长音铺底，84 BPM · 16 小节循环，无鼓点
+  const BGM_MENU_MEL = [
+    // 1~4 小节：C → Am → F → G
+    523.25, 0, 659.25, 0, 783.99, 0, 659.25, 0,
+    659.25, 0, 523.25, 0, 440.0, 0, 523.25, 0,
+    523.25, 0, 698.46, 0, 880.0, 0, 698.46, 0,
+    783.99, 0, 587.33, 0, 493.88, 0, 587.33, 0,
+    // 5~8 小节：C → Em → F → G
+    523.25, 0, 659.25, 0, 783.99, 0, 1046.5, 0,
+    987.77, 0, 783.99, 0, 659.25, 0, 783.99, 0,
+    698.46, 0, 880.0, 0, 1046.5, 0, 880.0, 0,
+    783.99, 0, 987.77, 0, 880.0, 0, 783.99, 0,
+    // 9~12 小节：Am → F → C → G
+    880.0, 0, 659.25, 0, 523.25, 0, 659.25, 0,
+    698.46, 0, 880.0, 0, 1046.5, 0, 880.0, 0,
+    783.99, 0, 659.25, 0, 523.25, 0, 659.25, 0,
+    587.33, 0, 783.99, 0, 987.77, 0, 783.99, 0,
+    // 13~16 小节：F → G → C → C
+    698.46, 0, 880.0, 0, 698.46, 0, 523.25, 0,
+    587.33, 0, 783.99, 0, 880.0, 0, 783.99, 0,
+    523.25, 0, 659.25, 0, 783.99, 0, 1046.5, 0,
+    1046.5, 0, 783.99, 0, 659.25, 0, 0, 0,
+  ];
+  const BGM_MENU_BASS = [
+    130.81, 0, 0, 0, 130.81, 0, 0, 0,   // C3
+    110.0, 0, 0, 0, 110.0, 0, 0, 0,    // A2
+    87.31, 0, 0, 0, 87.31, 0, 0, 0,    // F2
+    98.0, 0, 0, 0, 98.0, 0, 0, 0,      // G2
+    130.81, 0, 0, 0, 130.81, 0, 0, 0,  // C3
+    82.41, 0, 0, 0, 82.41, 0, 0, 0,    // E2
+    87.31, 0, 0, 0, 87.31, 0, 0, 0,    // F2
+    98.0, 0, 0, 0, 98.0, 0, 0, 0,      // G2
+    110.0, 0, 0, 0, 110.0, 0, 0, 0,    // A2
+    87.31, 0, 0, 0, 87.31, 0, 0, 0,    // F2
+    130.81, 0, 0, 0, 130.81, 0, 0, 0,  // C3
+    98.0, 0, 0, 0, 98.0, 0, 0, 0,      // G2
+    87.31, 0, 0, 0, 87.31, 0, 0, 0,    // F2
+    98.0, 0, 0, 0, 98.0, 0, 0, 0,      // G2
+    130.81, 0, 0, 0, 130.81, 0, 0, 0,  // C3
+    130.81, 0, 0, 0, 130.81, 0, 0, 0,  // C3
+  ];
+  const BGM_MENU_CHORD = [
+    [261.63, 329.63, 392.0],   // C
+    [220.0, 261.63, 329.63],   // Am
+    [174.61, 220.0, 261.63],   // F
+    [196.0, 246.94, 293.66],   // G
+    [261.63, 329.63, 392.0],   // C
+    [164.81, 196.0, 246.94],   // Em
+    [174.61, 220.0, 261.63],   // F
+    [196.0, 246.94, 293.66],   // G
+    [220.0, 261.63, 329.63],   // Am
+    [174.61, 220.0, 261.63],   // F
+    [261.63, 329.63, 392.0],   // C
+    [196.0, 246.94, 293.66],   // G
+    [174.61, 220.0, 261.63],   // F
+    [196.0, 246.94, 293.66],   // G
+    [261.63, 329.63, 392.0],   // C
+    [261.63, 329.63, 392.0],   // C
+  ];
   // 各曲目速度（八分音符步数 = BPM → 章节曲 / Boss 曲整 30.00 秒一循环）
-  const BGM_BPM = { training: 176, jungle: 176, desert: 168, volcano: 160, night: 144, city: 176, boss: 192 };
+  const BGM_BPM = { menu: 84, training: 176, jungle: 176, desert: 168, volcano: 160, night: 144, city: 176, boss: 192 };
   let bgmKind = null, bgmStep = 0, bgmNextT = 0;
   function bgmDesired() {
     if (bgmMuted || !actx) return null;
+    if (G.state === 'ready') return 'menu'; // 主界面（标题）：简单舒缓的音乐
     const playStates = (G.state === 'intro' || G.state === 'playing' || G.state === 'paused' || G.state === 'levelup'); // 三选一（levelup）期间 BGM 继续播放、不停
     if (!playStates) return null;
     if (G.mode === 'level' && G.mapTheme === 'training') return 'training'; // 训练营：军乐进行曲
@@ -9990,6 +10080,25 @@
         noise(0.016, 0.015, 7600, d);                               // 踩镲（八分）
         noise(0.012, 0.012, 8000, d + stepDur * 0.5);               // 十六分弱镲
         if (barPos % 16 === 0) noise(0.26, 0.06, 7200, d);          // 每两小节镲片重音
+      } else if (want === 'menu') {
+        // ===== 主界面（标题）BGM：简单舒缓的钢琴式琶音 + 柔和长音铺底（84 BPM · 16 小节循环，无鼓点）=====
+        const mf = BGM_MENU_MEL[bgmStep % BGM_MENU_MEL.length];
+        if (mf) {
+          tone(mf, stepDur * 1.8, 'triangle', 0.05, undefined, d);   // 柔和旋律（三角波，余音悠长）
+          tone(mf, stepDur * 1.6, 'sine', 0.03, undefined, d);       // 正弦叠加（更圆润）
+          tone(mf * 2, stepDur * 0.8, 'sine', 0.008, undefined, d);  // 轻微高八度泛音
+        }
+        if (i16 === 0) {
+          const bar = Math.floor(bgmStep / 8) % BGM_MENU_CHORD.length;
+          const chd = BGM_MENU_CHORD[bar];
+          if (chd) for (const cf of chd) {
+            tone(cf, stepDur * 7.8, 'sine', 0.03, undefined, d);       // 和弦长音铺底
+            tone(cf, stepDur * 7.4, 'triangle', 0.011, undefined, d);  // 暖色泛音
+          }
+        }
+        const mb = BGM_MENU_BASS[bgmStep % BGM_MENU_BASS.length];
+        if (mb) tone(mb, stepDur * 3.2, 'sine', 0.06, undefined, d);   // 低音根音（柔和）
+        if (i16 === 6 && (bgmStep % 16) === 6) tone(1567.98, stepDur * 2.4, 'sine', 0.011, undefined, d); // 偶发的高音铃声点缀
       } else {
         // ===== 训练营 BGM（激进军队进行曲）=====
         const f = BGM_TRAINING_MEL[bgmStep % BGM_TRAINING_MEL.length];
@@ -18665,6 +18774,30 @@
   }
   paint();
   rafId = requestAnimationFrame(step);
+  // —— 进入音效：进入 Loading 界面时播放约 1.5 秒的进入音效（浏览器要求用户手势后才能发声：首次触摸 / 点击 / 按键时补播）——
+  (function () {
+    var done = false;
+    var cleanup = function () {};
+    var tryPlay = function () {
+      if (done || typeof window.__enterJingle !== 'function') return done;
+      try { if (window.__enterJingle()) done = true; } catch (e) { /* ignore */ }
+      if (done) cleanup();
+      return done;
+    };
+    var retry = function () { tryPlay(); };
+    var timer = setInterval(retry, 120);
+    cleanup = function () {
+      clearInterval(timer);
+      window.removeEventListener('pointerdown', retry, true);
+      window.removeEventListener('keydown', retry, true);
+      window.removeEventListener('touchstart', retry, true);
+    };
+    window.addEventListener('pointerdown', retry, true);
+    window.addEventListener('keydown', retry, true);
+    window.addEventListener('touchstart', retry, true);
+    setTimeout(cleanup, 5000);
+    tryPlay();
+  })();
   // 轻触 / 点击跳过
   scr.addEventListener('pointerdown', function () { finish(); });
   window.addEventListener('keydown', function (e) { if (!finished && (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape')) finish(); });
