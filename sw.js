@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v90'; // v90: tutorial-complete result panel now shows encouraging emojis + 「我准备好了！」 (orange, enters chapter 1) + 「重新教学」 (blue, restarts tutorial from level 1); each chapter (上篇) opens with a short 2-line HQ briefing dialogue introducing the map (with optimized 'real combat begins, stay safe' line for chapter 1)
+const CACHE = 'snake-squad-pwa-v91'; // v91: training camp BGM replaced with an energetic arcade military-march style original tune (D minor, 152 BPM, 8-bar loop: brass-like fanfare lead + harmony + marching bass + dense snare/bass drum/cymbal/16th snare rolls) inspired by the referenced Metal Slug track's style
 const ASSETS = [
   './snake-mines.html',
   './index.html',
