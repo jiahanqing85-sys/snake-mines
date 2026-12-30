@@ -2073,11 +2073,12 @@
     src.connect(f); f.connect(g); g.connect(actx.destination);
     src.start(actx.currentTime + (delay || 0));
   }
-  // ===== 街机风配音播报（原创 TTS 播报）=====
-  // 参考经典街机横版射击的激情播报风格，用浏览器语音合成播放英文短句（任务开始 / 机关枪 / 火箭筒 / 任务完成 / 人质感谢 等）。
-  // 与音效共用静音开关；多条播报会节流并只保留最新一条。
+  // ===== 对白语音播报（已关闭）=====
+  // 之前的英文 TTS 播报（任务开始 / 机关枪 / 火箭筒 / 任务完成 等）听感不自然，已整体去掉；游戏内合成音效不受影响。
+  // 如需恢复，把下面 voiceSay 里的 return 去掉即可。
   let lastVoiceAt = 0;
   function voiceSay(text, pitch, rate) {
+    return; // 对白语音已关闭：不再播放任何语音播报
     if (muted) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
