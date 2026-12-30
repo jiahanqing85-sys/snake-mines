@@ -858,6 +858,10 @@
   .lu-card .lu-fx { font-size: 11px; font-weight: 800; color: #9dffe6; line-height: 1.3; word-break: break-word; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
   /* 副官：升级三选一里的「获得副官」卡片（金色描边）+ 副官选择浮窗（英雄形象图标 + 名字 + 能力简介） */
   .lu-card.adj { border-color: rgba(255, 209, 102, .8); box-shadow: 0 0 14px -2px rgba(255, 209, 102, .45), 0 3px 0 rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .1); }
+  /* 三选一：刷新按钮（次数用完后变为看广告重置刷新次数） */
+  .lu-reroll { margin-top: 4px; padding: 6px 16px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 900; letter-spacing: .02em; color: #06231f; background: linear-gradient(135deg, #9dffe6, #3ef0c0); border: 1.5px solid rgba(255, 255, 255, .55); box-shadow: 0 3px 0 rgba(0, 0, 0, .45); }
+  .lu-reroll:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(0, 0, 0, .45); }
+  .lu-reroll.ad { color: #fffdf5; background: linear-gradient(135deg, #ffb36b, #ff7a45 52%, #ff4d6d); }
   .lu-float.adj-float { min-height: 24vh; }
   .adj-cards { display: flex; flex-direction: column; gap: 6px; width: 100%; }
   .adj-card { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border-radius: 12px; cursor: pointer; font: inherit; text-align: left; color: #f0f7ff; min-width: 0; box-sizing: border-box;
@@ -2514,11 +2518,10 @@
   // 加分（受“击败堡垒后得分效率 +20%”倍率影响）；opts.noXp=true 时只加分、不计经验（Boss 战期间新刷的小怪）
   function addScore(base, opts) {
     if (levelScoreHidden()) return; // 关卡模式：除分数目标关（第 3 关）外不记录分数
-    // 能力「分数加速 +15%」：冒险模式得分额外提升
-    const gained = Math.round(base * (G.scoreMult || 1) * (G.advRun && G.mode !== 'level' ? boostScoreMul() : 1));
+    const gained = Math.round(base * (G.scoreMult || 1));
     G.score += gained;
-    // 经验条：冒险模式每获得分数累计经验，满 400 + 200×已升级次数×1.1^已升级次数 分即升级（Boss 战期间新刷小怪不给经验）
-    if (G.advRun && G.mode !== 'level' && gained > 0 && !(opts && opts.noXp)) advAddXp(gained);
+    // 经验条：冒险模式每获得分数累计经验（能力「经验获取 +20%」只提升经验、不再提升分数），满 400 + 200×已升级次数×1.1^已升级次数 分即升级
+    if (G.advRun && G.mode !== 'level' && gained > 0 && !(opts && opts.noXp)) advAddXp(Math.round(gained * boostXpMul()));
     if (G.chapterIdx >= 0 && G.mode !== 'level') recordChapterScore(); // 子章节：达到 400 分 → 第一个宝箱
   }
 
@@ -2805,11 +2808,9 @@
     if (G.mode === 'level') return 'normal'; // 第 1 / 2 关只刷普通人质
     const r = Math.random();
     if (r < 0.12) return 'slow';
-    // 能力「双倍人质强化」：×2 人质出现概率提升（每级 +3 个百分点，满级 ×1.5）
-    const pd = G.advRun ? boostDoubleChancePct() / 100 : 0;
-    if (r < 0.12 + 0.03 + pd) return 'double';
-    if (r < 0.15 + 0.03 + pd) return 'engineer';
-    if (r < 0.18 + 0.03 + pd) return 'ironhead';
+    if (r < 0.12 + 0.03) return 'double';
+    if (r < 0.15 + 0.03) return 'engineer';
+    if (r < 0.18 + 0.03) return 'ironhead';
     return 'normal';
   }
   function spawnHostage(type) {
@@ -3869,6 +3870,7 @@
   const ADV_LIVES_MAX = 3; // 初始 / 每次重新开始的生命数
   const AD_REVIVE_PER_CHAPTER = 1; // 每章「看广告复活」次数上限（失败后可用：返还本次阵亡扣掉的 1 条命并重开本关）
   const AD_LIFE_PER_CHAPTER = 3;   // 每章「看广告恢复生命」次数上限（生命耗尽时可用：恢复 1 条生命）
+  const REROLL_MAX = 3;            // 升级三选一：一局游戏内的刷新次数（用完可看广告重置为 3 次）
   const REVIVE_INVINCIBLE_MS = 2000; // 看广告复活：在阵亡位置以 1 个部队原地复活，并获得 2 秒无敌（期间不受伤、不和高血量单位碰撞）
   // 火山关卡：着火的巡逻兵 / 3×3 火炮塔（岩浆炮）
   const BURNING_ROAMER_CHANCE = 0.28;    // 火山地图刷出的普通巡逻兵中变成「着火的巡逻兵」的概率
@@ -3896,7 +3898,7 @@
   }
   function advNew() {
     return { v: 1, stage: 0, lives: ADV_LIVES_MAX, squad: 0, cleared: false, kills: 0, rescued: 0, score: 0, deaths: 0, bossKills: 0,
-      xp: 0, lvups: 0, b: {}, u: { towerHostage: false }, rescueAcc: 0, vets: 0, adj: [], adRevive: [0, 0, 0], adLife: [0, 0, 0] };
+      xp: 0, lvups: 0, b: {}, u: { vetAll: false }, rescueAcc: 0, vets: 0, adj: [], adRevive: [0, 0, 0], adLife: [0, 0, 0], reroll: REROLL_MAX };
   }
   function advLoad() {
     try {
@@ -3912,8 +3914,15 @@
         a.deaths = Math.max(0, v.deaths | 0); a.bossKills = Math.max(0, v.bossKills | 0);
         // 升级能力：经验 / 已升级次数 / 各能力等级（1~3）/ 一次性能力 / 每 5 人质计数
         a.xp = Math.max(0, v.xp | 0); a.lvups = Math.max(0, v.lvups | 0); a.rescueAcc = Math.max(0, Math.min(4, v.rescueAcc | 0));
-        if (v.b && typeof v.b === 'object') { for (const id of BOOST_IDS) { const lv = Math.max(0, Math.min(boostMaxLv(id), v.b[id] | 0)); if (lv > 0) a.b[id] = lv; } }
-        a.u = { towerHostage: !!(v.u && v.u.towerHostage) };
+        if (v.b && typeof v.b === 'object') {
+          for (const id of BOOST_IDS) { const lv = Math.max(0, Math.min(boostMaxLv(id), v.b[id] | 0)); if (lv > 0) a.b[id] = lv; }
+          // 旧存档兼容：火箭伤害/射程合并为「火箭强化」；分数加速改为「经验获取」；击败塔获得人质改为可升级科技
+          if (!(a.b.rocket_up > 0)) { const lr = Math.max(v.b.rocket_dmg | 0, v.b.rocket_range | 0); if (lr > 0) a.b.rocket_up = Math.max(0, Math.min(3, lr)); }
+          if (!(a.b.xp_up > 0) && (v.b.score_up | 0) > 0) a.b.xp_up = Math.max(0, Math.min(3, v.b.score_up | 0));
+        }
+        if (v.u && v.u.towerHostage && !(a.b.tower_hostage > 0)) a.b.tower_hostage = 1;
+        a.u = { vetAll: !!(v.u && v.u.vetAll) };
+        a.reroll = (v.reroll == null) ? REROLL_MAX : Math.max(0, Math.min(REROLL_MAX, v.reroll | 0)); // 三选一剩余刷新次数
         a.adj = Array.isArray(v.adj) ? v.adj.filter(id => ADJ_HEROES.indexOf(id) >= 0) : []; // 已获得的副官
         // 每章广告次数（按章节 group 0/1/2 记录已使用次数）
         a.adRevive = [0, 1, 2].map(gi => Math.max(0, Math.min(AD_REVIVE_PER_CHAPTER, Array.isArray(v.adRevive) ? (v.adRevive[gi] | 0) : 0)));
@@ -3954,26 +3963,25 @@
   const BOOST_MAX_LV = 3;
   const BOOST_LV_OVERRIDE = { rambo_arc: 1 }; // 蓝波·攻击范围：单级能力（拿到即生效）
   function boostMaxLv(id) { return BOOST_LV_OVERRIDE[id] || BOOST_MAX_LV; }
-  const BOOST_IDS = ['gun_ammo', 'rocket_dmg', 'rocket_range', 'item_speed', 'score_up', 'bomb_up', 'double_up', 'rescue_plus', 'block_timer', 'rambo_arc'];
+  const BOOST_IDS = ['gun_ammo', 'rocket_up', 'item_speed', 'xp_up', 'bomb_up', 'tower_hostage', 'rescue_plus', 'block_timer', 'rambo_arc'];
   // 与道具有关的能力 → 对应的道具种类（狙击枪 gun / 火箭筒 rocket / 炸药包 bomb）
-  const BOOST_ITEM = { gun_ammo: 'gun', rocket_dmg: 'rocket', rocket_range: 'rocket', bomb_up: 'bomb' };
+  const BOOST_ITEM = { gun_ammo: 'gun', rocket_up: 'rocket', bomb_up: 'bomb' };
   const ITEM_KIND_LABEL = { gun: '🎯 狙击枪', rocket: '🚀 火箭筒', bomb: '💣 炸药包' };
   const BOOST_META = {
-    gun_ammo:     { icon: '🔫', name: '枪械弹药 +2',   desc: '拾取狙击枪时，全军每人子弹额外 +2 发', base: 2,  unit: n => '子弹 +' + n + ' 发' },
-    rocket_dmg:   { icon: '🚀', name: '火箭伤害 +1',   desc: '火箭弹爆炸伤害 +1', base: 1,  unit: n => '伤害 +' + n },
-    rocket_range: { icon: '👀', name: '火箭射程 +1',   desc: '靠近敌人自动发射的距离 +1 格', base: 1,  unit: n => '射程 +' + n + ' 格' },
-    item_speed:   { icon: '🤩', name: '道具发现加速',  desc: '发现道具的速度提升（刷新间隔缩短 10%）', base: 10, unit: n => '速度 +' + n + '%' },
-    score_up:     { icon: '🤑', name: '分数加速 +15%', desc: '获得的分数 +15%', base: 15, unit: n => '分数 +' + n + '%' },
-    bomb_up:      { icon: '💥', name: '爆破强化',      desc: '炸弹伤害 +1，爆炸范围扩大 20%', base: 1,  unit: n => '伤害 +' + n.d + ' · 范围 +' + n.r + '%' },
-    double_up:    { icon: '💂', name: '老兵人质强化',  desc: '发现「升级人质」的几率提升，且解救任何人质额外 +1 兵', base: 1, unit: n => '升级人质概率 +' + n.c + '% · 人质额外 +' + n.e + ' 兵' },
-    rescue_plus:  { icon: '🤗', name: '人质号召',      desc: '每营救 5 个人质，额外获得 1 个人质', base: 1,  unit: n => '每 5 人额外 +' + n + ' 人质' },
-    block_timer:  { icon: '🛡️', name: '铁头护盾',      desc: '每 15 秒获得 1 次格挡', base: 1,  unit: n => '每 15 秒 +' + n + ' 格挡' },
-    rambo_arc:    { icon: '😤', name: '战狼·攻击范围',  desc: '战狼的攻击朝向范围从 ' + RAMBO_ARC_DEG + '° 扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°', base: 0, unit: () => '范围扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°' },
+    gun_ammo:      { icon: '🔫', name: '枪械弹药 +2',   desc: '拾取狙击枪时，全军每人子弹额外 +2 发', base: 2,  unit: n => '子弹 +' + n + ' 发' },
+    rocket_up:     { icon: '🚀', name: '火箭强化',      desc: '火箭弹爆炸伤害 +1，且靠近敌人自动发射的距离 +1 格', base: 1, unit: n => '伤害 +' + n.d + ' · 射程 +' + n.r + ' 格' },
+    item_speed:    { icon: '🤩', name: '道具发现加速',  desc: '发现道具的速度提升（刷新间隔缩短 15%）', base: 15, unit: n => '速度 +' + n + '%' },
+    xp_up:         { icon: '📈', name: '经验获取 +20%', desc: '获得的经验 +20%', base: 20, unit: n => '经验 +' + n + '%' },
+    bomb_up:       { icon: '💥', name: '爆破强化',      desc: '炸弹伤害 +1，爆炸范围扩大 20%', base: 1,  unit: n => '伤害 +' + n.d + ' · 范围 +' + n.r + '%' },
+    tower_hostage: { icon: '🧍', name: '击败塔获得人质', desc: '每击毁一座塔，额外获得 1 名人质（可升级至 3 级）', base: 1, unit: n => '击毁塔 +' + n + ' 人质' },
+    rescue_plus:   { icon: '🤗', name: '人质号召',      desc: '每营救 5 个人质，额外获得 1 个人质', base: 1,  unit: n => '每 5 人额外 +' + n + ' 人质' },
+    block_timer:   { icon: '🛡️', name: '铁头护盾',      desc: '每 15 秒获得 1 次格挡', base: 1,  unit: n => '每 15 秒 +' + n + ' 格挡' },
+    rambo_arc:     { icon: '😤', name: '战狼·攻击范围',  desc: '战狼的攻击朝向范围从 ' + RAMBO_ARC_DEG + '° 扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°', base: 0, unit: () => '范围扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°' },
   };
   const BOOST_UNIQUES = {
     squad4:       { icon: '🪖', name: '部队数立刻 +4', desc: '立即增加 4 名士兵' },
     life1:        { icon: '❤️', name: '恢复 1 点生命', desc: '剩余生命 +1（上限 ' + ADV_LIVES_MAX + ' 条）' },
-    towerHostage: { icon: '😊', name: '击败塔获得 1 人质', desc: '此后每击毁一座塔，额外获得 1 名人质（一次性选项，获得后不会重复出现）' },
+    vetAll:       { icon: '💂', name: '部队立刻升级为老兵', desc: '当前全部士兵立刻升级为老兵（2 点生命、拾枪 2 发、计 2 个部队）' },
   };
   function boostLv(id) {
     if (!G.advRun) return 0;
@@ -3990,21 +3998,21 @@
   function boostEffectText(id, lv) {
     const m = BOOST_META[id]; if (!m) return '';
     if (id === 'bomb_up') return m.unit({ d: boostVal(id, 1, lv), r: boostVal(id, 20, lv) });
-    if (id === 'double_up') return m.unit({ c: boostVal(id, 3, lv), e: boostVal(id, 1, lv) });
+    if (id === 'rocket_up') return m.unit({ d: boostVal(id, 1, lv), r: boostVal(id, 1, lv) });
     return m.unit(boostVal(id, m.base, lv));
   }
   function boostGunExtra() { return boostVal('gun_ammo', 2); }
-  function boostRocketDmg() { return boostVal('rocket_dmg', 1); }
-  function boostRocketRange() { return boostVal('rocket_range', 1); }
+  // 火箭强化（伤害 + 射程合并为同一科技）
+  function boostRocketDmg() { return boostVal('rocket_up', 1); }
+  function boostRocketRange() { return boostVal('rocket_up', 1); }
   function rocketDamageNow() { return ROCKET_DAMAGE + boostRocketDmg(); }
   function rocketRangeNow() { return growthRocketRange() + boostRocketRange(); }
-  function boostItemGapScale() { return 1 / (1 + boostVal('item_speed', 10) / 100); } // 发现道具速度 +10%/级（满级 +45%）
-  function boostScoreMul() { return 1 + boostVal('score_up', 15) / 100; }
+  function boostItemGapScale() { return 1 / (1 + boostVal('item_speed', 15) / 100); } // 发现道具速度 +15%/级（满级 ×1.5 取整 +68%）
+  function boostXpMul() { return 1 + boostVal('xp_up', 20) / 100; } // 经验获取 +20%/级（满级 +90%）
   function boostBombDmg() { return boostVal('bomb_up', 1); }
   function bombDmgNow() { return BOMB_ENEMY_DMG + boostBombDmg(); }
   function bombRadiusNow() { return BOMB_RADIUS * (1 + boostVal('bomb_up', 20) / 100); }
-  function boostDoubleChancePct() { return boostVal('double_up', 3); } // ×2 人质出现概率 +3%/级（百分点）
-  function boostDoubleExtra() { return boostVal('double_up', 1); }    // 解救任何人质额外 +1 兵/级
+  function boostTowerHostageN() { return boostVal('tower_hostage', 1); } // 击毁塔额外获得的人质数（1/2/3 级 = 1 / 2 / 5）
   function boostRescuePlusN() { return boostVal('rescue_plus', 1); }  // 每 5 人额外 +1 人质/级
   function boostBlockN() { return boostVal('block_timer', 1); }       // 每 15 秒 +1 格挡/级
   function ramboArcDeg() { return (G.advRun && boostLv('rambo_arc') > 0) ? RAMBO_ARC_UPGRADED_DEG : RAMBO_ARC_DEG; } // 蓝波攻击朝向范围（°）
@@ -4015,7 +4023,6 @@
   function boostSummaryText(a) {
     const out = [];
     if (a && a.b) for (const id of BOOST_IDS) { const lv = a.b[id] | 0; if (lv > 0) out.push(BOOST_META[id].icon + '×' + lv); }
-    if (a && a.u && a.u.towerHostage) out.push('🧍');
     return out.length ? (' · ' + out.join(' ')) : '';
   }
   // 获得分数时累计经验；达到门槛即升级（可连续升级，逐个弹出三选一）
@@ -4039,7 +4046,7 @@
     }
     cands.push({ id: 'squad4', w: 55 });                                       // 部队数立刻 +4：大概率出现
     if ((a.lives || 0) < ADV_LIVES_MAX) cands.push({ id: 'life1', w: 12 });    // 恢复 1 点生命：小概率出现
-    if (!u.towerHostage) cands.push({ id: 'towerHostage', w: 26 });            // 击败塔获得 1 人质：获得后不再出现
+    if (!u.vetAll) cands.push({ id: 'vetAll', w: 26 });                        // 部队立刻升级为老兵：一次性，获得后不再出现
     // 极端情况（能力全部满级且一次性选项已拿完）：用一次性选项补足 3 个
     if (cands.length < 3) cands.push({ id: 'life1', w: 1 }, { id: 'squad4', w: 1 });
     // 玩家升到 6 / 12 / 18 级时：三选一必然有一张「副官」选项卡——直接从还没获得的英雄里随机抽一位（不再弹二级选择窗，选中即获得）
@@ -4108,10 +4115,14 @@
     } else if (id === 'life1') {
       a.lives = Math.min(ADV_LIVES_MAX, (a.lives || 0) + 1);
       addFloater(hp.x, hp.y - 22, '❤️ 恢复 1 点生命！', '#ff9aa8');
-    } else if (id === 'towerHostage') {
+    } else if (id === 'vetAll') {
+      // 部队立刻升级为老兵（一次性效果：当前全部士兵变为老兵）
       a.u = a.u || {};
-      a.u.towerHostage = true;
-      addFloater(hp.x, hp.y - 22, '🧍 能力：击败塔获得 1 人质！', '#ffd166');
+      a.u.vetAll = true;
+      let upN = 0;
+      for (const s of G.snake) { if (!s.vet) upN++; s.vet = true; s.hp = 2; }
+      burstAt(hp.x, hp.y, ['#ffd43b', '#fff3b0', '#ffb020', '#ffffff'], 22, 1.1);
+      addFloater(hp.x, hp.y - 22, upN > 0 ? ('💂 全员升级为老兵 ×' + upN + '!') : '全员已是老兵!', '#ffd43b');
     } else if (BOOST_META[id]) {
       a.b = a.b || {};
       const nlv = Math.min(boostMaxLv(id), (a.b[id] | 0) + 1);
@@ -4225,13 +4236,14 @@
       updateHUD();
     }
   }
-  // 能力「击败塔获得 1 人质」：每击毁一座塔，额外 +1 名士兵（计入解救数）
+  // 能力「击败塔获得人质」（可升级至 3 级）：每击毁一座塔，额外获得 N 名人质（计入解救数）
   function boostOnTowerKilled(x, y) {
     if (!G.advRun || G.mode === 'level') return;
-    if (!advHasUnique('towerHostage')) return;
-    if (addSoldiersToTail(1) > 0) {
-      G.rescued += 1;
-      addFloater(x, y - 28, '🧍 击败塔获得 1 人质!', '#ffd166');
+    const n = boostTowerHostageN();
+    if (n <= 0) return;
+    if (addSoldiersToTail(n) > 0) {
+      G.rescued += n;
+      addFloater(x, y - 28, '🧍 击败塔获得 ' + n + ' 人质!', '#ffd166');
       burstAt(x, y, ['#ffd166', '#9fffe0', '#ffffff'], 12, 1.0);
       updateHUD();
     }
@@ -4257,7 +4269,7 @@
     if (!G.advRun) return { ok: true, boost: false };
     if (kind === 'gun') { const lv = boostLv('gun_ammo'); return { ok: lv < BOOST_MAX_LV, boost: lv > 0 }; }
     if (kind === 'bomb') { const lv = boostLv('bomb_up'); return { ok: lv < BOOST_MAX_LV, boost: lv > 0 }; }
-    if (kind === 'rocket') { const a = boostLv('rocket_dmg'), b = boostLv('rocket_range'); return { ok: !(a >= BOOST_MAX_LV && b >= BOOST_MAX_LV), boost: a > 0 || b > 0 }; }
+    if (kind === 'rocket') { const lv = boostLv('rocket_up'); return { ok: lv < BOOST_MAX_LV, boost: lv > 0 }; }
     return { ok: true, boost: false };
   }
   // 出生区蛇形站位（3 列一组、从中间行往下排；排到底部后换到右侧下一组 3 列继续排）。保证任意人数都各占一格、不堆叠、不出界
@@ -7257,11 +7269,6 @@
       if (overCap && htype !== 'double' && htype !== 'gunner') {
         G.snake.pop(); // 取消这次新增的士兵
         if (upgradeFirstSoldier()) addFloater(fx, fy - 14, '⭐ 老兵 +1', '#ffd43b');
-      }
-      // 能力「双倍人质强化」：解救任何人质额外 +N 兵（狙击手 / 火箭筒人质不加入部队，除外）
-      if (G.advRun && htype !== 'gunner' && htype !== 'rocket') {
-        const ex = boostDoubleExtra();
-        if (ex > 0 && addSoldiersToTail(ex) > 0) addFloater(fx, fy - 16, `✖️ 人质额外 +${ex} 兵`, '#ffd43b');
       }
       // 能力「人质号召」：每营救 5 个人质额外获得 N 个人质
       if (G.advRun) advOnRescueForBoost(fx, fy);
@@ -16506,7 +16513,7 @@
   const AD_DURATION_S = 3;
   function adHtml() {
     const kind = (ui.ad && ui.ad.kind) || 'life';
-    const rewardTxt = kind === 'revive' ? '复活（返还本次扣掉的 1 条命）' : '恢复 1 条生命';
+    const rewardTxt = kind === 'revive' ? '复活（返还本次扣掉的 1 条命）' : (kind === 'reroll' ? '把三选一刷新次数重置为 ' + REROLL_MAX + ' 次' : '恢复 1 条生命');
     return `
       <div class="panel over-panel level-result ad-panel">
         <div class="eyebrow">AD · 激励广告</div>
@@ -16517,8 +16524,10 @@
       </div>`;
   }
   function startPlaceholderAd(kind) {
-    if (G.state !== 'over' || ui.ad) return;
-    ui.ad = { left: AD_DURATION_S, timer: null, kind: kind === 'revive' ? 'revive' : 'life' };
+    const k = kind === 'revive' ? 'revive' : (kind === 'reroll' ? 'reroll' : 'life');
+    const okState = (G.state === 'over') || (G.state === 'levelup' && k === 'reroll'); // 三选一刷新次数用尽时也可看广告
+    if (!okState || ui.ad) return;
+    ui.ad = { left: AD_DURATION_S, timer: null, kind: k };
     renderOverlay();
     ui.ad.timer = setInterval(() => {
       if (!ui.ad) return;
@@ -16534,8 +16543,15 @@
     const kind = (ui.ad && ui.ad.kind) || 'life';
     if (ui.ad && ui.ad.timer) clearInterval(ui.ad.timer);
     ui.ad = null;
-    // 记录本章已使用的广告次数：复活（每章 1 次）/ 恢复生命（每章 3 次）
     const a = advLoad() || advNew();
+    if (kind === 'reroll') {
+      // 看广告重置三选一刷新次数（回到 REROLL_MAX 次），回到升级三选一面板
+      a.reroll = REROLL_MAX;
+      advSave(a);
+      renderOverlay();
+      return;
+    }
+    // 记录本章已使用的广告次数：复活（每章 1 次）/ 恢复生命（每章 3 次）
     const grp = chapterGroupNow();
     if (kind === 'revive') {
       a.adRevive = Array.isArray(a.adRevive) ? a.adRevive : [0, 0, 0];
@@ -16554,12 +16570,11 @@
   function boostShortEffect(id, lv) {
     switch (id) {
       case 'gun_ammo': return '子弹 +' + boostVal(id, 2, lv) + ' 发';
-      case 'rocket_dmg': return '伤害 +' + boostVal(id, 1, lv);
-      case 'rocket_range': return '射程 +' + boostVal(id, 1, lv) + ' 格';
-      case 'item_speed': return '道具速度 +' + boostVal(id, 10, lv) + '%';
-      case 'score_up': return '分数 +' + boostVal(id, 15, lv) + '%';
+      case 'rocket_up': return '伤害 +' + boostVal(id, 1, lv) + ' · 射程 +' + boostVal(id, 1, lv) + ' 格';
+      case 'item_speed': return '道具速度 +' + boostVal(id, 15, lv) + '%';
+      case 'xp_up': return '经验 +' + boostVal(id, 20, lv) + '%';
       case 'bomb_up': return '伤害 +' + boostVal(id, 1, lv) + ' · 范围 +' + boostVal(id, 20, lv) + '%';
-      case 'double_up': return '升级人质概率 +' + boostVal(id, 3, lv) + '% · 额外 +' + boostVal(id, 1, lv) + ' 兵';
+      case 'tower_hostage': return '击毁塔 +' + boostVal(id, 1, lv) + ' 人质';
       case 'rescue_plus': return '每 5 人 +' + boostVal(id, 1, lv) + ' 人质';
       case 'block_timer': return '每 15 秒 +' + boostVal(id, 1, lv) + ' 格挡';
       case 'rambo_arc': return '攻击朝向 ' + RAMBO_ARC_DEG + '° → ' + RAMBO_ARC_UPGRADED_DEG + '°';
@@ -16593,19 +16608,37 @@
         </button>`;
       }
       const u = BOOST_UNIQUES[id] || { icon: '✨', name: id, desc: '' };
-      const shortFx = id === 'squad4' ? '部队 +4' : (id === 'life1' ? '生命 +1' : (id === 'towerHostage' ? '击毁塔 +1 人质' : ''));
+      const shortFx = id === 'squad4' ? '部队 +4' : (id === 'life1' ? '生命 +1' : (id === 'vetAll' ? '立刻全部变老兵' : ''));
+      // 一次性的效果不做「一次性」特殊标注
       return `<button type="button" class="lu-card unique" id="ovBoost_${i}">
         <span class="lu-ic">${u.icon}</span>
         <span class="lu-name">${u.name}</span>
-        <span class="lu-lv">一次性</span>
         <span class="lu-fx">${shortFx}</span>
       </button>`;
     };
+    const rerollLeft = (a.reroll == null) ? REROLL_MAX : Math.max(0, Math.min(REROLL_MAX, a.reroll | 0));
+    const rerollBtn = rerollLeft > 0
+      ? `<button type="button" class="lu-reroll" id="ovBoostReroll">🔄 刷新选项（剩余 ${rerollLeft} 次）</button>`
+      : `<button type="button" class="lu-reroll ad" id="ovBoostAdReroll">📺 看广告重置刷新次数</button>`;
     return `
       <div class="lu-float" role="dialog" aria-label="升级三选一">
         <div class="lu-head">⬆ 升级！选一项</div>
         <div class="lu-cards">${chs.map(cardHtml).join('')}</div>
+        ${rerollBtn}
       </div>`;
+  }
+  // 三选一：刷新当前 3 个选项（消耗 1 次刷新次数；一局游戏共 REROLL_MAX 次）
+  function rerollLevelUpChoices() {
+    if (G.state !== 'levelup' || ui.ad) return false;
+    const a = advLoad() || advNew();
+    const left = (a.reroll == null) ? REROLL_MAX : (a.reroll | 0);
+    if (left <= 0) return false;
+    a.reroll = left - 1;
+    advSave(a);
+    G.levelupChoices = rollLevelUpChoices();
+    sfx('powerup');
+    renderOverlay();
+    return true;
   }
   function updateTutorialSkipBtn() {
     if (!skipTutorialBtnEl || !skipTutorialBtnEl.classList) return;
@@ -16613,7 +16646,7 @@
   }
   function renderOverlay() {
     hideChestPreview();
-    if (G.state !== 'over' && ui.ad) { if (ui.ad.timer) clearInterval(ui.ad.timer); ui.ad = null; } // 离开失败界面：停止占位广告计时
+    if (G.state !== 'over' && !(G.state === 'levelup' && ui.ad && ui.ad.kind === 'reroll')) { if (ui.ad && ui.ad.timer) clearInterval(ui.ad.timer); ui.ad = null; } // 离开失败界面 / 三选一面板：停止占位广告计时
     updateTutorialSkipBtn();
     if (G.state === 'playing' || G.state === 'dying' || G.state === 'intro' || G.state === 'victorycheer' || G.state === 'victoryfly' || G.state === 'levelwin') {
       overlay.classList.remove('title-mode');
@@ -16652,7 +16685,7 @@
     } else if (G.state === 'chapterclear') {
       overlay.innerHTML = chapterClearHtml();
     } else if (G.state === 'levelup') {
-      overlay.innerHTML = levelUpHtml();
+      overlay.innerHTML = (ui.ad && ui.ad.kind === 'reroll') ? adHtml() : levelUpHtml();
     } else if (G.state === 'heroselect') {
       overlay.innerHTML = heroSelectHtml();
     }
@@ -16920,9 +16953,20 @@
         onEl('ovBoost_' + i, (ev) => {
           if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
           ensureAudio();
+          if (ui.ad) return;
           applyLevelUpChoice(G.levelupChoices[i]);
         });
       }
+      onEl('ovBoostReroll', (ev) => {
+        if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+        ensureAudio();
+        rerollLevelUpChoices();
+      });
+      onEl('ovBoostAdReroll', (ev) => {
+        if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+        ensureAudio();
+        startPlaceholderAd('reroll');
+      });
     } else if (G.state === 'heroselect') {
       for (const h of HEROES) {
         onEl('ovHeroPick_' + h.id, (ev) => {
@@ -16954,11 +16998,11 @@
       if (k === 'escape') { ui.view = 'main'; renderOverlay(); }
       return;
     }
-    // 升级三选一：按 1 / 2 / 3 选择对应能力（选择期间屏蔽其它按键）
+    // 升级三选一：按 1 / 2 / 3 选择对应能力（选择期间屏蔽其它按键；广告播放中不响应）
     if (G.state === 'levelup') {
-      if (k === '1' || k === '2' || k === '3') {
+      if (!ui.ad && (k === '1' || k === '2' || k === '3')) {
         const c = (G.levelupChoices || [])[+k - 1];
-        if (c) applyLevelUpChoice(c.id);
+        if (c) applyLevelUpChoice(c);
       }
       return;
     }
