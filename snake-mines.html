@@ -2738,7 +2738,13 @@
 
   // ---- 各种上限 / 刷新频率（受 BOSS 战局 & 动态难度调整影响） ----
   function mineCap() { if (G.mapTheme === 'volcano') return 3; return MAX_MINES + (G.bossDefeated ? 1 : 0); } // 火焰山地图：地雷数量始终最多 3 颗（击败 Boss 后也不再 +1）
-  function roamerCap() { return G.bossDefeated ? POST_BOSS_ROAMER_CAP : MAX_ROAMERS; }
+  // 章节组序号（0=月光森林 / 1=黄沙荒漠 / 2=熔岩火山 / 3=森林夜战；教学 / 竞技场为 -1）
+  function chapterGroupNo() { return (G.mode !== 'level' && G.chapterIdx >= 0) ? Math.floor(G.chapterIdx / CHAPTER_SUB_COUNT) : -1; }
+  // 第四章「森林夜战」起，之后章节的巡逻兵数量上限 +1
+  function roamerCap() {
+    const base = G.bossDefeated ? POST_BOSS_ROAMER_CAP : MAX_ROAMERS;
+    return base + (chapterGroupNo() >= 3 ? 1 : 0);
+  }
   // 动态：部队很少时，地图上会刷新更多的人质
   function hostageCap() {
     let cap = G.bossSpawned ? POST_BOSS_HOSTAGE_CAP : MAX_HOSTAGES;
@@ -3168,6 +3174,7 @@
   // 猎犬怪出现概率：阶段 1 不出；阶段 2 为 25%；阶段 3 起为 50%
   function houndSpawnChance() {
     if (isForest12()) return FOREST12_HOUND_CHANCE; // 第一章下篇：猎犬比例更低
+    if (chapterGroupNo() >= 3) return 0.5;          // 第四章「森林夜战」：猎犬占巡逻兵刷新比例的 50%
     const ph = gamePhase();
     if (ph <= 0) return 0;
     return ph === 1 ? HOUND_SPAWN_CHANCE_P2 : HOUND_SPAWN_CHANCE;
@@ -4133,10 +4140,10 @@
   function findNearestEnemyForAdjutant() {
     const hp = currentHeadPixel();
     let best = null, bd = Infinity;
-    const consider = (x, y, kind, ref) => { const d = Math.hypot(x - hp.x, y - hp.y); if (d < bd) { bd = d; best = { kind, ref, x, y }; } };
-    for (const e of G.enemies) if (e.state === 'active') consider((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL, 'enemy', e);
-    for (const r of G.roamers) if (r.state === 'active') consider((r.x + 0.5) * CELL, (r.y + 0.5) * CELL, 'roamer', r);
-    const b = G.boss; if (b && b.state === 'active' && !bossInvincible(b)) { const c = bossCenterPixel(b); consider(c.x, c.y, 'boss', b); }
+    const consider = (x, y, kind, ref, tol) => { if (!isVisibleToPlayer(x, y, tol || 0)) return; const d = Math.hypot(x - hp.x, y - hp.y); if (d < bd) { bd = d; best = { kind, ref, x, y }; } };
+    for (const e of G.enemies) if (e.state === 'active') consider((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL, 'enemy', e, ENEMY_SIZE * CELL / 2);
+    for (const r of G.roamers) if (r.state === 'active') consider((r.x + 0.5) * CELL, (r.y + 0.5) * CELL, 'roamer', r, CELL * 0.5);
+    const b = G.boss; if (b && b.state === 'active' && !bossInvincible(b)) { const c = bossCenterPixel(b); consider(c.x, c.y, 'boss', b, BOSS_SIZE * CELL / 2); }
     return best;
   }
   function fireAdjutantSnipe() {
@@ -8380,20 +8387,27 @@
     for (const e of G.enemies) {
       if (e.state !== 'active') continue;
       if (isHideBush(e.x + 1, e.y + 1)) continue; // 藏在丛林草丛里的目标看不见，无法锁定
-      consider((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL, 'enemy', e);
+      const ex = (e.x + ENEMY_SIZE / 2) * CELL, ey = (e.y + ENEMY_SIZE / 2) * CELL;
+      if (!isVisibleToPlayer(ex, ey, ENEMY_SIZE * CELL / 2)) continue; // 夜战迷雾里看不见的目标无法锁定
+      consider(ex, ey, 'enemy', e);
     }
     for (const r of G.roamers) {
       if (r.state !== 'active') continue;
       if (isHideBush(r.x, r.y)) continue; // 丛林草丛里的巡逻兵看不见
-      consider((r.x + 0.5) * CELL, (r.y + 0.5) * CELL, 'roamer', r);
+      const rx = (r.x + 0.5) * CELL, ry = (r.y + 0.5) * CELL;
+      if (!isVisibleToPlayer(rx, ry, CELL * 0.5)) continue; // 夜战迷雾里看不见的巡逻兵无法锁定
+      consider(rx, ry, 'roamer', r);
     }
     for (const ft of G.flameTowers) {
       if (isHideBush(ft.x + 1, ft.y + 1)) continue; // 藏在丛林草丛里的火焰塔看不见
-      consider((ft.x + FLAME_SIZE / 2) * CELL, (ft.y + FLAME_SIZE / 2) * CELL, 'flame', ft);
+      const fx2 = (ft.x + FLAME_SIZE / 2) * CELL, fy2 = (ft.y + FLAME_SIZE / 2) * CELL;
+      if (!isVisibleToPlayer(fx2, fy2, FLAME_SIZE * CELL / 2)) continue;
+      consider(fx2, fy2, 'flame', ft);
     }
     const b = G.boss;
     if (b && b.state === 'active') {
       const c = bossCenterPixel(b);
+      if (!isVisibleToPlayer(c.x, c.y, BOSS_SIZE * CELL / 2)) return best; // 夜战迷雾里看不见的 Boss 无法锁定
       consider(c.x, c.y, 'boss', b);
     }
     return best;
@@ -8888,12 +8902,18 @@
       for (const e of G.enemies) {
         if (e.state !== 'active') continue;
         const g = rocketGapToBlock(head.x, head.y, e.x, e.y, ENEMY_SIZE);
-        if (g <= rocketRangeNow() && g < bestGap) { bestGap = g; best = { kind: 'enemy', ref: e }; }
+        if (g > rocketRangeNow() || g >= bestGap) continue;
+        // 夜战迷雾里看不见的敌人不锁定（照明弹亮起后可正常锁定）
+        if (!isVisibleToPlayer((e.x + ENEMY_SIZE / 2) * CELL, (e.y + ENEMY_SIZE / 2) * CELL, ENEMY_SIZE * CELL / 2)) continue;
+        bestGap = g; best = { kind: 'enemy', ref: e };
       }
       const b = G.boss;
       if (b && b.state === 'active') {
         const g = rocketGapToBlock(head.x, head.y, b.x, b.y, BOSS_SIZE);
-        if (g <= rocketRangeNow() && g < bestGap) { bestGap = g; best = { kind: 'boss', ref: b }; }
+        if (g <= rocketRangeNow() && g < bestGap) {
+          const bc = bossCenterPixel(b);
+          if (isVisibleToPlayer(bc.x, bc.y, BOSS_SIZE * CELL / 2)) { bestGap = g; best = { kind: 'boss', ref: b }; }
+        }
       }
       if (best) {
         G.rocket = false;
@@ -13624,6 +13644,7 @@
   function isLavaHazard(x, y) { return isSwallowedByLava(x, y) || isEruptingLavaCell(x, y); }
   // 是否火山地图「下篇」（3-2）：全章连战模式里击败第一个 Boss 后也算下篇
   function volcanoIsLowerSub() {
+    if (G.mapTheme !== 'volcano') return false; // 仅火焰山地图：其它地图的下篇不适用（如 4-2 森林夜战）
     if (G.chapterLinked) return (G.bossKills || 0) >= 1;
     const sub = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
     return sub.sub === CHAPTER_SUB_COUNT - 1;
@@ -14323,6 +14344,15 @@
   const NIGHT_FLARE_FIRST_MS = 5000; // 战斗开始时的第一颗照明弹持续 5 秒
   const NIGHT_FLARE_MS = 4000;       // 之后每颗照明弹持续 4 秒
   const NIGHT_FLARE_GAP_MS = 12000;  // 照明弹结束后每隔 12 秒打一颗
+  // 第四章 森林夜战：该位置的目标对我方是否可见（照明弹亮起时全图可见；黑暗中只有队首周围 4 格内可见）
+  // tol：大型目标（3×3 塔 / 堡垒）的半径容差（格 → 像素），目标有一部分落在视野圈内即算可见
+  function isVisibleToPlayer(px, py, tol) {
+    if (G.mapTheme !== 'night' || G.flareMs > 0) return true;
+    const head = G.snake[0];
+    if (!head) return true;
+    const hx = (head.x + 0.5) * CELL, hy = (head.y + 0.5) * CELL;
+    return Math.hypot(px - hx, py - hy) <= NIGHT_VIEW_CELLS * CELL + (tol || 0);
+  }
   function fireNightFlare(durMs) {
     G.flareMs = durMs;
     G.flareTimer = NIGHT_FLARE_GAP_MS;
@@ -14369,28 +14399,28 @@
     for (let i = 1; i < ROWS; i++) { const p = i * CELL + 0.5; ctx.moveTo(0, p); ctx.lineTo(SW, p); }
     ctx.stroke();
     ctx.save();
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 12; i++) {
       const s1 = i * 1.7, s2 = i * 2.9;
       const fx = ((Math.sin(s1) + 1) * 0.5) * SW + Math.sin(t / 1700 + i) * 16;
       const fy = ((Math.sin(s2 + 0.6) + 1) * 0.5) * SH + Math.cos(t / 1300 + i * 1.3) * 12;
       const tw = 0.35 + 0.65 * Math.abs(Math.sin(t / 520 + i * 1.9));
-      const glow = ctx.createRadialGradient(fx, fy, 0.5, fx, fy, 11);
-      glow.addColorStop(0, 'rgba(255, 240, 150, ' + (0.85 * tw).toFixed(3) + ')');
-      glow.addColorStop(0.35, 'rgba(220, 230, 110, ' + (0.35 * tw).toFixed(3) + ')');
-      glow.addColorStop(1, 'rgba(180, 220, 90, 0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath(); ctx.arc(fx, fy, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(220, 230, 110, ' + (0.16 * tw).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(fx, fy, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 244, 170, ' + (0.9 * tw).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(fx, fy, 2.2, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
   // 黑暗迷雾：只看得见队首周围 4 格（圈外完全陷入黑暗，边缘柔和过渡）；照明弹亮起时全图可见
   function drawNightFog(t) {
     if (G.mapTheme !== 'night') return;
+    // 覆盖整幅画面（含四周墙体）：黑暗中墙体同样变暗，靠近墙面时视野光圈会自然照亮附近墙体（不再出现墙面发亮/光圈被切的问题）
+    const X0 = -WALL - 4, Y0 = -WALL - 4, FW = VIEW_W + 8, FH = VIEW_H + 8;
     if (G.flareMs > 0) {
       const fx = G.flareFx;
       const k = fx ? Math.min(1, Math.min((fx.dur - G.flareMs) / 450, G.flareMs / 450)) : 1;
-      ctx.fillStyle = 'rgba(255, 240, 205, ' + (0.10 * Math.max(0, k)).toFixed(3) + ')';
-      ctx.fillRect(0, 0, SIZE_W, SIZE_H);
+      ctx.fillStyle = 'rgba(255, 240, 205, ' + (0.07 * Math.max(0, k)).toFixed(3) + ')';
+      ctx.fillRect(X0, Y0, FW, FH);
       return;
     }
     const head = G.snake[0];
@@ -14402,10 +14432,10 @@
     g.addColorStop(0.5, 'rgba(2, 4, 14, 0.62)');
     g.addColorStop(1, 'rgba(2, 4, 14, 0.965)');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, SIZE_W, SIZE_H);
+    ctx.fillRect(X0, Y0, FW, FH);
     ctx.fillStyle = 'rgba(2, 4, 14, 0.965)';
     ctx.beginPath();
-    ctx.rect(0, 0, SIZE_W, SIZE_H);
+    ctx.rect(X0, Y0, FW, FH);
     ctx.arc(hx, hy, R * 1.28, 0, Math.PI * 2, true);
     ctx.fill('evenodd');
     ctx.strokeStyle = 'rgba(150, 190, 255, 0.16)';
@@ -15588,6 +15618,7 @@
     return null;
   }
   let lastBuffsHtml = '';
+  let lastBuffsFitAt = 0;
   // 战场下方状态条：左侧经验条（400 + 200×次数×1.1^次数）/ 右侧血量（剩余生命 ❤️）
   function updateFieldStatus(advNow, show) {
     if (!fieldStatusEl || !fieldStatusEl.classList) return;
@@ -15661,8 +15692,9 @@
     if (G.fireSuitMs > 0) parts.push(`<span class="buff fire" title="防火服剩余时间（无视岩浆 / 火海等火焰地形）">🧯 ${(Math.ceil(G.fireSuitMs / 100) / 10).toFixed(1)}s</span>`);
     if (G.reviveInvMs > 0) parts.push(`<span class="buff revive-inv" title="复活无敌剩余时间（不会受伤，也不会和塔 / Boss 等碰撞）">🛡 无敌 ${(Math.ceil(G.reviveInvMs / 100) / 10).toFixed(1)}s</span>`);
     if (G.mapTheme === 'night' && (G.state === 'playing' || G.state === 'intro' || G.state === 'paused')) {
-      if (G.flareMs > 0) parts.push(`<span class="buff flare" title="照明弹：全图照亮中">🔦 ${(Math.ceil(G.flareMs / 100) / 10).toFixed(1)}s</span>`);
-      else parts.push(`<span class="buff flare off" title="下一次照明弹倒计时（天黑时只能看见队首周围 4 格）">🌑 ${(Math.max(0, Math.ceil(G.flareTimer / 100) / 10)).toFixed(1)}s</span>`);
+      // 整秒显示：避免标签每帧变化触发逐帧 innerHTML 重建 / 版面重算（手机端会导致卡顿、摇杆拖不动）
+      if (G.flareMs > 0) parts.push(`<span class="buff flare" title="照明弹：全图照亮中">🔦 ${Math.max(1, Math.ceil(G.flareMs / 1000))}s</span>`);
+      else parts.push(`<span class="buff flare off" title="下一次照明弹倒计时（天黑时只能看见队首周围 4 格）">🌑 ${Math.max(1, Math.ceil(G.flareTimer / 1000))}s</span>`);
     }
     const sharpSkill = G.hero === 'sharpshooter';
     if (G.ammo > 0) parts.push(`<span class="buff shoot${sharpSkill ? ' ice' : ''}" title="狙击枪可发射次数${sharpSkill ? ' / 射击间隔' : ''}">🎯 ×${G.ammo}${sharpSkill ? ` ${(shootIntervalMs() / 1000).toFixed(1)}s` : ''}</span>`);
@@ -15675,7 +15707,9 @@
     if (html !== lastBuffsHtml) {
       lastBuffsHtml = html;
       buffsEl.innerHTML = html;
-      fitStage();
+      // fitStage 会强制同步版面计算：节流到最多约每 150ms 一次，避免倒计时类标签变化造成手机端卡顿
+      const nowFit = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      if (nowFit - lastBuffsFitAt > 150) { lastBuffsFitAt = nowFit; fitStage(); }
     }
   }
 
@@ -15834,7 +15868,7 @@
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：月光森林章节 600 分刷新（第一只 15 血、强化形态 25 血）；其他地图 600 分刷新（第一只 20 血、强化形态 30 血）；4×4 · 刷新前先全屏警报；击败后再获得 600+100×轮次 分刷新下一轮；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“普通兵每人 1 发、老兵每人 2 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br><b>老兵</b>：部队有效人数（老兵计 2）超过 15 后，拯救人质不再新增士兵，而是从第一名士兵（队首）开始把一名士兵升级为老兵——老兵有 2 点生命（受到 2 点伤害才阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队；原 ×2 人质变为「升级人质」：把当前部队全部变成老兵<br>铁头：吃下时按当前兵力（部队有效人数）获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>出战英雄：战狼</b>（红头带怒脸，默认且唯一的出战英雄，已去掉选角色系统）。战狼：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「战狼·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）。<b>副官</b>：玩家升到 6 / 12 / 18 级时，升级三选一里必有一张随机的「副官」选项卡（从还没获得的英雄里随机一位，图标为英雄形象，选中即直接获得其能力，不再弹出二级选择窗；本次冒险内永久生效）：指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（升级人质 / 工程师 / 铁头 / 减速 轮换不重复）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，3 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：每 3 秒自动锁定距离最近的敌人（塔 / 巡逻兵 / Boss），对其造成 1 点伤害。每位英雄的副官只能获得一次（已获得的不再出现），三名副官都获得后不再出现副官选项<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷升级人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷<br><b>第四章 · 森林夜战</b>：怪物与常规关卡相同（塔 / 巡逻兵 / 猎犬 / 堡垒）；战场进入<b>黑暗迷雾</b>，只能看见队首周围 4 格；开局先打一颗照明弹持续 5 秒，结束后每 12 秒打一颗持续 4 秒（照明期间全图可见）；已在战场上探明（激活）的地雷在迷雾中会显示红色危险标记`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“普通兵每人 1 发、老兵每人 2 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br><b>老兵</b>：部队有效人数（老兵计 2）超过 15 后，拯救人质不再新增士兵，而是从第一名士兵（队首）开始把一名士兵升级为老兵——老兵有 2 点生命（受到 2 点伤害才阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队；原 ×2 人质变为「升级人质」：把当前部队全部变成老兵<br>铁头：吃下时按当前兵力（部队有效人数）获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>出战英雄：战狼</b>（红头带怒脸，默认且唯一的出战英雄，已去掉选角色系统）。战狼：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「战狼·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）。<b>副官</b>：玩家升到 6 / 12 / 18 级时，升级三选一里必有一张随机的「副官」选项卡（从还没获得的英雄里随机一位，图标为英雄形象，选中即直接获得其能力，不再弹出二级选择窗；本次冒险内永久生效）：指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（升级人质 / 工程师 / 铁头 / 减速 轮换不重复）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，3 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：每 3 秒自动锁定距离最近的敌人（塔 / 巡逻兵 / Boss），对其造成 1 点伤害。每位英雄的副官只能获得一次（已获得的不再出现），三名副官都获得后不再出现副官选项<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷升级人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷<br><b>第四章 · 森林夜战</b>：怪物与常规关卡相同（塔 / 巡逻兵 / 猎犬 / 堡垒）；战场进入<b>黑暗迷雾</b>，只能看见队首周围 4 格；开局先打一颗照明弹持续 5 秒，结束后每 12 秒打一颗持续 4 秒（照明期间全图可见）；已在战场上探明（激活）的地雷在迷雾中会显示红色危险标记；本章巡逻兵数量上限 +1，猎犬占巡逻兵刷新比例的 50%；迷雾中看不见的敌人无法被狙击枪 / 火箭筒锁定（照明弹亮起后恢复）`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   // ====================== 主界面美术素材（内联 SVG：金币 / 钻石 / 宝箱 / 各章节浮空岛插画） ======================
