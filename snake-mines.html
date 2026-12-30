@@ -1107,6 +1107,7 @@
   .fail-lives .life-heart.off { opacity: .26; filter: grayscale(1); }
   .btn.btn-orange { background: linear-gradient(135deg, #ffd166, #ff9f1c 55%, #ff7a14); color: #3a1e00; box-shadow: 0 10px 28px -8px rgba(255, 150, 40, .62), inset 0 1px 0 rgba(255, 255, 255, .6); }
   .btn.btn-ad { background: linear-gradient(135deg, #ffb36b, #ff7a45 52%, #ff4d6d); color: #fffdf5; box-shadow: 0 10px 28px -8px rgba(255, 110, 90, .62), inset 0 1px 0 rgba(255, 255, 255, .5); }
+  .btn.btn-blue { background: linear-gradient(135deg, #7fd8ff, #3b8fe0 55%, #1f5fb8); color: #fffdf5; box-shadow: 0 10px 28px -8px rgba(60, 140, 240, .62), inset 0 1px 0 rgba(255, 255, 255, .5); }
   .ad-screen { width: 100%; max-width: 320px; height: 116px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
     background: linear-gradient(180deg, rgba(20, 46, 46, .95), rgba(8, 22, 24, .96)); border: 1.5px dashed rgba(125, 255, 224, .55); color: #cfe6ff; }
   .ad-screen-ic { font-size: 40px; line-height: 1; }
@@ -3768,6 +3769,7 @@
     G.levelClearInfo = null;
     G.cutscene = null;
     G.dialogue = null;
+    G.dialogueQueue = [];
     G.levelSpecialBag = null;
     G.levelItemBag = null;
     G.levelTowerA = null;
@@ -4592,6 +4594,16 @@
       if (G.advRun) addFloater(SIZE_W / 2, SIZE_H * 0.3 + 30, (G.advInherited ? '🎒 继承上一关部队 ' : '🪖 初始部队 ') + squadPower() + ' 人', '#9dffe6');
       spawnInitialEnemies();
       if (G.mapTheme === 'night') fireNightFlare(NIGHT_FLARE_FIRST_MS); // 森林夜战：战斗开始先打一颗照明弹，持续 5 秒
+      // 每一章（上篇）开局：教官 / 总部简短对白介绍本章（对白播放期间部队原地待命；播完等玩家操作后出发）
+      if (G.advRun && G.chapterIdx >= 0) {
+        const isub = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
+        const intro = CHAPTER_INTRO_LINES[isub.group];
+        if (isub.sub === 0 && intro && intro.length) {
+          sayQueue(intro);
+          G.awaitInput = true; G.acc = 0;
+          G.controlAt = Date.now();
+        }
+      }
     }
     if (G.mode === 'level' && G.level === 4 && !G.levelMiniSpawned) beginMiniBoss();
     if (G.mode === 'level') beginLevelCutscene(G.level);
@@ -4779,6 +4791,38 @@
   function say(text, dur) {
     G.dialogue = { text: String(text), t: 0, dur: dur || Math.max(1800, String(text).length * 95) };
   }
+  // 连续对白队列：逐条显示（每条播完自动切下一条）；用于每章开场的简短介绍对白
+  function sayQueue(lines) {
+    G.dialogueQueue = (lines || []).map(l => {
+      const text = Array.isArray(l) ? String(l[0]) : String(l);
+      const dur = Array.isArray(l) && l[1] ? l[1] : Math.max(2200, text.length * 100);
+      return { text, t: 0, dur };
+    });
+    G.dialogue = G.dialogueQueue.length ? G.dialogueQueue.shift() : null;
+  }
+  // 每一章（上篇）开局时的简短介绍对白（教官 / 总部来电）
+  const CHAPTER_INTRO_LINES = [
+    // 第一章 · 月光森林
+    [
+      '总部来电：训练到此为止——从现在起就是真正的战斗了。把教官教的都用上，注意安全！',
+      '前面是月光森林：救出人质壮大队伍，提防草丛里的埋伏，击败森林深处的堡垒就能继续前进。',
+    ],
+    // 第二章 · 黄沙荒漠
+    [
+      '总部来电：穿过森林就是黄沙荒漠。这里会突然刮起沙尘暴，视野变差，注意别走散。',
+      '沙漠里的仙人掌碰不得；传说深处有蝎王守着出口——击败它，才能继续前进。',
+    ],
+    // 第三章 · 熔岩火山
+    [
+      '总部来电：前方是熔岩火山！地面会喷出岩浆，最外围的岩浆海还会随得分向内蔓延，别在岩浆上久留。',
+      '这里偶尔能找到「工程师」人质：救下他就能获得防火服，短时间无视岩浆。撑住，击败喷火堡垒！',
+    ],
+    // 第四章 · 森林夜战
+    [
+      '总部来电：天黑了——前面是森林夜战。黑暗迷雾里只看得见身边 4 格，跟紧照明弹的光！',
+      '这一带猎犬成群、火炮塔也多了，看好弟兄们。注意安全，击败堡垒，我们就能回家了！',
+    ],
+  ];
   // 蛇形排布 n 名士兵（队首在出生点，向右行进）
   function placeTutorialSquad(n, startRow) {
     const my = (typeof startRow === 'number') ? startRow : Math.floor(ROWS / 2);
@@ -5308,6 +5352,13 @@
   // 新手教学全部完成后：直接进入第一章上篇（连续关卡冒险开始）
   function finishTutorialToMain() {
     return startNewAdventure();
+  }
+  // 重新教学：清空教学通关进度，从第 1 关重新开始教学
+  function replayTutorial() {
+    G.pendingLevelUps = 0; G.levelupChoices = null;
+    try { levelsSave({ cleared: new Array(LEVEL_COUNT).fill(false) }); } catch (e) { /* ignore */ }
+    ui.view = 'main'; ui.toast = null;
+    return startLevel(1);
   }
   // 临时功能：一键跳过全部新手教学，直接进入第一章上篇
   function skipTutorialAll() {
@@ -9208,10 +9259,10 @@
       f.y -= 26 * dt / 1000;
       if (f.life <= 0) G.floaters.splice(i, 1);
     }
-    // 非阻塞对白（如第 4 关开场提示）自动计时
+    // 非阻塞对白（每章开场介绍对白等）自动计时：一条播完自动切对白队列的下一条
     if (G.dialogue && G.state === 'playing' && !cutsceneActive()) {
       G.dialogue.t += dt;
-      if (G.dialogue.t >= G.dialogue.dur) G.dialogue = null;
+      if (G.dialogue.t >= G.dialogue.dur) G.dialogue = (G.dialogueQueue && G.dialogueQueue.length) ? G.dialogueQueue.shift() : null;
     }
 
     if (G.state === 'playing') {
@@ -16151,8 +16202,13 @@
       <div class="panel over-panel level-result">
         <div class="eyebrow">新手教学 · 第 ${idx}/${LEVEL_COUNT} 关</div>
         <h2 class="result-title win">胜利</h2>
-        ${isLast ? '<button type="button" class="btn" id="ovFinishTutorial">🎉 完成教学 · 进入第一章上篇</button>' : '<button type="button" class="btn" id="ovNextLevel">下一关</button>'}
-        <div class="hint">${isLast ? '全部教学关卡已完成！即将进入第一章「月光森林 · 上篇」' : '通过全部 ' + LEVEL_COUNT + ' 关教学后进入第一章上篇'}</div>
+        ${isLast ? `<div class="clear-praise" aria-hidden="true">${pickPraiseEmojis(4).map(e => '<span>' + e + '</span>').join('')}</div>
+        <div class="chap-clear-next">🎉 全部教学关卡完成！你已经是一名合格的战士了！</div>
+        <div class="btn-stack">
+          <button type="button" class="btn btn-orange" id="ovFinishTutorial">我准备好了！</button>
+          <button type="button" class="btn btn-blue" id="ovReplayTutorial">重新教学</button>
+        </div>` : '<button type="button" class="btn" id="ovNextLevel">下一关</button>'}
+        <div class="hint">${isLast ? '「我准备好了！」进入第一章「月光森林 · 上篇」 · 「重新教学」从第 1 关重温教学' : '通过全部 ' + LEVEL_COUNT + ' 关教学后进入第一章上篇'}</div>
       </div>`;
   }
   // 子章节通关结算面板（击败 Boss 即通关）；全章连战：击败 boss1 + boss2 后全章通关
@@ -16930,7 +16986,8 @@
       for (const d of LB_DIVISIONS) onEl('ovTab_' + d.id, () => { ui.lbTab = d.id; renderOverlay(); });
     } else if (G.state === 'levelclear') {
       onEl('ovNextLevel', () => { ensureAudio(); const info = G.levelClearInfo || { idx: G.level || 1 }; startLevel(info.idx + 1); });
-      onEl('ovFinishTutorial', () => { ensureAudio(); finishTutorialToMain(); }); // 第 4 关通关 → 进入主界面
+      onEl('ovFinishTutorial', () => { ensureAudio(); finishTutorialToMain(); }); // 第 4 关通关 → 「我准备好了！」进入第一章上篇
+      onEl('ovReplayTutorial', () => { ensureAudio(); replayTutorial(); }); // 「重新教学」：从第 1 关重新开始教学
       onEl('ovBtn', () => { ensureAudio(); finishTutorialToMain(); });
     } else if (G.state === 'chapterclear') {
       onEl('ovAdvNext', (ev) => {
