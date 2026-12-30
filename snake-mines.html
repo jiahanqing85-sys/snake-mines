@@ -2412,6 +2412,7 @@
     shock: null,      // { x, y, t }
     score: 0,
     scoreMult: 1,     // 得分效率倍率：每击败一次堡垒 ×1.2（+20%）
+    advClearBonus: 0, // 冒险模式：从第一章起每通过一关，分数获取 +10%（数值 = 进入本关前已通过的关数）
     best: lbMyBest(),  // 当前玩家的历史最高分（来自排行榜档案）
     eaten: 0,
     rescued: 0,
@@ -2554,10 +2555,13 @@
 
   // Boss 战进行中（Boss 预警或 Boss 在场）：此时新刷出的小怪被击败后我方不再获得经验
   function bossBattleActive() { return !!(G.boss || G.bossWarn); }
-  // 加分（受“击败堡垒后得分效率 +20%”倍率影响）；opts.noXp=true 时只加分、不计经验（Boss 战期间新刷的小怪）
+  // 得分倍率 = 击败堡垒倍率（每次 ×1.2） × 冒险通关加成（从第一章起每通过一关 +10%）
+  function scoreBonusMul() { return 1 + 0.1 * Math.max(0, G.advClearBonus || 0); }
+  function scoreGainMult() { return (G.scoreMult || 1) * scoreBonusMul(); }
+  // 加分（受得分倍率影响）；opts.noXp=true 时只加分、不计经验（Boss 战期间新刷的小怪）
   function addScore(base, opts) {
     if (levelScoreHidden()) return; // 关卡模式：除分数目标关（第 3 关）外不记录分数
-    const gained = Math.round(base * (G.scoreMult || 1));
+    const gained = Math.round(base * scoreGainMult());
     G.score += gained;
     // 经验条：冒险模式每获得分数累计经验（能力「经验获取 +20%」只提升经验、不再提升分数），满 400 + 200×已升级次数×1.1^已升级次数 分即升级
     if (G.advRun && G.mode !== 'level' && gained > 0 && !(opts && opts.noXp)) advAddXp(Math.round(gained * boostXpMul()));
@@ -3791,6 +3795,7 @@
     G.cause = null;
     G.score = 0;
     G.scoreMult = 1;
+    G.advClearBonus = 0;
     G.eaten = 0;
     G.rescued = 0;
     G.kills = 0;
@@ -3902,6 +3907,7 @@
     G.bombFx = null;
     G.rocket = false;
     G.rocketShot = null;
+    G.rocketHold = false;
     G.prison = null;
     G.blocks = 0;
     G.boostBlockT = 0;
@@ -4460,6 +4466,7 @@
       node = travelNodeForStage(stageOrKey);
     }
     node = Math.max(0, Math.min(TRAVEL_NODES.length - 1, node | 0));
+    if (travelMapLastNode === node) { hideTravelMap(); return; } // 地图没有变化：不显示切换演示
     const fromNode = (travelMapLastNode >= 0) ? travelMapLastNode : 0;
     const unlocked = (typeof infiniteUnlocked === 'function') ? infiniteUnlocked() : false;
     let rowsHtml = '';
@@ -4525,6 +4532,7 @@
     G.best = lbMyBest();
     G.adjutants = (a && Array.isArray(a.adj)) ? a.adj.slice() : []; // 继承已获得的副官
     resetBoard(ch.theme);
+    G.advClearBonus = Math.max(0, i); // 从第一章起每通过一关分数获取 +10%（进入第 i 关前已通过 i 关）
     // 继承上一关结束时的部队状态（人数）；新冒险 / 从第一章重来时用默认初始部队
     G.advInherited = a.squad > 0;
     if (a.squad > 0) advPlaceSquad(a.squad);
@@ -5104,30 +5112,48 @@
     burstCell(c.x, c.y, cols, 10, 0.85);
     return it;
   }
-  // 教学第 3 关演出专用：演示敌人（1 血巡逻兵）/ 演示塔（4 血无装甲）/ 演出后清理
-  function l3SpawnDemoEnemy() {
+  // 教学第 3 关演出专用：演示敌人（多个 1 血巡逻兵，放得更远、分散在不同行）/ 演示塔（4 血无装甲）/ 演出后清理
+  function l3SpawnDemoEnemies(count) {
     const head = G.snake[0];
-    if (!head) return null;
+    const list = [];
+    if (!head) return list;
     const opts = { snake: true, hostages: true, mines: true, enemies: true, roamers: true };
-    let cell = null;
-    for (let d = 6; d <= 10 && !cell; d++) {
-      const x = head.x + d, y = head.y;
-      if (x < 0 || x >= COLS || y < 0 || y >= ROWS) continue;
-      if (cellTaken(x, y, opts)) continue;
-      cell = { x, y };
+    const want = Math.max(1, count || 4);
+    const free = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS && Math.abs(x - head.x) >= 8 && !cellTaken(x, y, opts) && !list.some(r => r.x === x && r.y === y);
+    const offsets = [[9, 0], [11, -3], [12, 2], [14, -1], [8, 3], [13, -4], [10, 5], [15, 1], [8, -5], [14, 4]];
+    for (const o of offsets) {
+      if (list.length >= want) break;
+      const cx = head.x + o[0], cy = head.y + o[1];
+      if (!free(cx, cy)) continue;
+      list.push({ x: cx, y: cy, px: cx, py: cy, kind: 'roamer', state: 'active', armT: 0, hp: 1, moveTimer: 999999, stepMs: 99999, seed: Math.random(), demo: true });
     }
-    if (!cell) {
-      for (let y = 0; y < ROWS && !cell; y++) for (let x = 0; x < COLS && !cell; x++) {
-        if (Math.abs(x - head.x) >= 4 && !cellTaken(x, y, opts)) cell = { x, y };
+    if (list.length < want) {
+      for (let y = 0; y < ROWS && list.length < want; y++) for (let x = 0; x < COLS && list.length < want; x++) {
+        if (!free(x, y)) continue;
+        list.push({ x, y, px: x, py: y, kind: 'roamer', state: 'active', armT: 0, hp: 1, moveTimer: 999999, stepMs: 99999, seed: Math.random(), demo: true });
       }
     }
-    if (!cell) return null;
-    const r = { x: cell.x, y: cell.y, px: cell.x, py: cell.y, kind: 'roamer', state: 'active', armT: 0, hp: 1, moveTimer: 999999, stepMs: 99999, seed: Math.random(), demo: true };
-    G.roamers.push(r);
-    addFloater((cell.x + 0.5) * CELL, cell.y * CELL + 2, '敌军!', '#ff9a8a');
-    return r;
+    for (const r of list) {
+      G.roamers.push(r);
+      addFloater((r.x + 0.5) * CELL, r.y * CELL + 2, '敌军!', '#ff9a8a');
+    }
+    return list;
   }
-  function l3SpawnDemoTower() {
+  // 火箭演示：拿到火箭后的「先走一段」路点——距拾取点 5~7 格、尽量朝演示塔方向的空格
+  function l3RocketWalkWaypoint(pick, tw) {
+    const opts = { snake: true, hostages: true, mines: true, enemies: true, roamers: true };
+    let best = null, bestScore = 1e9;
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+      const d = Math.abs(x - pick.x) + Math.abs(y - pick.y);
+      if (d < 5 || d > 7) continue;
+      if (cellTaken(x, y, opts)) continue;
+      const toTower = tw ? (Math.abs(x - tw.x) + Math.abs(y - tw.y)) : 0;
+      const score = toTower * 10 - d;
+      if (score < bestScore) { bestScore = score; best = { x, y }; }
+    }
+    return best;
+  }
+  function l3SpawnDemoTower(itemRef) {
     const head = G.snake[0];
     if (!head) return null;
     const opts = { snake: true, hostages: true, mines: true, enemies: true, roamers: true };
@@ -5141,13 +5167,25 @@
       }
       return true;
     };
+    const anchor = itemRef || head; // 以火箭拾取点为基准：演示塔离拾取点 8~12 格，保证拿到火箭后要走一段路才进入射程
     let spot = null;
-    for (let gap = 4; gap <= 10 && !spot; gap++) {
-      for (const dy of [0, -1, 1, -2, 2]) {
-        const tx = head.x + gap, ty = head.y + dy;
-        if (tx < 0 || ty < 0 || tx > COLS - ENEMY_SIZE || ty > ROWS - ENEMY_SIZE) continue;
-        if (!towerSpotClear(tx, ty, 1) || !clear3(tx, ty)) continue;
-        spot = { x: tx, y: ty }; break;
+    for (let gapItem = 8; gapItem <= 12 && !spot; gapItem++) {
+      for (let gapHead = 8; gapHead <= 14 && !spot; gapHead++) {
+        for (const dy of [0, -1, 1, -2, 2, -3, 3]) {
+          const tx = anchor.x + gapItem, ty = anchor.y + dy;
+          if (tx < 0 || ty < 0 || tx > COLS - ENEMY_SIZE || ty > ROWS - ENEMY_SIZE) continue;
+          if (rocketGapToBlock(anchor.x, anchor.y, tx, ty, ENEMY_SIZE) < gapItem) continue;
+          if (rocketGapToBlock(head.x, head.y, tx, ty, ENEMY_SIZE) < gapHead) continue;
+          if (!towerSpotClear(tx, ty, 1) || !clear3(tx, ty)) continue;
+          spot = { x: tx, y: ty }; break;
+        }
+      }
+    }
+    if (!spot) {
+      for (let y = 0; y <= ROWS - ENEMY_SIZE && !spot; y++) for (let x = 0; x <= COLS - ENEMY_SIZE && !spot; x++) {
+        if (rocketGapToBlock(anchor.x, anchor.y, x, y, ENEMY_SIZE) < 8) continue;
+        if (!towerSpotClear(x, y, 1) || !clear3(x, y)) continue;
+        spot = { x, y };
       }
     }
     if (!spot) {
@@ -5167,7 +5205,7 @@
     for (const e of G.enemies.slice()) if (e.demo) G.enemies.splice(G.enemies.indexOf(e), 1);
     G.items = [];
     G.ammo = 0; G.shootTimer = 0; G.gunRecoil = null; G.pShots = [];
-    G.rocket = false; G.rocketShot = null;
+    G.rocket = false; G.rocketShot = null; G.rocketHold = false;
   }
   // 开始某个关卡的开场演出（进入战斗时由 onBattleStart 调用；演出不可打断，因此对白尽量简短）
   function beginLevelCutscene(level) {
@@ -5194,10 +5232,10 @@
         towerA: G.levelTowerA, towerB: G.levelTowerB,
       };
     } else if (level === 3) {
-      // 第 3 关：补给站 —— 先交代剧情与 400 分目标，再演示狙击枪（拾取→击毙敌人→讲解）与火箭筒（拾取→炸毁塔→讲解）
+      // 第 3 关：补给站 —— 先交代剧情与 400 分目标，再演示狙击枪（拾取→击毙多个远处的敌人→讲解）与火箭筒（拾取→先走一段路→接近演示塔自动发射→讲解）
       G.cutscene = {
         type: 'l3', active: true, phase: 'talk0', lineIdx: 0, t: 0, phaseT: 0,
-        stage: 'gun', stageT: 0, demoEnemy: null, demoTower: null,
+        stage: 'gun', stageT: 0, demoEnemy: null, demoEnemies: null, demoTower: null,
         lines: [
           ['穿过塔阵就是补给站！特殊人质有额外奖励：✖2、🔧弹性墙、🛡格挡、🐢减速。', 2200],
           ['先捡狙击枪试试——拿满 ' + LEVEL3_SCORE_GOAL + ' 分，补给站就归我们！', 1800],
@@ -5335,7 +5373,7 @@
         if (advanceLines()) {
           c.phase = 'auto'; c.stage = 'gun'; c.stageT = 0; c.phaseT = 0;
           spawnCutsceneItem('gun');
-          c.demoEnemy = l3SpawnDemoEnemy();
+          c.demoEnemies = l3SpawnDemoEnemies(4);
           G.queue = [];
         }
         return;
@@ -5343,8 +5381,8 @@
       if (c.phase === 'talkGun') {
         if (advanceLines()) {
           c.phase = 'auto'; c.stage = 'toRocket'; c.stageT = 0; c.phaseT = 0;
-          c.demoTower = l3SpawnDemoTower();
-          spawnCutsceneItem('rocket');
+          c.rocketItem = spawnCutsceneItem('rocket');
+          c.demoTower = l3SpawnDemoTower(c.rocketItem); // 演示塔离火箭拾取点更远，保证拿到火箭后要走一段路
           G.queue = [];
         }
         return;
@@ -5360,6 +5398,8 @@
           if (picked || c.stageT > 6000) {
             if (!picked) { G.items = []; }
             c.stage = 'shoot'; c.stageT = 0;
+            // 教学演示：保证子弹足够把演示敌人全部击毙（演示结束后统一清零）
+            G.ammo = Math.max(G.ammo || 0, (c.demoEnemies || []).length);
             return;
           }
           if (!G.assault && G.state === 'playing') {
@@ -5370,15 +5410,17 @@
           return;
         }
         if (c.stage === 'shoot') {
-          const alive = !!c.demoEnemy && G.roamers.indexOf(c.demoEnemy) >= 0;
-          if (!alive || c.stageT > 5000) {
-            if (alive && c.demoEnemy) G.roamers.splice(G.roamers.indexOf(c.demoEnemy), 1);
+          const demos = c.demoEnemies || (c.demoEnemy ? [c.demoEnemy] : []);
+          const aliveList = demos.filter(r => G.roamers.indexOf(r) >= 0);
+          if (!aliveList.length || c.stageT > 9000) {
+            for (const r of demos) { const ri = G.roamers.indexOf(r); if (ri >= 0) G.roamers.splice(ri, 1); }
             G.pShots = []; G.ammo = 0; G.shootTimer = 0;
             c.phase = 'talkGun'; c.phaseT = 0; c.lineIdx = 0;
             c.lines = [['获得 🎯 狙击枪！全军每人 1 发，自动射击最近的敌人，还能破甲！', 1800]];
             G.queue = [];
             return;
           }
+          G.acc = 0; // 狙击演示期间部队原地停下射击（不再自动前进，避免撞墙 / 撞到演示敌人）
           return;
         }
         if (c.stage === 'toRocket') {
@@ -5386,6 +5428,13 @@
           if (picked || c.stageT > 6000) {
             if (!picked) G.items = [];
             c.stage = 'rocket'; c.stageT = 0;
+            // 拿到火箭后先移动一段距离（至少 6 格）再接近演示塔：期间暂不发射（G.rocketHold）
+            const h0 = G.snake[0];
+            c.rocketPick = h0 ? { x: h0.x, y: h0.y } : null;
+            c.rocketWalk = 0;
+            c.rocketLast = h0 ? { x: h0.x, y: h0.y } : null;
+            c.rocketHold = true;
+            G.rocketHold = true;
             return;
           }
           if (!G.assault && G.state === 'playing') {
@@ -5398,21 +5447,37 @@
         if (c.stage === 'rocket') {
           const alive = !!c.demoTower && G.enemies.indexOf(c.demoTower) >= 0;
           const rocketSay = () => {
+            G.rocketHold = false;
             c.phase = 'talkRocket'; c.phaseT = 0; c.lineIdx = 0;
             c.lines = [['获得 🚀 火箭筒！靠近塔或堡垒自动发射，一炮 −4 血！', 1800]];
             G.queue = [];
           };
           if (!alive) { rocketSay(); return; }
-          if (G.rocketShot) return; // 火箭飞行中，等待命中
-          if (c.stageT > 7000) {
+          if (G.rocketShot) { G.acc = 0; return; } // 火箭飞行中：原地等待命中
+          if (c.stageT > 9000) {
+            G.rocketHold = false;
             G.enemies.splice(G.enemies.indexOf(c.demoTower), 1);
             rocketSay();
             return;
           }
           if (!G.assault && G.state === 'playing') {
             const tw = c.demoTower;
-            const tx = Math.max(0, tw.x - 1), ty = Math.min(ROWS - 1, tw.y + 1);
             const head = G.snake[0];
+            if (c.rocketHold) {
+              // 拿到火箭后：先在附近走一段（至少 6 格），期间不发射；走够后解除限制，再接近演示塔发射
+              if (head && c.rocketLast && (head.x !== c.rocketLast.x || head.y !== c.rocketLast.y)) {
+                c.rocketWalk = (c.rocketWalk || 0) + 1;
+                c.rocketLast = { x: head.x, y: head.y };
+              }
+              if ((c.rocketWalk || 0) >= 6) {
+                c.rocketHold = false; G.rocketHold = false; c.stageT = 0;
+              } else if (head) {
+                const wp = l3RocketWalkWaypoint(c.rocketPick || { x: head.x, y: head.y }, tw);
+                if (wp) { const dir = autoStepToward(wp.x, wp.y); if (dir) enqueueDir(dir, true); }
+              }
+              return;
+            }
+            const tx = Math.max(0, tw.x - 1), ty = Math.min(ROWS - 1, tw.y + 1);
             if (head && !(head.x === tx && head.y === ty)) {
               const dir = autoStepToward(tx, ty);
               if (dir) enqueueDir(dir, true);
@@ -5628,7 +5693,7 @@
     if (G.queue.length < 2) G.queue.push(d);
   }
 
-  // 看广告复活：在阵亡的位置原地复活，只带 1 个部队，并获得 2 秒无敌（期间不受伤、不和高血量单位碰撞）
+  // 看广告复活：在阵亡的位置原地复活，只带 1 个部队，并获得 2 秒无敌（期间不受伤；敌人会像墙一样挡住去路，不能穿过；等玩家操作后游戏才继续运行）
   function reviveInPlace() {
     const dp = G.deathPos || { x: START_X, y: Math.floor(ROWS / 2) };
     // 死亡位置若被塔 / Boss / 仙人掌 / 岩浆占据，就就近挪到最近的空格
@@ -5646,7 +5711,8 @@
     G.snake = [{ x: spot.x, y: spot.y, px: spot.x, py: spot.y }]; // 只有 1 个部队
     G.queue = [];
     G.blocks = 0;
-    G.assault = null; G.cam = null; G.cutscene = null; G.dialogue = null; G.awaitInput = false;
+    G.assault = null; G.cam = null; G.cutscene = null; G.dialogue = null;
+    G.awaitInput = true; G.acc = 0; // 复活后原地待命：等玩家操作（摇杆 / 滑动 / 方向键）后游戏才开始运行
     G.dyingT = 0; G.hitStop = 0; G.deathTaunt = null; G.cause = null;
     G.ghostDir = null;
     G.reviveInvMs = REVIVE_INVINCIBLE_MS; // 无敌 2 秒
@@ -6588,7 +6654,7 @@
     burstAt(bcx, bcy, ['#7fd65a', '#a9e38a', '#3ef0c0'], 18, 1.2);
     burstAt(bcx, bcy, ['#dbe4f2', '#93a1ba'], 12, 1.1);
     const bn = b.kind === 'scorpion' ? '蝎王' : (b.kind === 'flamefort' ? '喷火堡垒' : '堡垒');
-    const killGain = Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT));
+    const killGain = Math.round(BOSS_KILL_SCORE * (G.scoreMult / BOSS_SCORE_MULT) * scoreBonusMul());
     const head = mode === 'skill' ? `${bn}力竭自毁! +${killGain}`
       : mode === 'execute' ? `斩杀${bn}! +${killGain}`
       : mode === 'assault' ? `击败${bn}! −${cost} 兵 +${killGain}`
@@ -7347,8 +7413,8 @@
     }
 
     // 撞上 BOSS-A（4x4，单命）：消耗 = 当前血量 +（该面有护甲且不在破绽窗口 ? 3 : 0）
-    if (G.boss && G.boss.state === 'active' && !(G.reviveInvMs > 0) && nx >= G.boss.x && nx < G.boss.x + BOSS_SIZE && ny >= G.boss.y && ny < G.boss.y + BOSS_SIZE) {
-      // （复活无敌期间跳过：不和 Boss 发生碰撞，可直接穿过）
+    if (G.boss && G.boss.state === 'active' && nx >= G.boss.x && nx < G.boss.x + BOSS_SIZE && ny >= G.boss.y && ny < G.boss.y + BOSS_SIZE) {
+      if (G.reviveInvMs > 0) return; // 复活无敌期间：Boss 像墙一样挡住去路（不穿行、不受伤）
       const b = G.boss;
       if (bossInvincible(b)) {
         // 蝎子王冲撞（蓄力/冲撞）中无敌：不会与我方发生对撞 —— 蛇头不进入其身体（不强攻 / 不斩杀），我方被撞飞固定 −5 部队（铁头可挡；每次冲撞只撞伤 1 次）
@@ -7548,7 +7614,8 @@
     // 撞上已激活的敌军阵地：消耗 = 血量 +（撞到带护甲的一面 ? 3 : 0）
     // 刺客：头部撞击 1 血敌人时直接斩杀（无视护甲、不损兵），并计入连斩
     const e = enemyAt(nx, ny, true);
-    if (e && !(G.reviveInvMs > 0)) { // 复活无敌期间：不和塔（高血量单位）碰撞，可直接穿过
+    if (e && G.reviveInvMs > 0) { revertHeadMove(); return; } // 复活无敌期间：敌人像墙一样挡住去路（不穿行、不受伤）
+    if (e) {
       const side = hitSideOf(G.dir);
       const armored = !!(e.armor && e.armor[side]);
       const cost = assaultCost(e, side);
@@ -7607,6 +7674,7 @@
     // 撞上巡逻兵 / 猎犬怪（1 格 1 血）：消耗 1 名士兵将其消灭（巡逻兵 +20 / 猎犬怪 +30 分）
     // 刺客：头部撞击 1 血敌人 → 直接斩杀（不损兵），并计入连斩
     const ro = roamerAt(nx, ny, true);
+    if (ro && G.reviveInvMs > 0) { revertHeadMove(); return; } // 复活无敌期间：巡逻兵 / 猎犬也挡住去路（不穿行、不斩杀）
     if (ro) {
       if (G.hero === 'assassin' && ro.hp <= 1) {
         const pts = roamerScore(ro);
@@ -7642,7 +7710,8 @@
 
     // 撞上火焰塔（防御塔）：强攻需兵力 > 耐久（消耗 = 耐久）；刺客可斩杀 1 血残塔（不损兵、计入连斩）
     const ftHit = G.flameTowers.find(f => nx >= f.x && nx < f.x + FLAME_SIZE && ny >= f.y && ny < f.y + FLAME_SIZE);
-    if (ftHit && !(G.reviveInvMs > 0)) {
+    if (ftHit && G.reviveInvMs > 0) { revertHeadMove(); return; } // 复活无敌期间：火焰塔挡住去路
+    if (ftHit) {
       if (G.hero === 'assassin' && ftHit.hp <= 1) {
         destroyFlameTower(ftHit, 'execute');
       } else if (squadPower() > ftHit.hp) {
@@ -9172,7 +9241,7 @@
   function updateRocket(dt) {
     const head = G.snake[0];
     // 身上有火箭弹且靠近 2x2 及以上敌人（塔 / 堡垒）→ 自动发射
-    if (G.rocket && head) {
+    if (G.rocket && head && !G.rocketHold) { // G.rocketHold：教学火箭演示拿到后先走一段路，期间暂不发射
       let best = null, bestGap = Infinity;
       for (const e of G.enemies) {
         if (e.state !== 'active') continue;
@@ -9357,47 +9426,47 @@
     116.54, 116.54, 116.54, 116.54, 110.0, 110.0, 110.0, 110.0,    // bar7 Bb→A
     110.0, 110.0, 110.0, 110.0, 73.42, 73.42, 73.42, 73.42,        // bar8 A→D
   ];
-  // 第一章「月光森林」战斗 BGM：模仿经典街机动作射击（《合金弹头》「Assault Theme」那种冲锋感十足的动作摇滚进行曲风格）的原创旋律，偏激进——
-  // E 小调、168 BPM、8 小节循环：失真电吉他般的方波主旋律（五度和声 + 高八度尖音 + 低八度锯齿失真）+ 八分行进贝斯（十六分连击）
-  // + 摇滚鼓组（切分双踩低鼓、第 2/4 拍军鼓 + 鬼音军鼓、十六分踩镲、每两小节镲片重音、乐句末密集军鼓滚奏）。
+  // 第一、二章（月光森林 / 黄沙荒漠）战斗 BGM：更激烈、更危险——D 弗里吉亚调式（带小二度 / 三全音的不安定音程），176 BPM，8 小节循环：
+  // 低沉嗜杀的失真电吉他式主旋律（低八度锯齿 + 五度和声，去掉明亮高八度）+ 每小节开头低音铜管重击 + 每两小节小二度报警音
+  // + 八分行进贝斯（十六分连击）+ 重型鼓组（十六分双踩低鼓、军鼓重拍、鬼音、乐句末密集滚奏、镲片重音、收尾战鼓连击）
   const BGM_JUNGLE_MEL = [
-    // 第 1 小节（Em）
-    329.63, 329.63, 392.0, 440.0, 493.88, 493.88, 440.0, 392.0,
-    // 第 2 小节（Em）
-    329.63, 329.63, 329.63, 392.0, 440.0, 493.88, 587.33, 659.25,
-    // 第 3 小节（C）
-    783.99, 0, 659.25, 523.25, 493.88, 523.25, 659.25, 523.25,
-    // 第 4 小节（D）
-    587.33, 587.33, 493.88, 440.0, 493.88, 587.33, 739.99, 587.33,
-    // 第 5 小节（Em · 高八度冲锋）
-    783.99, 783.99, 659.25, 587.33, 493.88, 587.33, 659.25, 783.99,
-    // 第 6 小节（Em）
-    880.0, 0, 783.99, 659.25, 587.33, 493.88, 587.33, 659.25,
-    // 第 7 小节（C → Am）
-    783.99, 783.99, 659.25, 523.25, 659.25, 659.25, 523.25, 440.0,
-    // 第 8 小节（B7 → Em 收束）
-    493.88, 493.88, 587.33, 739.99, 783.99, 783.99, 659.25, 0,
+    // 第 1 小节（D 弗里吉亚 · 低沉主题：D D Eb D | D F Eb D）
+    293.66, 293.66, 311.13, 293.66, 293.66, 349.23, 311.13, 293.66,
+    // 第 2 小节（上行三全音张力：D D F G | Ab G F Eb）
+    293.66, 293.66, 349.23, 392.0, 415.3, 392.0, 349.23, 311.13,
+    // 第 3 小节（Bb 阴郁低吟）
+    233.08, 233.08, 261.63, 233.08, 293.66, 233.08, 261.63, 233.08,
+    // 第 4 小节（A 半音夹击：A A Bb A | C Bb A G）
+    220.0, 220.0, 233.08, 220.0, 261.63, 233.08, 220.0, 196.0,
+    // 第 5 小节（高音警报：D5 · D5 Eb5 | D5 C5 Bb4 A4）
+    587.33, 0, 587.33, 622.25, 587.33, 523.25, 466.16, 440.0,
+    // 第 6 小节（下行压迫：D5 D5 C5 Bb4 | A4 Ab4 A4 Bb4）
+    587.33, 587.33, 523.25, 466.16, 440.0, 415.3, 440.0, 466.16,
+    // 第 7 小节（Bb → A 半音逼近）
+    466.16, 466.16, 440.0, 466.16, 440.0, 440.0, 415.3, 440.0,
+    // 第 8 小节（A → D 收束，三连击）
+    440.0, 440.0, 466.16, 440.0, 587.33, 587.33, 587.33, 0,
   ];
   const BGM_JUNGLE_BASS = [
-    82.41, 82.41, 82.41, 164.81, 82.41, 82.41, 82.41, 164.81,      // bar1 E2 … E3
-    82.41, 82.41, 82.41, 164.81, 82.41, 82.41, 98.0, 123.47,       // bar2
-    130.81, 130.81, 130.81, 261.63, 130.81, 130.81, 130.81, 261.63, // bar3 C3…C4
-    146.83, 146.83, 146.83, 293.66, 146.83, 146.83, 146.83, 293.66, // bar4 D3…D4
-    82.41, 82.41, 82.41, 164.81, 82.41, 82.41, 82.41, 164.81,      // bar5
-    82.41, 82.41, 82.41, 164.81, 98.0, 98.0, 110.0, 110.0,         // bar6
-    130.81, 130.81, 130.81, 130.81, 110.0, 110.0, 110.0, 110.0,    // bar7 C→Am
-    123.47, 123.47, 123.47, 246.94, 123.47, 123.47, 123.47, 123.47, // bar8 B2…B3
+    73.42, 73.42, 73.42, 146.83, 73.42, 73.42, 77.78, 73.42,       // bar1 D2 … Eb2 半音摩擦
+    73.42, 73.42, 73.42, 146.83, 73.42, 73.42, 82.41, 87.31,       // bar2 D2 → F2 → G2
+    116.54, 116.54, 116.54, 233.08, 116.54, 116.54, 116.54, 233.08, // bar3 Bb2 … Bb3
+    110.0, 110.0, 110.0, 220.0, 110.0, 110.0, 98.0, 110.0,         // bar4 A2 → G2 → A2
+    73.42, 73.42, 73.42, 146.83, 73.42, 73.42, 73.42, 73.42,       // bar5 D 踏板
+    73.42, 73.42, 146.83, 73.42, 73.42, 73.42, 77.78, 73.42,       // bar6 D 踏板 + Eb 邻音
+    116.54, 116.54, 116.54, 116.54, 110.0, 110.0, 110.0, 110.0,    // bar7 Bb → A
+    110.0, 110.0, 110.0, 110.0, 73.42, 73.42, 73.42, 73.42,        // bar8 A → D
   ];
   let bgmKind = null, bgmStep = 0, bgmNextT = 0;
   function bgmDesired() {
     if (muted || !actx) return null;
-    const playStates = (G.state === 'intro' || G.state === 'playing' || G.state === 'paused');
+    const playStates = (G.state === 'intro' || G.state === 'playing' || G.state === 'paused' || G.state === 'levelup'); // 三选一（levelup）期间 BGM 继续播放、不停
     if (!playStates) return null;
     if (G.mode === 'level' && G.mapTheme === 'training') return 'training'; // 训练营：军乐进行曲
-    // 第一章「月光森林」（1-1 / 1-2 及全章连战）：森林战斗 BGM
-    if (G.mode !== 'level' && G.mapTheme === 'jungle' && G.chapterIdx >= 0) {
+    // 第一、二章（月光森林 1-1/1-2 ・ 黄沙荒漠 2-1/2-2 及全章连战）：紧张危险的战斗 BGM
+    if (G.mode !== 'level' && G.chapterIdx >= 0) {
       const sub = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
-      if (sub.group === 0) return 'jungle';
+      if (sub.group <= 1) return 'jungle';
     }
     return null;
   }
@@ -9408,38 +9477,49 @@
     const now = actx.currentTime;
     if (bgmNextT < now) bgmNextT = now + 0.06;
     const isJungle = want === 'jungle';
-    const stepDur = isJungle ? (60 / 168 / 2) : (60 / 176 / 2); // 八分音符：森林 168 BPM / 训练营 176 BPM（更激进）
+    const stepDur = isJungle ? (60 / 176 / 2) : (60 / 176 / 2); // 八分音符：第一、二章危险战斗曲 176 BPM / 训练营 176 BPM
     while (bgmNextT < now + 0.3) {
       const d = bgmNextT - now;
       const i16 = bgmStep % 16;
       const barPos = bgmStep % 64; // 8 小节循环（每小节 8 个八分音符）
       if (isJungle) {
-        // ===== 第一章 · 森林战斗 BGM（激进动作摇滚）=====
+        // ===== 第一、二章 · 危险战斗 BGM（D 弗里吉亚，低沉压迫、激烈危险）=====
         const jf = BGM_JUNGLE_MEL[bgmStep % BGM_JUNGLE_MEL.length];
         if (jf) {
-          tone(jf, stepDur * 0.78, 'square', 0.032, undefined, d);         // 主旋律：失真吉他感（方波）
-          tone(jf * 1.5, stepDur * 0.66, 'triangle', 0.013, undefined, d); // 五度和声
-          tone(jf * 2, stepDur * 0.42, 'square', 0.008, undefined, d);     // 高八度尖音
-          tone(jf * 0.5, stepDur * 0.78, 'sawtooth', 0.016, undefined, d); // 低八度锯齿失真
+          tone(jf, stepDur * 0.8, 'square', 0.03, undefined, d);          // 主旋律：失真电吉他感（方波）
+          tone(jf * 1.5, stepDur * 0.66, 'triangle', 0.012, undefined, d); // 五度和声
+          tone(jf * 0.5, stepDur * 0.8, 'sawtooth', 0.018, undefined, d);  // 低八度锯齿失真（更厚重）
+        }
+        // 每两小节乐句头：小二度不安定双音（警报感）
+        if (barPos % 16 === 0) {
+          tone(880.0, stepDur * 0.9, 'square', 0.012, undefined, d);
+          tone(932.33, stepDur * 0.9, 'square', 0.011, undefined, d + 0.012);
+        }
+        // 每小节开头的低音铜管重击（压迫感）
+        if (i16 === 0) {
+          tone(73.42, stepDur * 3.2, 'sawtooth', 0.05, undefined, d);
+          tone(77.78, stepDur * 2.4, 'square', 0.018, undefined, d);
         }
         // 行进贝斯：八分音符 + 十六分连击
         const jb = BGM_JUNGLE_BASS[bgmStep % BGM_JUNGLE_BASS.length];
         if (jb) {
-          tone(jb, stepDur * 0.84, 'triangle', 0.062, undefined, d);
-          tone(jb * 2, stepDur * 0.7, 'sawtooth', 0.024, undefined, d);
-          tone(jb, stepDur * 0.38, 'triangle', 0.034, undefined, d + stepDur * 0.5); // 十六分连击
+          tone(jb, stepDur * 0.86, 'triangle', 0.066, undefined, d);
+          tone(jb * 2, stepDur * 0.72, 'sawtooth', 0.028, undefined, d);
+          tone(jb, stepDur * 0.4, 'triangle', 0.036, undefined, d + stepDur * 0.5); // 十六分连击
         }
-        // 摇滚鼓组（更密集）
-        noise(0.018, 0.02, 6800, d);                          // 踩镲（每个八分）
-        noise(0.013, 0.013, 7200, d + stepDur * 0.5);         // 十六分弱镲
-        if (i16 === 0 || i16 === 6 || i16 === 8 || i16 === 14) noise(0.08, 0.065, 440, d); // 切分双踩低鼓
-        if (i16 === 4 || i16 === 12) noise(0.075, 0.06, 1900, d);  // 军鼓：第 2、4 拍
-        if (i16 === 7 || i16 === 15) noise(0.028, 0.036, 2600, d); // 鬼音军鼓
+        // 重型鼓组：十六分双踩低鼓 + 军鼓重拍 + 鬼音 + 密集滚奏
+        noise(0.02, 0.022, 6800, d);                          // 踩镲（每个八分）
+        noise(0.014, 0.014, 7400, d + stepDur * 0.5);         // 十六分弱镲
+        if (i16 % 2 === 0) noise(0.06, 0.05, 430, d);         // 十六分双踩低鼓（连续推进）
+        if (i16 === 0 || i16 === 8) noise(0.1, 0.085, 380, d); // 每拍主低鼓加重
+        if (i16 === 4 || i16 === 12) noise(0.085, 0.07, 1900, d); // 军鼓：第 2、4 拍
+        if (i16 === 7 || i16 === 15) noise(0.03, 0.04, 2600, d);  // 鬼音军鼓
         if ((barPos >= 24 && barPos < 32) || (barPos >= 56 && barPos < 64)) {
-          noise(0.016, 0.03, 3600, d);                        // 乐句末密集军鼓滚奏
-          noise(0.012, 0.018, 4200, d + stepDur * 0.5);
+          noise(0.018, 0.034, 3600, d);                       // 乐句末密集军鼓滚奏
+          noise(0.014, 0.022, 4200, d + stepDur * 0.5);
         }
-        if (barPos % 16 === 0) noise(0.26, 0.06, 7400, d);    // 每两小节乐句头镲片重音
+        if (barPos % 12 === 0) noise(0.28, 0.065, 7400, d);   // 乐句头镲片重音
+        if (barPos >= 60) noise(0.05, 0.05, 300, d + stepDur * 0.5); // 收尾低音战鼓连击
       } else {
         // ===== 训练营 BGM（激进军队进行曲）=====
         const f = BGM_TRAINING_MEL[bgmStep % BGM_TRAINING_MEL.length];
@@ -9617,7 +9697,7 @@
         if (G.slowMs > 0) G.slowMs = Math.max(0, G.slowMs - dt);
         if (G.elasticMs > 0) G.elasticMs = Math.max(0, G.elasticMs - dt);
         if (G.fireSuitMs > 0) G.fireSuitMs = Math.max(0, G.fireSuitMs - dt);
-        if (G.reviveInvMs > 0) G.reviveInvMs = Math.max(0, G.reviveInvMs - dt);
+        if (G.reviveInvMs > 0 && !G.awaitInput) G.reviveInvMs = Math.max(0, G.reviveInvMs - dt); // 等待玩家操作期间无敌时间不流逝
         // 第四章 · 森林夜战：照明弹计时（开局 5 秒；结束后每 12 秒打一颗、每颗持续 4 秒）
         if (G.mapTheme === 'night' && G.state === 'playing') {
           if (G.flareMs > 0) G.flareMs = Math.max(0, G.flareMs - dt);
@@ -16277,7 +16357,8 @@
     const hd = G.snake[0];
     if (hd && isLake(hd.x, hd.y)) parts.push(`<span class="buff lake" title="湖泊减速中">💧</span>`);
     if (G.blocks > 0) parts.push(`<span class="buff shield" title="铁头格挡剩余次数">🛡 ×${G.blocks}</span>`);
-    if ((G.scoreMult || 1) > 1.001) parts.push(`<span class="buff score" title="得分效率倍率">💰 ×${G.scoreMult.toFixed(2)}</span>`);
+    const sgMul = scoreGainMult();
+    if (sgMul > 1.001) parts.push(`<span class="buff score" title="得分效率倍率（击败堡垒 + 每通过一关 +10%）">💰 ×${sgMul.toFixed(2)}</span>`);
     const html = parts.join('');
     if (html !== lastBuffsHtml) {
       lastBuffsHtml = html;
@@ -17767,7 +17848,7 @@
       if (G.state === 'intro') skipIntro();
       else if (G.state === 'ready' || G.state === 'over') startGame();
       else if (cutsceneActive()) { /* 演出不可打断：点摇杆不跳过 */ }
-      else if (G.awaitInput) G.awaitInput = false; // 触碰摇杆后部队才开始行动
+      // 等待玩家操作（章节开场 / 复活后）：推过半程选定方向时（joyUpdate 内）才真正开始行动
       // 关键：以按下点作为本次拖动的原点（而不是圆盘中心），这样无论左手/右手、按在圆盘哪个位置，
       // 都是「从按下处拖出半程才出发」，不会因为按在边缘就瞬间触发某个方向
       joyCenter = { x: e.clientX, y: e.clientY };
