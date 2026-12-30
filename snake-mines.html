@@ -2873,8 +2873,18 @@
     return { blocked, lost };
   }
 
+  // ---- 无尽 / 无限模式（竞技场起步、无章节、非冒险）专属规则 ----
+  function isArenaRun() { return G.mode !== 'level' && G.chapterIdx < 0 && !G.advRun; }
+  function arenaKillBonus6() { return isArenaRun() ? Math.floor((G.bossKills || 0) / 6) : 0; } // 每击败 6 个 Boss：敌人数量 +1、地雷 +1、人质 +1
+  function arenaKillBonus2() { return isArenaRun() ? Math.floor((G.bossKills || 0) / 2) : 0; } // 每击败 2 个 Boss：塔的血量 +1
+  // 地图机制轮换顺序：每击败一个 Boss 切换到下一张地图的机制（竞技场 → 月光森林 → 黄沙荒漠 → 熔岩火山 → 森林夜战 → 城市废墟 → 循环）
+  const ARENA_THEME_SEQ = ['arena', 'jungle', 'desert', 'volcano', 'night', 'city'];
+  const ARENA_THEME_NAMES = { arena: '⚔️ 竞技场', jungle: '🌲 月光森林', desert: '🌵 黄沙荒漠', volcano: '🌋 熔岩火山', night: '🌙 森林夜战', city: '🏚️ 城市废墟' };
+  function arenaThemeFor(kills) { const n = ARENA_THEME_SEQ.length; const k = ((kills | 0) % n + n) % n; return ARENA_THEME_SEQ[k]; }
+  const ARENA_BOSS_HP_STEP = 8;   // 无尽模式：每击败过一个 Boss，之后刷出的 Boss 血量再 +8（越往后数值越高）
+  const ARENA_ARMOR_CHANCE = 0.35; // 无尽模式：塔随机带护甲的概率
   // ---- 各种上限 / 刷新频率（受 BOSS 战局 & 动态难度调整影响） ----
-  function mineCap() { if (G.mapTheme === 'volcano') return 3; return MAX_MINES + (G.bossDefeated ? 1 : 0); } // 火焰山地图：地雷数量始终最多 3 颗（击败 Boss 后也不再 +1）
+  function mineCap() { if (G.mapTheme === 'volcano') return 3 + arenaKillBonus6(); return MAX_MINES + (G.bossDefeated ? 1 : 0) + arenaKillBonus6(); } // 火焰山地图：地雷数量最多 3 颗（无尽模式每击败 6 个 Boss 再 +1）
   // 章节组序号（0=月光森林 / 1=黄沙荒漠 / 2=熔岩火山 / 3=森林夜战；教学 / 竞技场为 -1）
   function chapterGroupNo() { return (G.mode !== 'level' && G.chapterIdx >= 0) ? Math.floor(G.chapterIdx / CHAPTER_SUB_COUNT) : -1; }
   // 第四章「森林夜战」起，之后章节的巡逻兵数量上限 +1
@@ -2889,12 +2899,13 @@
     if (n <= 3) cap += 2;       // 兵力很少（≤3）：+2 个人质
     else if (n <= 6) cap += 1;  // 兵力偏少（4~6）：+1 个人质
     if (chapterGroupNo() >= 3) cap += 1; // 第四章「森林夜战」起：人质数量上限 +1（比第三章多一个）
+    cap += arenaKillBonus6(); // 无尽模式：每击败 6 个 Boss 人质 +1
     return cap;
   }
   // 动态：部队越多，敌人堡垒上限可提高到 3 个（≥15 兵）
   function enemyCap() {
     if (G.mode === 'level' && G.level === 4) return 1; // 第 4 关：场上最多只有 1 座塔
-    return squadPower() >= FORTRESS_3_SQUAD ? 3 : MAX_ENEMIES;
+    return (squadPower() >= FORTRESS_3_SQUAD ? 3 : MAX_ENEMIES) + arenaKillBonus6(); // 无尽模式：每击败 6 个 Boss 敌人数量 +1
   }
   // 我方有利的东西（人质 + 监狱）总数与名额；道具独立刷新，不占这个名额、也不影响人质刷新
   function beneficialCount() {
@@ -2904,7 +2915,7 @@
   // 人质实际可刷新的上限：既受动态人质上限限制，又受“总共最多 4 个我方有利物”限制（道具不再占用名额）
   function hostageSlotCap() {
     const occupied = (G.prison ? 1 : 0);
-    return Math.max(0, Math.min(hostageCap(), MAX_BENEFICIAL - occupied));
+    return Math.max(0, Math.min(hostageCap(), MAX_BENEFICIAL + arenaKillBonus6() - occupied)); // 无尽模式每击败 6 个 Boss 名额同步 +1
   }
   function enemyInterval() {
     if (G.mode === 'level' && G.level === 4) return 14000 + Math.random() * 4000; // 第 4 关：塔刷新大幅放慢（约 14~18 秒 1 座，且最多 1 座）
@@ -3370,7 +3381,7 @@
     const chapterGroup = (G.mode !== 'level' && G.chapterIdx >= 0) ? Math.floor(G.chapterIdx / CHAPTER_SUB_COUNT) : -1;
     const firstChapter = chapterGroup === 0; // 第一章 = 月光森林（1-1 / 1-2）
     const forest12 = G.chapterIdx === 1 || !!(G.chapterLinked && G.chapterIdx === 0 && (G.bossKills || 0) >= 1); // 1-2 下篇：带护甲（最少 2 面）
-    const laterArmored = chapterGroup >= 1 && Math.random() < CH2_ARMOR_CHANCE; // 第二章起：随机带甲 / 不带甲
+    const laterArmored = (chapterGroup >= 1 && Math.random() < CH2_ARMOR_CHANCE) || (isArenaRun() && Math.random() < ARENA_ARMOR_CHANCE); // 第二章起：随机带甲 / 不带甲；无尽模式：塔也随机带甲
     const sides = ['top', 'bottom', 'left', 'right'];
     for (let i = sides.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -3387,11 +3398,11 @@
     const chapterHpBonus = Math.max(0, chapterGroup);
     const hp = (nArmor > 0
       ? FIRST_CHAP_ARMORED_HP
-      : (firstChapter ? FIRST_CHAP_PLAIN_HP : (ENEMY_HP_MIN + Math.floor(Math.random() * (ENEMY_HP_MAX - ENEMY_HP_MIN + 1)) + hpBonus))) + chapterHpBonus;
+      : (firstChapter ? FIRST_CHAP_PLAIN_HP : (ENEMY_HP_MIN + Math.floor(Math.random() * (ENEMY_HP_MAX - ENEMY_HP_MIN + 1)) + hpBonus))) + chapterHpBonus + arenaKillBonus2(); // 无尽模式：每击败 2 个 Boss 塔的血量 +1
     for (let i = 0; i < nArmor; i++) { armor[sides[i]] = true; armorHp[sides[i]] = ARMOR_DURA; }
     // 火山地图：少量塔变成「火炮塔」（3×3，间歇发射岩浆炮）
     // 火山地图 & 第四章森林夜战：部分塔换成火炮塔（小火箭炮弹，爆炸 2 点伤害，不留岩浆地形）
-    const isArty = (G.mapTheme === 'volcano' || G.mapTheme === 'night' || G.mapTheme === 'city') && G.mode !== 'level' && Math.random() < ARTILLERY_CHANCE;
+    const isArty = ((G.mapTheme === 'volcano' || G.mapTheme === 'night' || G.mapTheme === 'city') || isArenaRun()) && G.mode !== 'level' && Math.random() < ARTILLERY_CHANCE; // 无尽模式：塔的种类随机（普通塔 / 带甲塔 / 火炮塔）
     G.enemies.push({
       x: spot.x, y: spot.y,
       state: 'arming', armT: ENEMY_ARM_MS,
@@ -3539,13 +3550,19 @@
     // 击败第一个堡垒后：巡逻兵刷新时按阶段概率变成移动更快的「猎犬怪」（沙漠地图里由小蝎子代替）
     // 第四章「森林夜战」起：全章都有猎犬（上篇开局阶段就会出现；比例由 houndSpawnChance() 决定，本章为 50%）
     let kind = ((G.bossDefeated || chapterGroupNo() >= 3) && Math.random() < houndSpawnChance()) ? 'hound' : 'roamer';
-    if (kind === 'hound' && isForest12() && houndFieldCount() >= FOREST12_HOUND_CAP) kind = 'roamer'; // 1-2：场上猎犬已达上限 → 改刷普通巡逻兵
-    if (kind === 'hound' && volcanoIsLowerSub()) kind = 'roamer'; // 火焰山地图下篇（3-2）：不刷猎犬，全部是普通巡逻兵
-    if (kind === 'hound' && G.mapTheme === 'desert') kind = 'scorpion';
-    // 第五章「城市废墟」：巡逻兵中会出现持枪的士兵（朝玩家发射子弹）
-    if (G.mapTheme === 'city' && kind === 'roamer' && Math.random() < CITY_GUNNER_CHANCE) kind = 'gunner';
-    // 火山地图：少量普通巡逻兵变成「着火的巡逻兵」（死亡时小范围爆炸，波及我方 −1 兵）
-    const burning = G.mapTheme === 'volcano' && kind === 'roamer' && Math.random() < BURNING_ROAMER_CHANCE;
+    if (isArenaRun()) {
+      // 无尽模式：巡逻兵的怪物种类随机刷出（普通巡逻兵 / 猎犬 / 小蝎子 / 持枪士兵）
+      const rk = Math.random();
+      kind = rk < 0.30 ? 'roamer' : rk < 0.52 ? 'hound' : rk < 0.72 ? 'scorpion' : rk < 0.92 ? 'gunner' : 'roamer';
+    } else {
+      if (kind === 'hound' && isForest12() && houndFieldCount() >= FOREST12_HOUND_CAP) kind = 'roamer'; // 1-2：场上猎犬已达上限 → 改刷普通巡逻兵
+      if (kind === 'hound' && volcanoIsLowerSub()) kind = 'roamer'; // 火焰山地图下篇（3-2）：不刷猎犬，全部是普通巡逻兵
+      if (kind === 'hound' && G.mapTheme === 'desert') kind = 'scorpion';
+      // 第五章「城市废墟」：巡逻兵中会出现持枪的士兵（朝玩家发射子弹）
+      if (G.mapTheme === 'city' && kind === 'roamer' && Math.random() < CITY_GUNNER_CHANCE) kind = 'gunner';
+    }
+    // 火山地图 / 无尽模式：少量普通巡逻兵变成「着火的巡逻兵」（死亡时小范围爆炸，波及我方 −1 兵）
+    const burning = (G.mapTheme === 'volcano' || isArenaRun()) && kind === 'roamer' && Math.random() < BURNING_ROAMER_CHANCE;
     const r = {
       x: cell.x, y: cell.y, px: cell.x, py: cell.y, kind: kind, burning: burning || undefined,
       state: 'arming', armT: ROAMER_ARM_MS, hp: ROAMER_HP,
@@ -3988,7 +4005,7 @@
     { name: '黄金', icon: '🥇', min: 300 },
     { name: '铂金', icon: '💠', min: 600 },
     { name: '钻石', icon: '💎', min: 1000 },
-    { name: '王者', icon: '👑', min: 2000 },
+    { name: '王者', icon: '👑', min: 6000 }, // 累计评分 6000 评为王者；超出 6000 的部分显示为「王者 X 分」
   ];
   function arenaLoad() {
     try {
@@ -4007,6 +4024,22 @@
     return i >= 0 && i + 1 < ARENA_TIERS.length ? ARENA_TIERS[i + 1] : null;
   }
   // 无尽模式结算：按本局得分增加段位评分（得分 ÷ 10）
+  // 无尽模式：按已击败 Boss 数切换地图机制（重建草丛 / 仙人掌 / 废墟 / 岩浆海 / 沙暴 / 照明弹 / 喷火装置 等），并刷新背景缓存
+  function arenaApplyTheme() {
+    if (!isArenaRun()) return;
+    const theme = arenaThemeFor(G.bossKills || 0);
+    G.mapTheme = theme;
+    G.bushes = []; G.lakes = []; G.ruins = []; G.fireCells = []; G.lavaErupt = []; G.flameTowers = [];
+    G.lavaDepth = { top: 0, bottom: 0, left: 0, right: 0 };
+    G.volcanoT = 0; G.volcanoMaxed = false; G.lavaTimer = VOLCANO_ERUPT_FIRST + Math.random() * 1800;
+    G.sandstorm = null; G.sandTimer = SAND_FIRST_DELAY + Math.random() * 4000;
+    G.flameDevices = []; G.flameDevTimer = CITY_FLAME_DEV_FIRST;
+    if (theme === 'jungle' || theme === 'desert' || theme === 'night') { generateLakes(); generateBushes(); }
+    if (theme === 'city') generateRuins();
+    G.flareMs = 0; G.flareTimer = 0; G.flareFx = null; // 离开夜战地图时清掉照明弹状态
+    if (theme === 'night') fireNightFlare(NIGHT_FLARE_FIRST_MS);
+    invalidateBgCache();
+  }
   function arenaAddRating(score) {
     const a = arenaLoad();
     const gain = Math.max(0, Math.floor((score || 0) / 10));
@@ -6999,6 +7032,15 @@
       }
       G.enemies = [];
     }
+    if (isArenaRun()) {
+      // 无尽模式：每击败一个 Boss 切换一次地图机制（并提示本局累积的强化）
+      arenaApplyTheme();
+      const k = G.bossKills || 0;
+      const nm = ARENA_THEME_NAMES[G.mapTheme] || '';
+      if (nm) addFloater(SIZE_W / 2, SIZE_H * 0.25, '地图切换：' + nm, '#ffd166');
+      if (k % 6 === 0) addFloater(SIZE_W / 2, SIZE_H * 0.25 + 30, '敌军增援：敌人 +1 · 地雷 +1 · 人质 +1', '#9dffe6');
+      else if (k % 2 === 0) addFloater(SIZE_W / 2, SIZE_H * 0.25 + 30, '塔的装甲加厚：塔血量 +1', '#9dffe6');
+    }
     registerKill();
     addScore(BOSS_KILL_SCORE);
     // 每次击败堡垒：获取分数效率提高 20%（×1.2，可叠加）
@@ -7203,7 +7245,8 @@
         G.hostages.splice(i, 1);
       }
     }
-    const hp = bossHpForTier(tier);
+    let hp = bossHpForTier(tier);
+    if (isArenaRun()) hp += ARENA_BOSS_HP_STEP * Math.max(0, G.bossKills || 0); // 无尽模式：越往后 Boss 数值越高（每击败一个 Boss，之后的 Boss 血量 +8）
     // 警报结束后直接以可战斗状态登场（不再叠加第二轮红色斜纹预警框），登场带冲击波/爆闪
     G.boss = {
       x: bx, y: by, state: 'active', armT: 0, tier,
@@ -7475,6 +7518,7 @@
     clearAreaForTank(posB.x, posB.y);
     G.boss = makeCityTank(posA.x, posA.y, 'gun', tier, 0.31);
     G.bossTwin = makeCityTank(posB.x, posB.y, 'arty', tier, 0.73);
+    if (isArenaRun()) { const ab = ARENA_BOSS_HP_STEP * Math.max(0, G.bossKills || 0); for (const tb of [G.boss, G.bossTwin]) { tb.maxHp += ab; tb.hp += ab; } } // 无尽模式：坦克血量随轮次提高
     fillHostages();
     runLogEvent('boss_spawn', { tier, round: (G.bossKills || 0) + 1, x: posA.x, y: posA.y, hp: G.boss.hp, score: G.score, twin: true });
     G.shake = Math.max(G.shake, tier === 2 ? 14 : 8);
@@ -10735,6 +10779,12 @@
       const sub = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
       const ch = CHAPTERS[sub.group];
       return (ch && BGM_BPM[ch.theme]) ? ch.theme : 'jungle';
+    }
+    if (isArenaRun()) {
+      // 无尽 / 无限模式：地图机制轮换，BGM 随当前地图切换；Boss 警报期间暂停、Boss 登场切 Boss 战 BGM
+      if (G.boss && G.boss.state === 'active') return 'boss';
+      if (G.bossWarn) return null;
+      return BGM_BPM[G.mapTheme] ? G.mapTheme : null;
     }
     return null;
   }
@@ -18582,8 +18632,10 @@
     if (ar) {
       const tier = arenaTierOf(ar.after);
       const nextTier = arenaNextTier(tier);
-      arenaHtml = `<div class="arena-result"><span class="ar-tier">${tier.icon} ${tier.name}</span> 本局评分 <b>+${ar.gain}</b> · 累计评分 ${ar.after}</div>`
-        + (nextTier ? `<div class="arena-next">距离下一段位 ${nextTier.icon} ${nextTier.name} 还差 ${Math.max(0, nextTier.min - ar.after)} 分</div>` : `<div class="arena-next">已达最高段位！</div>`);
+      const kingExtra = (tier.name === '王者' && ar.after > tier.min) ? (ar.after - tier.min) : 0; // 超出 6000 的分数
+      const tierLabel = kingExtra > 0 ? `${tier.icon} ${tier.name} ${kingExtra} 分` : `${tier.icon} ${tier.name}`;
+      arenaHtml = `<div class="arena-result"><span class="ar-tier">${tierLabel}</span> 本局评分 <b>+${ar.gain}</b> · 累计评分 ${ar.after}</div>`
+        + (nextTier ? `<div class="arena-next">距离下一段位 ${nextTier.icon} ${nextTier.name} 还差 ${Math.max(0, nextTier.min - ar.after)} 分</div>` : (kingExtra > 0 ? `<div class="arena-next">已达最高段位 · 王者 ${kingExtra} 分（超出 ${tier.min} 分的部分）</div>` : `<div class="arena-next">已达最高段位！再攒分可评定为「王者 X 分」</div>`));
     }
     return `
       <div class="panel over-panel">
