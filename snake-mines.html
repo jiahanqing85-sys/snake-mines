@@ -4801,6 +4801,14 @@
     });
     G.dialogue = G.dialogueQueue.length ? G.dialogueQueue.shift() : null;
   }
+  // 章节开场对白：点击屏幕可跳过剩余对白（跳过对白后部队仍原地待命，直到玩家推动摇杆 / 按方向键出发；不影响教学关的剧情演出）
+  function skipChapterDialogue() {
+    if (G.mode === 'level' || cutsceneActive()) return false;
+    if (!(G.dialogue || (G.dialogueQueue && G.dialogueQueue.length))) return false;
+    G.dialogue = null;
+    G.dialogueQueue = [];
+    return true;
+  }
   // 每一章（上篇）开局时的简短介绍对白（教官 / 总部来电）
   const CHAPTER_INTRO_LINES = [
     // 第一章 · 月光森林
@@ -17240,6 +17248,7 @@
   const TOUCH_UI = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (window.innerWidth || 0) <= 640;
   let touchStart = null;
   canvas.addEventListener('pointerdown', (e) => {
+    if (skipChapterDialogue()) { touchStart = null; return; } // 章节开场对白：点一下屏幕跳过剩余对白
     if (G.state === 'intro') skipIntro(); // 入场动画期间点一下画面＝提前开始
     if (G.state === 'victorycheer') { skipVictoryCheer(); return; } // 欢呼演出期间点一下画面＝直接让飞机出现
     if (G.state === 'victoryfly') { skipVictoryFly(); return; } // 撤离演出期间点一下画面＝跳过演出

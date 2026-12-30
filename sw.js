@@ -1,7 +1,7 @@
 // 表情大作战（原 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v94'; // v94: both BGMs made more aggressive/intense to fit combat — forest battle 150->168 BPM (new driving riff, double-kick, ghost snares, 16th bass chug, more cymbals/rolls), training march 152->176 BPM (continuous brass melody, snare-roll every eighth, syncopated kick, 16th bass chug)
+const CACHE = 'snake-squad-pwa-v95'; // v95: chapter intro dialogues can be skipped by tapping the screen (remaining lines cleared; squad still waits for player input; incl. v94 aggressive BGMs)
 const ASSETS = [
   './snake-mines.html',
   './index.html',
