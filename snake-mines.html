@@ -111,6 +111,8 @@
   .buff.elastic { color: #7dffe0; border-color: rgba(125, 255, 224, .45); background: rgba(125, 255, 224, .1); }
   .buff.fire { color: #ffb37a; border-color: rgba(255, 150, 80, .5); background: rgba(255, 138, 60, .14); }
   .buff.revive-inv { color: #ffe066; border-color: rgba(255, 224, 102, .55); background: rgba(255, 224, 102, .14); }
+  .buff.flare { color: #fff2b0; border-color: rgba(255, 236, 150, .55); background: rgba(255, 236, 150, .15); }
+  .buff.flare.off { color: #b9c8ff; border-color: rgba(150, 170, 255, .45); background: rgba(80, 100, 200, .16); }
   .buff.shoot { color: #ffb3d9; border-color: rgba(255, 105, 180, .5); background: rgba(255, 105, 180, .12); }
   .buff.shoot.ice { color: #bfe8ff; border-color: rgba(110, 200, 255, .55); background: rgba(110, 200, 255, .12); }
   .buff.rocket { color: #ffbe7a; border-color: rgba(255, 150, 70, .5); background: rgba(255, 150, 70, .12); }
@@ -177,6 +179,12 @@
   .title-btns .btn-start { min-width: 220px; margin-top: 0; }
   .title-btns .btn-start.alt { background: linear-gradient(180deg, #7fd8ff 0%, #3b8fe0 50%, #1f5fb8 100%); box-shadow: 0 5px 0 #123c7a, 0 12px 20px -8px rgba(0, 0, 0, .7), inset 0 2px 0 rgba(255, 255, 255, .45); }
   .title-note { font-size: 11px; font-weight: 700; color: #ffcf9a; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); opacity: .92; }
+  /* 标题界面 GM 测试工具（直接选关） */
+  .title-gm { position: absolute; top: 12px; right: 12px; z-index: 9; padding: 7px 12px; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 900; letter-spacing: .04em; color: #ffe9a8; cursor: pointer; background: rgba(8, 24, 24, .72); border: 1.5px solid rgba(255, 209, 102, .6); box-shadow: 0 2px 0 rgba(0, 0, 0, .5); }
+  .title-gm:active { transform: translateY(1px); }
+  .gm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 330px; margin: 0 auto 8px; }
+  .gm-grid .btn { margin: 0; padding: 9px 6px; font-size: 13px; min-width: 0; width: 100%; box-sizing: border-box; }
+  .gm-sec { font-size: 12px; font-weight: 900; color: #9dffe6; margin: 8px 0 4px; text-align: center; }
   /* 教官对话框：紧贴在战场正下方、与棋盘同宽（位置由 placeDialogueBox() 按战场实际位置动态计算）；
      打开时隐藏底部摇杆与页脚提示，避免控件透出来干扰阅读 */
   .dialogue-box {
@@ -2044,7 +2052,7 @@
     o.connect(g); g.connect(actx.destination);
     o.start(t0); o.stop(t0 + dur + 0.04);
   }
-  function noise(dur, vol, cutoff) {
+  function noise(dur, vol, cutoff, delay) {
     if (muted || !actx) return;
     const len = Math.floor(actx.sampleRate * dur);
     const buf = actx.createBuffer(1, len, actx.sampleRate);
@@ -2056,7 +2064,7 @@
     const g = actx.createGain(); g.gain.value = vol || 0.2;
     const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff || 900;
     src.connect(f); f.connect(g); g.connect(actx.destination);
-    src.start();
+    src.start(actx.currentTime + (delay || 0));
   }
   // ===== 街机风配音播报（原创 TTS 播报）=====
   // 参考经典街机横版射击的激情播报风格，用浏览器语音合成播放英文短句（任务开始 / 机关枪 / 火箭筒 / 任务完成 / 人质感谢 等）。
@@ -2335,6 +2343,12 @@
       for (const [f, d] of mel) { tone(f, 0.16, 'square', 0.06, f * 0.94, d); tone(f / 2, 0.16, 'triangle', 0.07, f / 2 * 0.94, d); }
       tone(130.81, 0.55, 'sawtooth', 0.09, 92, 0.98);
       noise(0.25, 0.08, 600);
+    } else if (kind === 'flare') {
+      // 照明弹发射：升空哨音 + 炸亮「啪」声 + 高频余韵
+      tone(520, 0.45, 'triangle', 0.05, 1900);
+      tone(2600, 0.5, 'sine', 0.035, 1500, 0.35);
+      noise(0.5, 0.07, 1500);
+      noise(0.1, 0.12, 4500);
     }
   }
 
@@ -2426,6 +2440,9 @@
     permSlow: 0,      // 永久减速档数（每救一个减速人质 +1 档）
     elasticMs: 0,     // 弹性墙剩余时间（期间地雷可拆除）
     fireSuitMs: 0,    // 防火服剩余时间（火焰山地图 · 消防队效果：无视岩浆 / 火海等火焰地形）
+    flareMs: 0,       // 第四章 森林夜战：照明弹照明剩余时间（>0 时全图可见）
+    flareTimer: 0,    // 第四章 森林夜战：下一颗照明弹的倒计时（照明结束后每 12 秒一颗）
+    flareFx: null,    // 当前照明弹的视觉参数 { dur, x }
     ammo: 0,          // 狙击枪可发射数（打一发少一发）：吃枪时 = 当时部队人数；最靠前的 ammo 名士兵持枪（有枪形态），由队尾向队首每人从自己头上发 1 弹；始终 ≤ 部队人数
     shootTimer: 0,    // 下一次自动射击的冷却
     gunRecoil: null,  // 狙击枪最近一次开火的士兵后坐表现：{ i: 士兵下标（0=队首首领）, k: 1→0 }
@@ -3294,6 +3311,7 @@
     { id: 0, name: '月光森林', theme: 'jungle', icon: '🌲', mapLabel: '丛林地图', boss: '堡垒', desc: '丛林 · 草丛隐蔽 · 堡垒坐镇' },
     { id: 1, name: '黄沙荒漠', theme: 'desert', icon: '🌵', mapLabel: '沙漠地图', boss: '蝎王', desc: '沙漠 · 沙暴与仙人掌 · 蝎王出没' },
     { id: 2, name: '熔岩火山', theme: 'volcano', icon: '🌋', mapLabel: '火山地图', boss: '堡垒', desc: '火山 · 岩浆喷发与岩浆海 · 熔岩堡垒' },
+    { id: 3, name: '森林夜战', theme: 'night', icon: '🌙', mapLabel: '夜战地图', boss: '堡垒', desc: '夜战 · 黑暗迷雾与照明弹 · 堡垒坐镇' },
   ];
   const CHAPTER_SUB_LABELS = ['上篇', '下篇'];
   const CHAPTER_SUB_COUNT = 2;
@@ -3795,6 +3813,7 @@
     G.vflyT = 0; G.vflyTarget = null; G.vflyFrom = null; G.vflyExit = null;
     G.vcheerT = 0; G.vcheerSpawnT = 0; G.bossDeathFx = null; G.adjShots = []; G.sharpAdjT = 0;
     G.reviveInvMs = 0; G.deathPos = null; G.burningRoamers = []; G.artyShells = [];
+    G.flareMs = 0; G.flareTimer = 0; G.flareFx = null;
     G.rescueProgress = 0;
     G.cmdSpecialBag = null;
     G.chain = 0;
@@ -4438,6 +4457,44 @@
     return ok;
   }
   // 返回标题界面（新游戏 / 继续游戏入口；不再进入旧主界面）
+  // ====================== GM 测试工具（标题界面 🛠 GM 打开）：直接选关 ======================
+  function gmHtml() {
+    let tut = '';
+    for (let i = 1; i <= LEVEL_COUNT; i++) tut += `<button type="button" class="btn" id="ovGmTut_${i}">训练场 第 ${i} 关</button>`;
+    let adv = '';
+    for (const sub of SUBS) {
+      const ch = CHAPTERS[sub.group];
+      adv += `<button type="button" class="btn" id="ovGmAdv_${sub.idx}">${ch.icon} ${sub.code} ${ch.name}·${sub.label}</button>`;
+    }
+    return `
+      <div class="panel over-panel level-result gm-panel">
+        <div class="eyebrow">GM · 测试工具</div>
+        <h2 class="result-title win" style="font-size:26px">🛠 直接选关</h2>
+        <div class="gm-sec">新手教学（训练场）</div>
+        <div class="gm-grid">${tut}</div>
+        <div class="gm-sec">冒险关卡（默认 8 人部队 · 3 条命）</div>
+        <div class="gm-grid">${adv}</div>
+        <div class="btn-stack" style="margin-top:8px"><button type="button" class="btn" id="ovGmBack">返回标题</button></div>
+      </div>`;
+  }
+  // GM：直接开始教学第 idx 关（自动解锁前面关卡）
+  function gmStartTutorial(idx) {
+    try {
+      const prog = levelsLoad();
+      for (let k = 0; k < idx - 1; k++) prog.cleared[k] = true;
+      levelsSave(prog);
+    } catch (e) { /* ignore */ }
+    ui.view = 'main'; ui.toast = null;
+    startLevel(idx);
+  }
+  // GM：直接开始冒险第 i 节（8 人部队 / 3 条命 / 新存档）
+  function gmStartAdv(i) {
+    G.pendingLevelUps = 0; G.levelupChoices = null;
+    const a = advNew(); a.stage = i; a.squad = 8; a.lives = ADV_LIVES_MAX; a.cleared = false;
+    advSave(a);
+    ui.view = 'main'; ui.toast = null;
+    advStartStage(i, a);
+  }
   // 生命耗尽后选择「退出游戏」：清除本次冒险存档（标题界面不再出现「继续游戏」），回到标题界面
   function quitRunToTitle() {
     try { localStorage.removeItem(ADV_KEY); } catch (e) { /* ignore */ }
@@ -4497,8 +4554,8 @@
     sfx('missionStart'); // 任务开始：街机风军鼓 + 冲锋号角
     voiceSay('Mission start!', 1.3, 1.15); // 配音播报
     if (G.mode !== 'level') {
-      const mlabel = G.mapTheme === 'desert' ? '🏜 沙漠地图' : G.mapTheme === 'volcano' ? '🌋 火山地图' : (G.mapTheme === 'arena' ? '⚔ 竞技场' : '🌴 丛林地图');
-      const mcol = G.mapTheme === 'desert' ? '#ffd166' : G.mapTheme === 'volcano' ? '#ff8a5c' : (G.mapTheme === 'arena' ? '#ffe08a' : '#9dffe6');
+      const mlabel = G.mapTheme === 'desert' ? '🏜 沙漠地图' : G.mapTheme === 'volcano' ? '🌋 火山地图' : (G.mapTheme === 'night' ? '🌙 夜战地图' : (G.mapTheme === 'arena' ? '⚔ 竞技场' : '🌴 丛林地图'));
+      const mcol = G.mapTheme === 'desert' ? '#ffd166' : G.mapTheme === 'volcano' ? '#ff8a5c' : (G.mapTheme === 'night' ? '#b9c8ff' : (G.mapTheme === 'arena' ? '#ffe08a' : '#9dffe6'));
       let mtext = mlabel;
       if (G.chapterIdx >= 0) {
         const sub = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
@@ -4510,6 +4567,7 @@
       addFloater(SIZE_W / 2, SIZE_H * 0.3, mtext, mcol);
       if (G.advRun) addFloater(SIZE_W / 2, SIZE_H * 0.3 + 30, (G.advInherited ? '🎒 继承上一关部队 ' : '🪖 初始部队 ') + squadPower() + ' 人', '#9dffe6');
       spawnInitialEnemies();
+      if (G.mapTheme === 'night') fireNightFlare(NIGHT_FLARE_FIRST_MS); // 森林夜战：战斗开始先打一颗照明弹，持续 5 秒
     }
     if (G.mode === 'level' && G.level === 4 && !G.levelMiniSpawned) beginMiniBoss();
     if (G.mode === 'level') beginLevelCutscene(G.level);
@@ -8972,7 +9030,51 @@
   }
 
   // ====================== 更新 ======================
+  // ====================== 场景 BGM（WebAudio 程序化循环） ======================
+  // 训练营场景：原创轻快军营进行曲（C 大调，方波主旋律 + 三角波贝斯 + 轻噪声军鼓/踩镲），进入教学关（训练场）时自动循环播放
+  const BGM_TRAINING_MEL = [
+    659.25, 659.25, 783.99, 659.25, 523.25, 587.33, 659.25, 0,
+    587.33, 587.33, 698.46, 587.33, 523.25, 493.88, 523.25, 0,
+    783.99, 783.99, 880.0, 783.99, 698.46, 783.99, 880.0, 0,
+    880.0, 783.99, 698.46, 659.25, 587.33, 659.25, 523.25, 0,
+  ];
+  const BGM_TRAINING_BASS = [130.81, 130.81, 196.0, 196.0, 164.81, 164.81, 196.0, 196.0, 146.83, 146.83, 196.0, 196.0, 130.81, 130.81, 196.0, 196.0];
+  let bgmKind = null, bgmStep = 0, bgmNextT = 0;
+  function bgmDesired() {
+    if (muted || !actx) return null;
+    if (G.mode === 'level' && G.mapTheme === 'training' && (G.state === 'intro' || G.state === 'playing' || G.state === 'paused')) return 'training';
+    return null;
+  }
+  function bgmUpdate() {
+    const want = bgmDesired();
+    if (want !== bgmKind) { bgmKind = want; bgmStep = 0; bgmNextT = 0; if (!want) return; }
+    if (!want) return;
+    const now = actx.currentTime;
+    if (bgmNextT < now) bgmNextT = now + 0.06;
+    const stepDur = 60 / 132 / 2; // 132 BPM 的八分音符
+    const lead = BGM_TRAINING_MEL;
+    const bass = BGM_TRAINING_BASS;
+    while (bgmNextT < now + 0.3) {
+      const d = bgmNextT - now;
+      const i16 = bgmStep % 16;
+      const f = lead[bgmStep % lead.length];
+      if (f) {
+        tone(f, stepDur * 0.82, 'square', 0.026, undefined, d);       // 主旋律（方波）
+        tone(f / 2, stepDur * 0.82, 'triangle', 0.02, undefined, d);  // 低八度加厚
+      }
+      if (i16 % 2 === 0) {
+        const bf = bass[(bgmStep >> 1) % bass.length];
+        tone(bf, stepDur * 1.6, 'triangle', 0.05, undefined, d);       // 贝斯（每两拍）
+        noise(0.05, 0.035, 3200, d);                                    // 军鼓（每拍）
+      } else {
+        noise(0.025, 0.018, 6000, d);                                   // 踩镲（反拍）
+      }
+      bgmStep++;
+      bgmNextT += stepDur;
+    }
+  }
   function update(dt) {
+    bgmUpdate(); // 场景 BGM：训练场（教学关）时循环播放
     if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 0.04);
     // 聚焦镜头：强攻逐个结算时略微拉近，结束后平滑回弹
     if (G.cam) {
@@ -9119,6 +9221,14 @@
         if (G.elasticMs > 0) G.elasticMs = Math.max(0, G.elasticMs - dt);
         if (G.fireSuitMs > 0) G.fireSuitMs = Math.max(0, G.fireSuitMs - dt);
         if (G.reviveInvMs > 0) G.reviveInvMs = Math.max(0, G.reviveInvMs - dt);
+        // 第四章 · 森林夜战：照明弹计时（开局 5 秒；结束后每 12 秒打一颗、每颗持续 4 秒）
+        if (G.mapTheme === 'night' && G.state === 'playing') {
+          if (G.flareMs > 0) G.flareMs = Math.max(0, G.flareMs - dt);
+          else if (G.flareTimer > 0) {
+            G.flareTimer -= dt;
+            if (G.flareTimer <= 0) fireNightFlare(NIGHT_FLARE_MS);
+          }
+        }
         if (G.chainT > 0) {
           G.chainT -= dt;
           if (G.chainT <= 0) { G.chainT = 0; G.chain = 0; updateHUD(); }
@@ -14155,8 +14265,13 @@
     const volcano = G.mapTheme === 'volcano';
     const arena = G.mapTheme === 'arena';
     const training = G.mapTheme === 'training';
+    const night = G.mapTheme === 'night';
     const g = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-    if (training) {
+    if (night) {
+      g.addColorStop(0, '#0a1030');
+      g.addColorStop(0.5, '#060a1c');
+      g.addColorStop(1, '#02030a');
+    } else if (training) {
       g.addColorStop(0, '#2a2618');
       g.addColorStop(0.5, '#1c190f');
       g.addColorStop(1, '#0d0b06');
@@ -14203,65 +14318,307 @@
 
   // 战场地面（棋盘坐标 0..SIZE_W / 0..SIZE_H）：越南丛林地面——深绿苔地、斑驳树影、斜射光柱、大叶剪影
   // 训练场地面：操练场夯土地面 + 白色跑道线 + 靶位 / 障碍训练标记
-  function drawTrainingBackdrop(t) {
+  // ====================== 第四章 · 森林夜战：黑暗迷雾 & 照明弹 ======================
+  const NIGHT_VIEW_CELLS = 4;        // 迷雾中只能看见队首周围 4 格
+  const NIGHT_FLARE_FIRST_MS = 5000; // 战斗开始时的第一颗照明弹持续 5 秒
+  const NIGHT_FLARE_MS = 4000;       // 之后每颗照明弹持续 4 秒
+  const NIGHT_FLARE_GAP_MS = 12000;  // 照明弹结束后每隔 12 秒打一颗
+  function fireNightFlare(durMs) {
+    G.flareMs = durMs;
+    G.flareTimer = NIGHT_FLARE_GAP_MS;
+    G.flareFx = { dur: durMs, x: SIZE_W * (0.26 + Math.random() * 0.48) };
+    sfx('flare');
+  }
+  // 夜战地面：深蓝夜色林地——月光冷色光斑、光柱、微弱网格、飘动的萤火虫
+  function drawNightBackdrop(t) {
     const SW = SIZE_W, SH = SIZE_H;
-    const bg = ctx.createRadialGradient(SW * 0.5, SH * 0.42, SH * 0.04, SW * 0.5, SH * 0.5, SH * 0.82);
-    bg.addColorStop(0, '#8a744d');
-    bg.addColorStop(0.5, '#6a5738');
-    bg.addColorStop(1, '#443725');
+    const bg = ctx.createRadialGradient(SW * 0.5, SH * 0.16, SH * 0.04, SW * 0.5, SH * 0.5, SH * 0.86);
+    bg.addColorStop(0, '#14223c');
+    bg.addColorStop(0.5, '#0c1528');
+    bg.addColorStop(1, '#050813');
     ctx.fillStyle = bg;
     ctx.fillRect(-40, -40, SW + 80, SH + 80);
-    // 夯土斑块与沙砾
     ctx.save();
-    for (let i = 0; i < 46; i++) {
+    const cols = ['rgba(40, 70, 110, 0.16)', 'rgba(20, 40, 70, 0.28)', 'rgba(90, 120, 160, 0.06)', 'rgba(10, 20, 40, 0.32)'];
+    for (let i = 0; i < 44; i++) {
+      const fx = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+      const fy = ((Math.sin(i * 78.233 + 1.7) * 12543.21) % 1 + 1) % 1;
+      const rr = 22 + ((Math.sin(i * 3.7) + 1) * 0.5) * 46;
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.beginPath(); ctx.ellipse(fx * SW, fy * SH, rr, rr * 0.62, i * 0.7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    ctx.save();
+    const sway = Math.sin(t / 4200) * 10;
+    for (const [x0, w, a] of [[SW * 0.55, 70, 0.05], [SW * 0.72, 46, 0.04], [SW * 0.36, 54, 0.03]]) {
+      const gr = ctx.createLinearGradient(x0 + SW * 0.25, 0, x0 - SW * 0.2, SH);
+      gr.addColorStop(0, `rgba(190, 215, 255, ${a})`);
+      gr.addColorStop(0.8, `rgba(150, 190, 255, ${a * 0.3})`);
+      gr.addColorStop(1, 'rgba(150, 190, 255, 0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.moveTo(x0 + sway, -30); ctx.lineTo(x0 + w + sway, -30);
+      ctx.lineTo(x0 + w - SW * 0.25 + sway, SH + 30); ctx.lineTo(x0 - SW * 0.25 + sway, SH + 30);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(150, 190, 255, 0.05)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 1; i < COLS; i++) { const p = i * CELL + 0.5; ctx.moveTo(p, 0); ctx.lineTo(p, SH); }
+    for (let i = 1; i < ROWS; i++) { const p = i * CELL + 0.5; ctx.moveTo(0, p); ctx.lineTo(SW, p); }
+    ctx.stroke();
+    ctx.save();
+    for (let i = 0; i < 18; i++) {
+      const s1 = i * 1.7, s2 = i * 2.9;
+      const fx = ((Math.sin(s1) + 1) * 0.5) * SW + Math.sin(t / 1700 + i) * 16;
+      const fy = ((Math.sin(s2 + 0.6) + 1) * 0.5) * SH + Math.cos(t / 1300 + i * 1.3) * 12;
+      const tw = 0.35 + 0.65 * Math.abs(Math.sin(t / 520 + i * 1.9));
+      const glow = ctx.createRadialGradient(fx, fy, 0.5, fx, fy, 11);
+      glow.addColorStop(0, 'rgba(255, 240, 150, ' + (0.85 * tw).toFixed(3) + ')');
+      glow.addColorStop(0.35, 'rgba(220, 230, 110, ' + (0.35 * tw).toFixed(3) + ')');
+      glow.addColorStop(1, 'rgba(180, 220, 90, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(fx, fy, 11, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // 黑暗迷雾：只看得见队首周围 4 格（圈外完全陷入黑暗，边缘柔和过渡）；照明弹亮起时全图可见
+  function drawNightFog(t) {
+    if (G.mapTheme !== 'night') return;
+    if (G.flareMs > 0) {
+      const fx = G.flareFx;
+      const k = fx ? Math.min(1, Math.min((fx.dur - G.flareMs) / 450, G.flareMs / 450)) : 1;
+      ctx.fillStyle = 'rgba(255, 240, 205, ' + (0.10 * Math.max(0, k)).toFixed(3) + ')';
+      ctx.fillRect(0, 0, SIZE_W, SIZE_H);
+      return;
+    }
+    const head = G.snake[0];
+    if (!head) return;
+    const hx = (head.x + 0.5) * CELL, hy = (head.y + 0.5) * CELL;
+    const R = NIGHT_VIEW_CELLS * CELL;
+    const g = ctx.createRadialGradient(hx, hy, R * 0.78, hx, hy, R * 1.28);
+    g.addColorStop(0, 'rgba(2, 4, 14, 0)');
+    g.addColorStop(0.5, 'rgba(2, 4, 14, 0.62)');
+    g.addColorStop(1, 'rgba(2, 4, 14, 0.965)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, SIZE_W, SIZE_H);
+    ctx.fillStyle = 'rgba(2, 4, 14, 0.965)';
+    ctx.beginPath();
+    ctx.rect(0, 0, SIZE_W, SIZE_H);
+    ctx.arc(hx, hy, R * 1.28, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+    ctx.strokeStyle = 'rgba(150, 190, 255, 0.16)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath(); ctx.arc(hx, hy, R * 1.02, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // 迷雾中「已经探明（已激活）的地雷」危险标记：红色警示三角 + 扩散红圈
+  function drawNightMineMarks(t) {
+    if (G.mapTheme !== 'night' || G.flareMs > 0) return;
+    for (const m of G.mines) {
+      if (m.state !== 'active') continue;
+      const cx = (m.x + 0.5) * CELL, cy = (m.y + 0.5) * CELL;
+      const blink = 0.5 + 0.5 * Math.sin(t / 140 + m.seed * 6.28);
+      ctx.save();
+      ctx.translate(cx, cy);
+      const pr = (t / 900 + m.seed) % 1;
+      ctx.strokeStyle = 'rgba(255, 70, 60, ' + (0.55 * (1 - pr)).toFixed(3) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, CELL * (0.34 + pr * 0.42), 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 60, 50, ' + (0.72 + 0.28 * blink).toFixed(3) + ')';
+      ctx.shadowColor = 'rgba(255, 60, 40, 0.9)'; ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(0, -CELL * 0.3); ctx.lineTo(CELL * 0.3, CELL * 0.22); ctx.lineTo(-CELL * 0.3, CELL * 0.22);
+      ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255, 230, 220, 0.9)'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = '900 13px system-ui, "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('!', 0, CELL * 0.04);
+      ctx.restore();
+    }
+  }
+  // 照明弹：从顶部缓缓降下的炽白信号弹（拖着火星尾迹 + 强光照亮全图）
+  function drawNightFlare(t) {
+    const fx = G.flareFx;
+    if (!fx || G.flareMs <= 0) return;
+    const k = Math.max(0, Math.min(1, 1 - G.flareMs / fx.dur));
+    const x = fx.x + Math.sin(t / 500) * 10;
+    const y = -24 + k * (SIZE_H * 0.30);
+    ctx.save();
+    const glow = ctx.createRadialGradient(x, y, 2, x, y, 170);
+    glow.addColorStop(0, 'rgba(255, 250, 220, 0.85)');
+    glow.addColorStop(0.22, 'rgba(255, 236, 170, 0.45)');
+    glow.addColorStop(0.6, 'rgba(255, 220, 130, 0.16)');
+    glow.addColorStop(1, 'rgba(255, 220, 130, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(x, y, 170, 0, Math.PI * 2); ctx.fill();
+    for (let i = 1; i <= 12; i++) {
+      const ty = y - i * 5 - (t / 40 % 5);
+      const tx = x + Math.sin(t / 200 + i * 0.8) * (i * 0.5);
+      ctx.fillStyle = 'rgba(255, ' + (220 - i * 9) + ', ' + (150 - i * 8) + ', ' + Math.max(0, 0.5 - i * 0.035).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(tx, ty, Math.max(0.6, 3.5 - i * 0.2), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = 'rgba(255, 245, 200, 0.95)'; ctx.shadowBlur = 26;
+    ctx.beginPath(); ctx.arc(x, y, 7 + 1.5 * Math.sin(t / 70), 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+  // 训练营场景（教学关）地面：军营训练场——日间夯土操场 + 白色标线（边界 / 跑道 / 中央演练圆 / 箭头）+ 沙袋掩体 + 射击靶 + 红旗 + 轮胎堆 + 跨越障碍栏 + 交通锥
+  function drawTrainingBackdrop(t) {
+    const SW = SIZE_W, SH = SIZE_H;
+    // 1) 夯土操场底色（偏暖的日间训练场）
+    const bg = ctx.createRadialGradient(SW * 0.5, SH * 0.42, SH * 0.04, SW * 0.5, SH * 0.5, SH * 0.86);
+    bg.addColorStop(0, '#a88b58');
+    bg.addColorStop(0.5, '#83693f');
+    bg.addColorStop(1, '#574429');
+    ctx.fillStyle = bg;
+    ctx.fillRect(-40, -40, SW + 80, SH + 80);
+    // 2) 斑驳土色与沙砾
+    ctx.save();
+    for (let i = 0; i < 52; i++) {
       const fx = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
       const fy = ((Math.sin(i * 78.233 + 1.7) * 12543.21) % 1 + 1) % 1;
       const px = fx * SW, py = fy * SH;
-      const rr = 18 + ((Math.sin(i * 3.1) + 1) * 0.5) * 40;
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(60, 46, 26, 0.16)' : 'rgba(214, 190, 140, 0.08)';
+      const rr = 16 + ((Math.sin(i * 3.1) + 1) * 0.5) * 42;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(60, 46, 26, 0.14)' : 'rgba(232, 210, 160, 0.08)';
       ctx.beginPath(); ctx.ellipse(px, py, rr, rr * 0.55, i * 0.6, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
-    // 训练场标线：白色虚线跑道 + 中央圆圈 + 四周刻度
+    // 3) 两侧草坪带（修剪渐变）
     ctx.save();
-    ctx.strokeStyle = 'rgba(248, 240, 214, 0.22)';
-    ctx.lineWidth = 4;
-    ctx.setLineDash([22, 16]);
-    for (let x = CELL * 2; x < SW; x += CELL * 4) {
-      ctx.beginPath(); ctx.moveTo(x, 26); ctx.lineTo(x, SH - 26); ctx.stroke();
+    for (const side of [0, 1]) {
+      const x0 = side === 0 ? -20 : SW - 46;
+      const gr = ctx.createLinearGradient(x0, 0, x0 + 66, 0);
+      gr.addColorStop(0, 'rgba(86, 128, 56, 0.5)');
+      gr.addColorStop(1, 'rgba(86, 128, 56, 0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(side === 0 ? -20 : SW - 46, -20, 66, SH + 40);
     }
-    ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(248, 240, 214, 0.26)';
-    ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(SW / 2, SH / 2, Math.min(SW, SH) * 0.2, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = 'rgba(248, 240, 214, 0.16)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(26, 26, SW - 52, SH - 52);
     ctx.restore();
-    // 障碍训练标记：四角交通锥 + 靶位圈
+    // 4) 白色标线：操场边界 + 跑道虚线 + 中央演练圆 + 中线 + 方向箭头 + 水印大字
     ctx.save();
-    const cones = [[50, 60], [SW - 50, 60], [50, SH - 60], [SW - 50, SH - 60], [SW * 0.5, 62], [SW * 0.5, SH - 62]];
-    for (let i = 0; i < cones.length; i++) {
-      const cx = cones[i][0], cy = cones[i][1];
+    ctx.strokeStyle = 'rgba(250, 244, 224, 0.42)';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(22, 22, SW - 44, SH - 44);
+    ctx.strokeStyle = 'rgba(250, 244, 224, 0.30)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([24, 18]);
+    for (const x of [SW * 0.24, SW * 0.76]) { ctx.beginPath(); ctx.moveTo(x, 30); ctx.lineTo(x, SH - 30); ctx.stroke(); }
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(250, 244, 224, 0.34)';
+    ctx.lineWidth = 4;
+    const CR = Math.min(SW, SH) * 0.19;
+    ctx.beginPath(); ctx.arc(SW * 0.5, SH * 0.5, CR, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(250, 244, 224, 0.34)';
+    ctx.beginPath(); ctx.arc(SW * 0.5, SH * 0.5, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(SW * 0.5, 30); ctx.lineTo(SW * 0.5, SH * 0.5 - CR - 12); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(SW * 0.5, SH * 0.5 + CR + 12); ctx.lineTo(SW * 0.5, SH - 30); ctx.stroke();
+    ctx.fillStyle = 'rgba(250, 244, 224, 0.10)';
+    ctx.font = '900 ' + Math.round(SW * 0.13) + 'px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('训 练 场', SW * 0.5, SH * 0.5);
+    ctx.strokeStyle = 'rgba(250, 244, 224, 0.3)';
+    ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let k = 0; k < 3; k++) {
+      const ax = SW * 0.10 + k * 26, ay = SH * 0.5;
+      ctx.beginPath(); ctx.moveTo(ax, ay - 12); ctx.lineTo(ax + 11, ay); ctx.lineTo(ax, ay + 12); ctx.stroke();
+    }
+    ctx.restore();
+    // 5) 沙袋掩体（左上角 & 右下角：三层堆叠沙袋）
+    const sandbags = (bx, by, cols) => {
+      ctx.save();
+      for (let row = 0; row < 3; row++) {
+        for (let c = 0; c < cols - row; c++) {
+          const x = bx + c * 26 + row * 13, y = by - row * 15;
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+          ctx.beginPath(); ctx.ellipse(x + 13, y + 3.5, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
+          const sg = ctx.createLinearGradient(x, y - 8, x, y + 6);
+          sg.addColorStop(0, '#d8c08a'); sg.addColorStop(1, '#9c7f4c');
+          ctx.fillStyle = sg;
+          roundRectPath(x, y - 8, 26, 13, 6); ctx.fill();
+          ctx.strokeStyle = 'rgba(74, 56, 26, 0.65)'; ctx.lineWidth = 1.2;
+          roundRectPath(x, y - 8, 26, 13, 6); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    };
+    sandbags(34, 82, 4);
+    sandbags(SW - 128, SH - 40, 4);
+    // 6) 射击靶（右上 & 左侧：白底红环靶 + 木架）
+    const target = (tx, ty, R) => {
+      ctx.save();
+      ctx.strokeStyle = '#6b4a24'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(tx - R * 0.5, ty + R * 0.7); ctx.lineTo(tx - R * 0.9, ty + R * 1.9); ctx.moveTo(tx + R * 0.5, ty + R * 0.7); ctx.lineTo(tx + R * 0.9, ty + R * 1.9); ctx.stroke();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.beginPath(); ctx.ellipse(tx, ty + R * 1.95, R * 1.05, R * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+      roundRectPath(tx - R * 1.08, ty - R * 1.08, R * 2.16, R * 2.16, 6); ctx.fillStyle = '#e9dcc0'; ctx.fill();
+      ctx.strokeStyle = 'rgba(90, 66, 30, 0.7)'; ctx.lineWidth = 1.6; ctx.stroke();
+      const rings = [['#e23b2e', 0.88], ['#f6efdd', 0.7], ['#e23b2e', 0.5], ['#f6efdd', 0.32], ['#e23b2e', 0.14]];
+      for (const [col, k] of rings) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(tx, ty, R * k, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    };
+    target(SW - 58, 104, 24);
+    target(SW - 58, 196, 20);
+    target(66, SH * 0.42, 21);
+    // 7) 红旗旗杆（右上角，旗帜随 t 轻微飘动）
+    ctx.save();
+    const fx0 = SW - 46, fy0 = 34;
+    ctx.fillStyle = '#c9c2b0'; ctx.fillRect(fx0 - 2, fy0, 4, 64);
+    ctx.fillStyle = '#6a604c'; ctx.beginPath(); ctx.ellipse(fx0, fy0 + 64, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+    const wave = Math.sin(t / 260) * 4, wave2 = Math.sin(t / 260 + 1.1) * 4;
+    ctx.fillStyle = '#e23b2e';
+    ctx.beginPath();
+    ctx.moveTo(fx0 + 2, fy0 + 4);
+    ctx.quadraticCurveTo(fx0 + 22, fy0 + 2 + wave, fx0 + 42, fy0 + 7 + wave2);
+    ctx.lineTo(fx0 + 42, fy0 + 24 + wave2);
+    ctx.quadraticCurveTo(fx0 + 22, fy0 + 20 + wave, fx0 + 2, fy0 + 26);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath(); ctx.arc(fx0 + 16, fy0 + 14 + wave * 0.4, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // 8) 轮胎堆（左下角）& 跨越障碍栏（下方 & 上方）
+    const tire = (tx, ty) => {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.25)'; ctx.beginPath(); ctx.ellipse(tx, ty + 5, 16, 5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2c2e33'; ctx.beginPath(); ctx.arc(tx, ty, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#454952'; ctx.beginPath(); ctx.arc(tx, ty, 9.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#8f7550'; ctx.beginPath(); ctx.arc(tx, ty, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    };
+    tire(64, SH - 82); tire(64, SH - 60); tire(92, SH - 70);
+    const hurdle = (hx, hy, hw) => {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)'; ctx.fillRect(hx, hy + 11, hw, 4);
+      ctx.fillStyle = '#8a5a2a'; ctx.fillRect(hx + 3, hy - 2, 6, 16); ctx.fillRect(hx + hw - 9, hy - 2, 6, 16);
+      ctx.fillStyle = '#f2e6c8'; ctx.fillRect(hx - 2, hy + 2, hw + 4, 6);
+      ctx.fillStyle = '#e23b2e'; for (let k = 0; k < 3; k++) ctx.fillRect(hx + 6 + k * (hw / 3), hy + 2, 10, 6);
+      ctx.strokeStyle = 'rgba(70, 44, 16, 0.7)'; ctx.lineWidth = 1; ctx.strokeRect(hx - 2, hy + 2, hw + 4, 6);
+      ctx.restore();
+    };
+    hurdle(SW * 0.5 - 56, SH - 98, 112);
+    hurdle(SW * 0.5 - 44, 118, 88);
+    // 9) 交通锥
+    ctx.save();
+    const cones = [[34, 140], [SW - 34, SH * 0.64], [SW * 0.5 + 130, SH - 58]];
+    for (const [cx, cy] of cones) {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
       ctx.beginPath(); ctx.ellipse(cx, cy + 9, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ff7a2e';
       ctx.beginPath(); ctx.moveTo(cx, cy - 15); ctx.lineTo(cx + 10, cy + 8); ctx.lineTo(cx - 10, cy + 8); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#fff3d0';
-      ctx.fillRect(cx - 6.5, cy - 3, 13, 4);
+      ctx.fillStyle = '#fff3d0'; ctx.fillRect(cx - 6.5, cy - 3, 13, 4);
       ctx.strokeStyle = 'rgba(60, 26, 6, 0.65)'; ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.moveTo(cx, cy - 15); ctx.lineTo(cx + 10, cy + 8); ctx.lineTo(cx - 10, cy + 8); ctx.closePath(); ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(255, 230, 180, 0.2)';
-    ctx.lineWidth = 2;
-    for (const p of [[SW * 0.25, SH * 0.28], [SW * 0.75, SH * 0.28], [SW * 0.25, SH * 0.72], [SW * 0.75, SH * 0.72]]) {
-      ctx.beginPath(); ctx.arc(p[0], p[1], 24, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.arc(p[0], p[1], 10, 0, Math.PI * 2); ctx.stroke();
     }
     ctx.restore();
   }
   function drawBoardBackdrop(t) {
     if (G.mapTheme === 'training') { drawTrainingBackdrop(t); return; }
+    if (G.mapTheme === 'night') { drawNightBackdrop(t); return; }
     if (G.mapTheme === 'desert') { drawDesertBackdrop(t); return; }
     if (G.mapTheme === 'volcano') { drawVolcanoBackdrop(t); return; }
     if (G.mapTheme === 'arena') { drawArenaBackdrop(t); return; }
@@ -14766,6 +15123,15 @@
 
     // 四周的墙（盖住特效/抖动溢出到墙区的部分）
     drawWalls();
+    // 第四章 · 森林夜战：黑暗迷雾（只看得见队首周围 4 格；照明弹期间全图可见）+ 迷雾中已探明地雷的危险标记 + 照明弹
+    if (G.mapTheme === 'night') {
+      ctx.save();
+      ctx.translate(WALL, WALL);
+      drawNightFog(t);
+      drawNightMineMarks(t);
+      drawNightFlare(t);
+      ctx.restore();
+    }
 
     // 弹性墙能量边框 / 吃闪光（棋盘坐标，画在墙上方形成“墙体通电”效果）
     ctx.save();
@@ -15294,6 +15660,10 @@
     if (G.elasticMs > 0) parts.push(`<span class="buff elastic" title="弹性墙剩余时间（可拆雷）">🧱 ${(Math.ceil(G.elasticMs / 100) / 10).toFixed(1)}s</span>`);
     if (G.fireSuitMs > 0) parts.push(`<span class="buff fire" title="防火服剩余时间（无视岩浆 / 火海等火焰地形）">🧯 ${(Math.ceil(G.fireSuitMs / 100) / 10).toFixed(1)}s</span>`);
     if (G.reviveInvMs > 0) parts.push(`<span class="buff revive-inv" title="复活无敌剩余时间（不会受伤，也不会和塔 / Boss 等碰撞）">🛡 无敌 ${(Math.ceil(G.reviveInvMs / 100) / 10).toFixed(1)}s</span>`);
+    if (G.mapTheme === 'night' && (G.state === 'playing' || G.state === 'intro' || G.state === 'paused')) {
+      if (G.flareMs > 0) parts.push(`<span class="buff flare" title="照明弹：全图照亮中">🔦 ${(Math.ceil(G.flareMs / 100) / 10).toFixed(1)}s</span>`);
+      else parts.push(`<span class="buff flare off" title="下一次照明弹倒计时（天黑时只能看见队首周围 4 格）">🌑 ${(Math.max(0, Math.ceil(G.flareTimer / 100) / 10)).toFixed(1)}s</span>`);
+    }
     const sharpSkill = G.hero === 'sharpshooter';
     if (G.ammo > 0) parts.push(`<span class="buff shoot${sharpSkill ? ' ice' : ''}" title="狙击枪可发射次数${sharpSkill ? ' / 射击间隔' : ''}">🎯 ×${G.ammo}${sharpSkill ? ` ${(shootIntervalMs() / 1000).toFixed(1)}s` : ''}</span>`);
     if (G.rocket) parts.push(`<span class="buff rocket" title="火箭筒存量">🚀 ×1</span>`);
@@ -15464,7 +15834,7 @@
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：月光森林章节 600 分刷新（第一只 15 血、强化形态 25 血）；其他地图 600 分刷新（第一只 20 血、强化形态 30 血）；4×4 · 刷新前先全屏警报；击败后再获得 600+100×轮次 分刷新下一轮；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“普通兵每人 1 发、老兵每人 2 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br><b>老兵</b>：部队有效人数（老兵计 2）超过 15 后，拯救人质不再新增士兵，而是从第一名士兵（队首）开始把一名士兵升级为老兵——老兵有 2 点生命（受到 2 点伤害才阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队；原 ×2 人质变为「升级人质」：把当前部队全部变成老兵<br>铁头：吃下时按当前兵力（部队有效人数）获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>出战英雄：战狼</b>（红头带怒脸，默认且唯一的出战英雄，已去掉选角色系统）。战狼：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「战狼·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）。<b>副官</b>：玩家升到 6 / 12 / 18 级时，升级三选一里必有一张随机的「副官」选项卡（从还没获得的英雄里随机一位，图标为英雄形象，选中即直接获得其能力，不再弹出二级选择窗；本次冒险内永久生效）：指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（升级人质 / 工程师 / 铁头 / 减速 轮换不重复）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，3 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：每 3 秒自动锁定距离最近的敌人（塔 / 巡逻兵 / Boss），对其造成 1 点伤害。每位英雄的副官只能获得一次（已获得的不再出现），三名副官都获得后不再出现副官选项<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷升级人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“普通兵每人 1 发、老兵每人 2 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡（草丛里的目标看不见，无法锁定）<br><b>老兵</b>：部队有效人数（老兵计 2）超过 15 后，拯救人质不再新增士兵，而是从第一名士兵（队首）开始把一名士兵升级为老兵——老兵有 2 点生命（受到 2 点伤害才阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队；原 ×2 人质变为「升级人质」：把当前部队全部变成老兵<br>铁头：吃下时按当前兵力（部队有效人数）获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>出战英雄：战狼</b>（红头带怒脸，默认且唯一的出战英雄，已去掉选角色系统）。战狼：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「战狼·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）。<b>副官</b>：玩家升到 6 / 12 / 18 级时，升级三选一里必有一张随机的「副官」选项卡（从还没获得的英雄里随机一位，图标为英雄形象，选中即直接获得其能力，不再弹出二级选择窗；本次冒险内永久生效）：指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（升级人质 / 工程师 / 铁头 / 减速 轮换不重复）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，3 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：每 3 秒自动锁定距离最近的敌人（塔 / 巡逻兵 / Boss），对其造成 1 点伤害。每位英雄的副官只能获得一次（已获得的不再出现），三名副官都获得后不再出现副官选项<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷升级人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷<br><b>第四章 · 森林夜战</b>：怪物与常规关卡相同（塔 / 巡逻兵 / 猎犬 / 堡垒）；战场进入<b>黑暗迷雾</b>，只能看见队首周围 4 格；开局先打一颗照明弹持续 5 秒，结束后每 12 秒打一颗持续 4 秒（照明期间全图可见）；已在战场上探明（激活）的地雷在迷雾中会显示红色危险标记`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   // ====================== 主界面美术素材（内联 SVG：金币 / 钻石 / 宝箱 / 各章节浮空岛插画） ======================
@@ -15519,6 +15889,7 @@
     const hasSave = hasGameSave();
     return `
       <div class="title-scene title-bg">
+        <button type="button" class="title-gm" id="ovGm" title="GM 测试工具：直接选关">🛠 GM</button>
         <div class="lds-cloud" style="left:-6%;top:8%;width:46vw;height:16vw;background:rgba(125,255,224,.07)"></div>
         <div class="lds-cloud" style="right:-10%;top:20%;width:52vw;height:18vw;background:rgba(125,255,224,.05)"></div>
         <div class="lds-cloud" style="left:20%;top:52%;width:60vw;height:20vw;background:rgba(125,255,224,.04)"></div>
@@ -15731,7 +16102,7 @@
         <div class="eyebrow">GAME CLEAR · 全部章节通关</div>
         <h2 class="result-title win">🎉 游戏通关</h2>
         ${praiseHtml}
-        <div class="chap-clear-title">🌲 月光森林 → 🌵 黄沙荒漠 → 🌋 熔岩火山</div>
+        <div class="chap-clear-title">🌲 月光森林 → 🌵 黄沙荒漠 → 🌋 熔岩火山 → 🌙 森林夜战</div>
         ${info.newHero ? `<div class="chap-clear-next">🎉 攻略新场景！解锁新角色：${info.newHero.icon} ${info.newHero.name}</div>` : ''}
         <div class="chap-clear-next">🏆 恭喜！所有章节已全部通关，游戏结束！</div>
         <div class="btn-stack"><button type="button" class="btn" id="ovChapterDone">😴 休息一下</button></div>
@@ -16187,6 +16558,7 @@
 
     if (G.state === 'ready') {
       if (ui.view === 'title') overlay.innerHTML = titleHtml();
+      else if (ui.view === 'gm') overlay.innerHTML = gmHtml();
       else if (ui.view === 'leaderboard') overlay.innerHTML = leaderboardHtml();
       else if (ui.view === 'help') overlay.innerHTML = helpHtml();
       else if (ui.view === 'editname') overlay.innerHTML = editNameHtml();
@@ -16247,6 +16619,10 @@
         if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
         continueGameFlow();
       });
+      onEl('ovGm', () => { ensureAudio(); ui.view = 'gm'; renderOverlay(); }); // GM 测试工具：打开选关面板
+      for (let gi = 1; gi <= LEVEL_COUNT; gi++) onEl('ovGmTut_' + gi, () => { ensureAudio(); gmStartTutorial(gi); });
+      for (const gsub of SUBS) onEl('ovGmAdv_' + gsub.idx, () => { ensureAudio(); gmStartAdv(gsub.idx); });
+      onEl('ovGmBack', () => { ui.view = 'title'; renderOverlay(); });
       onEl('ovEditName', () => {
         ui.view = 'editname';
         ui.editDiv = LB.div;
