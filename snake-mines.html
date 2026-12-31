@@ -1127,6 +1127,16 @@
   .lds-corner.tr { right: calc(env(safe-area-inset-right, 0px) + 12px); top: calc(env(safe-area-inset-top, 0px) + 12px); border-left: 0; border-bottom: 0; border-radius: 0 10px 0 0; }
   .lds-corner.bl { left: calc(env(safe-area-inset-left, 0px) + 12px); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); border-right: 0; border-top: 0; border-radius: 0 0 0 10px; }
   .lds-corner.br { right: calc(env(safe-area-inset-right, 0px) + 12px); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); border-left: 0; border-top: 0; border-radius: 0 0 10px 0; }
+  /* —— Loading 与标题界面统一风格：同一张主视觉插画背景 + 同款暗角遮罩 + 同款标题排版 + 暖金进度条 —— */
+  .loading-screen::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: linear-gradient(180deg, rgba(4, 9, 16, .82) 0%, rgba(4, 9, 16, .42) 16%, rgba(4, 9, 16, 0) 34%, rgba(4, 9, 16, 0) 62%, rgba(4, 9, 16, .78) 100%); }
+  .loading-screen .title-art { display: block; }
+  .loading-screen .lds-top { margin-top: calc(env(safe-area-inset-top, 0px) + 14px); }
+  .loading-screen .lds-title { font-size: clamp(25px, 6.9vw, 44px); }
+  .loading-screen .lds-percent { -webkit-text-stroke: 1.2px #4a1c04; text-shadow: 0 2px 0 #351203, 0 0 14px rgba(255, 180, 80, .9); }
+  .loading-screen .lds-bar { background: rgba(6, 10, 16, .82); border-color: rgba(255, 209, 102, .55); box-shadow: 0 3px 0 rgba(0, 0, 0, .45), inset 0 2px 4px rgba(0, 0, 0, .6), 0 0 14px rgba(255, 190, 90, .2); }
+  .loading-screen .lds-fill { background: linear-gradient(90deg, #d97a12 0%, #ffb020 45%, #ffe066 80%, #fff6c8 100%); box-shadow: 0 0 12px rgba(255, 190, 90, .85); }
+  .loading-screen .lds-tip { color: rgba(255, 233, 196, .88); text-shadow: 0 1px 3px rgba(0, 0, 0, .75); }
   /* 主界面（标题界面）= 以载入界面为背景：铺满全屏（放在最后，覆盖手机端 .overlay 的固定定位样式） */
   .overlay.title-mode { position: fixed; inset: 0; z-index: 9998; border-radius: 0; padding: 0; display: block; overflow: hidden; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .title-scene.title-bg { position: relative; width: 100%; height: 100%; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0; padding: 0; overflow: hidden; text-align: center;
@@ -1176,24 +1186,7 @@
 </head>
 <body>
 <div id="loadingScreen" class="loading-screen">
-  <div class="lds-cloud" style="left:-6%;top:8%;width:46vw;height:16vw;background:rgba(125,255,224,.07)"></div>
-  <div class="lds-cloud" style="right:-10%;top:20%;width:52vw;height:18vw;background:rgba(125,255,224,.05)"></div>
-  <div class="lds-cloud" style="left:20%;top:52%;width:60vw;height:20vw;background:rgba(125,255,224,.04)"></div>
-  <div class="lds-rays"></div>
-  <div class="lds-hill"></div>
-  <div class="lds-sparks">
-    <i style="--x:5%;--d:0s;--dur:7.2s;--s:3px;--dx:22px"></i><i style="--x:13%;--d:1.6s;--dur:6.4s;--s:2px;--dx:-18px"></i><i style="--x:21%;--d:3.1s;--dur:8s;--s:4px;--dx:26px"></i>
-    <i style="--x:29%;--d:.7s;--dur:6.8s;--s:2px;--dx:-14px"></i><i style="--x:37%;--d:2.4s;--dur:7.6s;--s:3px;--dx:18px"></i><i style="--x:45%;--d:4s;--dur:6.2s;--s:2px;--dx:-22px"></i>
-    <i style="--x:53%;--d:1.1s;--dur:8.4s;--s:4px;--dx:20px"></i><i style="--x:61%;--d:3.6s;--dur:7s;--s:2px;--dx:-16px"></i><i style="--x:69%;--d:.3s;--dur:6.6s;--s:3px;--dx:24px"></i>
-    <i style="--x:77%;--d:2.9s;--dur:7.8s;--s:2px;--dx:-20px"></i><i style="--x:85%;--d:4.5s;--dur:6.9s;--s:4px;--dx:16px"></i><i style="--x:93%;--d:1.9s;--dur:8.2s;--s:3px;--dx:-24px"></i>
-    <i style="--x:9%;--d:5.2s;--dur:7.4s;--s:2px;--dx:14px"></i><i style="--x:57%;--d:5.8s;--dur:6.7s;--s:3px;--dx:-12px"></i><i style="--x:89%;--d:3.3s;--dur:7.1s;--s:2px;--dx:20px"></i>
-  </div>
-  <div class="lds-floaters">
-    <span style="--x:5%;--y:32%;--s:22px;--d:0s;--dur:5.2s">🚁</span><span style="--x:92%;--y:30%;--s:20px;--d:1.2s;--dur:6s">✈️</span>
-    <span style="--x:12%;--y:13%;--s:18px;--d:2s;--dur:5.6s">💣</span><span style="--x:87%;--y:12%;--s:18px;--d:.6s;--dur:4.8s">🎯</span>
-    <span style="--x:27%;--y:8%;--s:16px;--d:2.6s;--dur:6.4s">🪖</span><span style="--x:72%;--y:8%;--s:16px;--d:1.7s;--dur:5.9s">🚀</span>
-  </div>
-  <div class="lds-corner tl"></div><div class="lds-corner tr"></div><div class="lds-corner bl"></div><div class="lds-corner br"></div>
+  <div class="title-art"></div>
   <div class="lds-top">
     <div class="lds-shield">
       <svg viewBox="0 0 64 72" xmlns="http://www.w3.org/2000/svg">
@@ -1203,12 +1196,10 @@
         </defs>
         <path d="M32 3 L60 9 V34 C60 50 47 63 32 69 C17 63 4 50 4 34 V9 Z" fill="url(#ldsShieldG)" stroke="url(#ldsGoldG)" stroke-width="5" stroke-linejoin="round"/>
         <path d="M32 11 L52 15.5 V34 C52 46 42 56 32 60.5 C22 56 12 46 12 34 V15.5 Z" fill="none" stroke="rgba(125,255,224,.45)" stroke-width="1.5"/>
-        <circle cx="32" cy="35" r="13.5" fill="url(#ldsGoldG)" stroke="#7a4a10" stroke-width="1.8"/>
-        <circle cx="26.6" cy="32" r="2.1" fill="#201406"/><circle cx="37.4" cy="32" r="2.1" fill="#201406"/>
-        <circle cx="27.3" cy="31.3" r="0.7" fill="#ffffff"/><circle cx="38.1" cy="31.3" r="0.7" fill="#ffffff"/>
-        <path d="M26.2 39 Q32 44 37.8 39" stroke="#201406" stroke-width="2.1" fill="none" stroke-linecap="round"/>
-        <circle cx="23.2" cy="37.8" r="1.9" fill="rgba(255,110,110,.55)"/><circle cx="40.8" cy="37.8" r="1.9" fill="rgba(255,110,110,.55)"/>
-        <path d="M22 21 L25 14 L29.5 19 L32 13 L34.5 19 L39 14 L42 21 Z" fill="url(#ldsGoldG)" stroke="#8a4a08" stroke-width="1.2" stroke-linejoin="round"/>
+        <path d="M18 50 L46 22 M46 50 L18 22" stroke="#cfd8e6" stroke-width="3" stroke-linecap="round"/>
+        <path d="M15 53 L23 46 M49 53 L41 46" stroke="#8a5a2a" stroke-width="4.5" stroke-linecap="round"/>
+        <path d="M32 17 L35.8 25.6 L45 26.6 L38.2 32.6 L40.2 41.6 L32 37 L23.8 41.6 L25.8 32.6 L19 26.6 L28.2 25.6 Z" fill="url(#ldsGoldG)" stroke="#7a3a08" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M15 53 Q32 61 49 53 L49 58 Q32 67 15 58 Z" fill="#c62828" stroke="#6a1010" stroke-width="1"/>
       </svg>
     </div>
     <div class="lds-titles">
@@ -1216,12 +1207,8 @@
       <div class="lds-title">坦克是没有后视镜的</div>
     </div>
   </div>
-  <div class="lds-stage">
-    <div class="lds-ring r1"></div><div class="lds-ring r2"></div><div class="lds-ring r3"></div>
-    <div class="lds-glow"></div>
-    <div class="lds-bignum">GO!</div>
-    <div id="ldsCrowd"></div>
-  </div>
+  <div class="title-tag">🪖 潜入敌后 · 🧍 解救人质 · 💣 拆除地雷 · 💥 攻破堡垒</div>
+  <div class="lds-stage"></div>
   <div class="lds-bottom">
     <div class="lds-percent" id="ldsPercent">0%</div>
     <div class="lds-bar"><div class="lds-fill" id="ldsFill"></div></div>
