@@ -5075,7 +5075,10 @@
   }
   // 返回标题界面（新游戏 / 继续游戏入口；不再进入旧主界面）
   // ====================== GM 测试工具（标题界面 🛠 GM 打开）：直接选关 ======================
+  // 上线版本已屏蔽 GM 工具：标题界面不显示 🛠 GM 按钮，相关入口与函数一律不生效（需要测试时把 GM_ENABLED 改回 true 即可恢复）
+  const GM_ENABLED = false;
   function gmHtml() {
+    if (!GM_ENABLED) return '';
     let tut = '';
     for (let i = 1; i <= LEVEL_COUNT; i++) tut += `<button type="button" class="btn" id="ovGmTut_${i}">训练场 第 ${i} 关</button>`;
     let adv = '';
@@ -5096,6 +5099,7 @@
   }
   // GM：直接开始教学第 idx 关（自动解锁前面关卡）
   function gmStartTutorial(idx) {
+    if (!GM_ENABLED) return;
     try {
       const prog = levelsLoad();
       for (let k = 0; k < idx - 1; k++) prog.cleared[k] = true;
@@ -5106,6 +5110,7 @@
   }
   // GM：直接开始冒险第 i 节（8 人部队 / 3 条命 / 新存档）
   function gmStartAdv(i) {
+    if (!GM_ENABLED) return;
     G.pendingLevelUps = 0; G.levelupChoices = null;
     const a = advNew(); a.stage = i; a.squad = 8; a.lives = ADV_LIVES_MAX; a.cleared = false;
     advSave(a);
@@ -18149,7 +18154,7 @@
     const hasSave = hasGameSave();
     return `
       <div class="title-scene title-bg">
-        <button type="button" class="title-gm" id="ovGm" title="GM 测试工具：直接选关">🛠 GM</button>
+        ${GM_ENABLED ? '<button type="button" class="title-gm" id="ovGm" title="GM 测试工具：直接选关">🛠 GM</button>' : ''}
         <div class="lds-cloud" style="left:-6%;top:8%;width:46vw;height:16vw;background:rgba(125,255,224,.07)"></div>
         <div class="lds-cloud" style="right:-10%;top:20%;width:52vw;height:18vw;background:rgba(125,255,224,.05)"></div>
         <div class="lds-cloud" style="left:20%;top:52%;width:60vw;height:20vw;background:rgba(125,255,224,.04)"></div>
@@ -18944,6 +18949,7 @@
   }
   function renderOverlay() {
     hideChestPreview();
+    if (ui.view === 'gm' && !GM_ENABLED) ui.view = 'title'; // GM 工具已屏蔽：强制回到标题界面
     if (G.state !== 'over' && !(G.state === 'levelup' && ui.ad && ui.ad.kind === 'reroll')) { if (ui.ad && ui.ad.timer) clearInterval(ui.ad.timer); if (ui.ad && ui.ad.waiting) tapAdPending = null; ui.ad = null; } // 离开失败界面 / 三选一面板：停止占位广告计时
     updateTutorialSkipBtn();
     if (G.state === 'playing' || G.state === 'dying' || G.state === 'intro' || G.state === 'victorycheer' || G.state === 'victoryfly' || G.state === 'levelwin') {
@@ -19026,10 +19032,12 @@
         if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
         continueGameFlow();
       });
-      onEl('ovGm', () => { ensureAudio(); ui.view = 'gm'; renderOverlay(); }); // GM 测试工具：打开选关面板
-      for (let gi = 1; gi <= LEVEL_COUNT; gi++) onEl('ovGmTut_' + gi, () => { ensureAudio(); gmStartTutorial(gi); });
-      for (const gsub of SUBS) onEl('ovGmAdv_' + gsub.idx, () => { ensureAudio(); gmStartAdv(gsub.idx); });
-      onEl('ovGmBack', () => { ui.view = 'title'; renderOverlay(); });
+      if (GM_ENABLED) { // GM 测试工具已屏蔽（上线版本不显示、不响应）
+        onEl('ovGm', () => { ensureAudio(); ui.view = 'gm'; renderOverlay(); }); // GM 测试工具：打开选关面板
+        for (let gi = 1; gi <= LEVEL_COUNT; gi++) onEl('ovGmTut_' + gi, () => { ensureAudio(); gmStartTutorial(gi); });
+        for (const gsub of SUBS) onEl('ovGmAdv_' + gsub.idx, () => { ensureAudio(); gmStartAdv(gsub.idx); });
+        onEl('ovGmBack', () => { ui.view = 'title'; renderOverlay(); });
+      }
       onEl('ovInfiniteMode', (ev) => { if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur(); ensureAudio(); startInfiniteMode(); }); // 无限模式（全部章节通关后解锁）
       onEl('ovEditName', () => {
         ui.view = 'editname';
