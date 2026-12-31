@@ -14917,9 +14917,10 @@
   // 有预警的炮弹落点标记
   function drawBossShells(t) {
     const list = [];
-    for (const bb of [G.boss, G.bossTwin]) if (bb && bb.shells && bb.shells.length) for (const sh of bb.shells) list.push(sh);
+    for (const bb of [G.boss, G.bossTwin]) if (bb && bb.shells && bb.shells.length) for (const sh of bb.shells) list.push({ sh: sh, owner: bb });
     if (!list.length) return;
-    for (const sh of list) {
+    for (const item of list) {
+      const sh = item.sh, b = item.owner; // b = 发射这颗炮弹的 Boss（喷火堡垒的抛物炮弹需要它）
       const cx = (sh.tx + 0.5) * CELL, cy = (sh.ty + 0.5) * CELL;
       const k = 1 - Math.max(0, sh.timer) / sh.total; // 0 → 1 落地进度
       const blink = 0.5 + 0.5 * Math.sin(t / 55);
@@ -19680,13 +19681,22 @@
   let frameEma = 16.7;     // 平滑后的实际帧间隔（ms）
   let lastLoopState = '';
   const STATIC_RENDER_STATES = { paused: 1, over: 1, levelclear: 1, chapterclear: 1, levelup: 1, heroselect: 1 };
+  // 兜底：主循环内任何一帧抛异常都不再中断 requestAnimationFrame 链（否则画面会永久卡在最后一帧）
+  let loopErrN = 0;
+  function reportLoopErr(where, e) {
+    if (loopErrN >= 8) return;
+    loopErrN++;
+    try { console.error('[loop ' + where + ']', e); } catch (_) {}
+  }
   function loop(t) {
+    requestAnimationFrame(loop);
+    try {
     if (!lastT) lastT = t;
     const rawDt = t - lastT;
     const dt = Math.min(rawDt, 50);
     lastT = t;
     if (rawDt > 0 && rawDt < 50) frameEma = frameEma * 0.9 + rawDt * 0.1;
-    update(dt); // 逻辑每帧正常推进（移动、判定、计时不受影响）
+    try { update(dt); } catch (e) { reportLoopErr('update', e); } // 逻辑每帧正常推进（移动、判定、计时不受影响）；单帧异常只记录、不中断循环
     // 舒适帧率：
     //  · 手机端渲染上限约 60fps（120Hz 屏也只到 60，避免翻倍耗电）；
     //  · 自适应保护：单帧渲染耗时偏高或实际帧间隔明显变长时，自动降到约 30fps 保持稳定不卡顿，恢复后自动升回；
@@ -19700,7 +19710,7 @@
     if (needRender && (t - lastRenderT >= minGap || t < lastRenderT)) {
       lastRenderT = t;
       const r0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
-      render(t);
+      try { render(t); } catch (e) { reportLoopErr('render', e); }
       if (r0) {
         const cost = Math.min(40, performance.now() - r0);
         renderSampleN++;
@@ -19708,7 +19718,7 @@
       }
     }
     lastLoopState = st;
-    requestAnimationFrame(loop);
+    } catch (e) { reportLoopErr('frame', e); }
   }
   // 尺寸变化后（静态面板期间画布被清空）强制补画一帧
   window.addEventListener('resize', () => { lastLoopState = ''; lastRenderT = 0; });
