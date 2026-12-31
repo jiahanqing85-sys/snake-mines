@@ -1152,6 +1152,8 @@
   .fail-lives .life-heart { font-size: 30px; line-height: 1; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .6)); }
   .fail-lives .life-heart.off { opacity: .26; filter: grayscale(1); }
   .btn.btn-orange { background: linear-gradient(135deg, #ffd166, #ff9f1c 55%, #ff7a14); color: #3a1e00; box-shadow: 0 10px 28px -8px rgba(255, 150, 40, .62), inset 0 1px 0 rgba(255, 255, 255, .6); }
+  .ad-toast { position: fixed; left: 50%; bottom: 24%; transform: translate(-50%, 10px); z-index: 99999; max-width: 86vw; padding: 10px 16px; border-radius: 12px; background: rgba(8, 14, 24, .94); border: 1.5px solid rgba(255, 209, 102, .6); color: #ffe9b0; font: 800 13.5px/1.4 system-ui, "Microsoft YaHei", sans-serif; text-align: center; opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .2s ease; box-shadow: 0 8px 22px rgba(0, 0, 0, .55); }
+  .ad-toast.show { opacity: 1; transform: translate(-50%, 0); }
   .btn.btn-ad { background: linear-gradient(135deg, #ffb36b, #ff7a45 52%, #ff4d6d); color: #fffdf5; box-shadow: 0 10px 28px -8px rgba(255, 110, 90, .62), inset 0 1px 0 rgba(255, 255, 255, .5); }
   .btn.btn-blue { background: linear-gradient(135deg, #7fd8ff, #3b8fe0 55%, #1f5fb8); color: #fffdf5; box-shadow: 0 10px 28px -8px rgba(60, 140, 240, .62), inset 0 1px 0 rgba(255, 255, 255, .5); }
   .ad-screen { width: 100%; max-width: 320px; height: 116px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
@@ -18708,6 +18710,15 @@
   const AD_DURATION_S = 3;
   function adHtml() {
     const kind = (ui.ad && ui.ad.kind) || 'life';
+    if (ui.ad && ui.ad.waiting) {
+      return `
+      <div class="panel over-panel level-result ad-panel">
+        <div class="eyebrow">AD · 激励广告</div>
+        <h2 class="result-title win" style="font-size:32px;letter-spacing:.06em;text-indent:.06em">📺 广告加载中…</h2>
+        <div class="ad-screen"><div class="ad-screen-ic">📺</div><div class="ad-screen-txt">正在拉起激励视频广告</div></div>
+        <div class="hint">请完整观看广告后领取奖励</div>
+      </div>`;
+    }
     const rewardTxt = kind === 'revive' ? '复活（返还本次扣掉的 1 条命）' : (kind === 'reroll' ? '把三选一刷新次数重置为 ' + REROLL_MAX + ' 次' : '恢复 1 条生命');
     return `
       <div class="panel over-panel level-result ad-panel">
@@ -18722,6 +18733,8 @@
     const k = kind === 'revive' ? 'revive' : (kind === 'reroll' ? 'reroll' : 'life');
     const okState = (G.state === 'over') || (G.state === 'levelup' && k === 'reroll'); // 三选一刷新次数用尽时也可看广告
     if (!okState || ui.ad) return;
+    if (tryTapRewardedAd(k)) return; // TapTap 小游戏环境：播放正式激励视频广告（看完发奖，逻辑复用 finishPlaceholderAd）
+    // 没有 TapTap 广告环境（GitHub Pages / 本地 / 桌面浏览器）：回退到 3 秒占位广告
     ui.ad = { left: AD_DURATION_S, timer: null, kind: k };
     renderOverlay();
     ui.ad.timer = setInterval(() => {
@@ -18760,6 +18773,96 @@
     advSave(a);
     if (kind === 'revive') { reviveInPlace(); return; } // 看广告复活：在阵亡位置以 1 个部队原地复活（无敌 2 秒）
     advRetryOrRestart(); // 看广告恢复生命：继续本关（沿用进入本关时的部队）
+  }
+  // ====================== 广告适配层：TapTap 小游戏激励视频（无 TapTap 环境时回退占位广告） ======================
+  // TapTap 小游戏运行环境会注入全局对象 `tap`，激励视频接口：tap.createRewardedVideoAd({ orientation })；
+  // H5 小游戏无需传 adUnitId（若后台要求填写，把广告位 ID 填到 TAPTAP_REWARDED_AD_UNIT_ID 即可）；
+  // 用户完整看完（onClose 回调 res.isEnded 为 true）才发奖；中途关闭 / 加载失败不发奖并提示；
+  // 在 GitHub Pages / 本地等没有 `tap` 的环境里自动回退到 3 秒占位广告。
+  const TAPTAP_REWARDED_AD_UNIT_ID = ''; // 广告位 ID（H5 小游戏通常留空；后台要求时再填）
+  let tapAd = null;            // 复用的激励视频实例（默认单例）
+  let tapAdPending = null;     // 正在播放广告对应的奖励类型：'revive' | 'life' | 'reroll'
+  let adToastTimer = null;
+  function showAdToast(msg) {
+    if (typeof document === 'undefined' || !document.body || !document.createElement) return;
+    let el = document.getElementById('adToast');
+    if (!el) { el = document.createElement('div'); el.id = 'adToast'; el.className = 'ad-toast'; document.body.appendChild(el); }
+    el.textContent = msg;
+    el.classList.add('show');
+    if (adToastTimer) clearTimeout(adToastTimer);
+    adToastTimer = setTimeout(() => { el.classList.remove('show'); }, 2600);
+  }
+  function hasTapRewardedAd() {
+    return !!(typeof window !== 'undefined' && window.tap && typeof window.tap.createRewardedVideoAd === 'function');
+  }
+  function ensureTapAd() {
+    if (tapAd) return tapAd;
+    const opts = { orientation: 'portrait' };
+    if (TAPTAP_REWARDED_AD_UNIT_ID) opts.adUnitId = TAPTAP_REWARDED_AD_UNIT_ID;
+    tapAd = window.tap.createRewardedVideoAd(opts);
+    tapAd.onClose((res) => {
+      const kind = tapAdPending; tapAdPending = null;
+      if (!kind) return;
+      const ended = !!(res && (res.isEnded === true || res.isEnded === 1 || res.isEnded === 'true'));
+      if (ended) {
+        // 完整观看：发奖（复用占位广告的结算逻辑：复活 / 恢复 1 条生命 / 重置三选一刷新次数）
+        ui.ad = { kind, left: 0, timer: null };
+        finishPlaceholderAd();
+      } else {
+        // 中途关闭：不发奖，回到原面板并提示
+        ui.ad = null;
+        renderOverlay();
+        showAdToast('需要完整观看广告才能获得奖励');
+      }
+    });
+    tapAd.onError((err) => {
+      // 加载 / 展示失败（无填充、网络问题等）：不发奖，回到原面板并提示；真实错误码在 errCode（iOS 可能为字符串）
+      const code = err ? Number(err.errCode != null ? err.errCode : err.errno) : 0;
+      tapAdPending = null;
+      ui.ad = null;
+      renderOverlay();
+      showAdToast('广告暂时不可用' + (code ? '（' + code + '）' : '') + '，请稍后再试');
+    });
+    return tapAd;
+  }
+  // 播放 TapTap 激励视频；返回 true 表示已交给正式广告（界面切到「广告加载中」），false 表示走占位广告
+  function tryTapRewardedAd(kind) {
+    if (!hasTapRewardedAd()) return false;
+    if (tapAdPending) return true; // 正在展示中：忽略重复点击
+    const adFail = () => {
+      tapAdPending = null;
+      ui.ad = null;
+      renderOverlay();
+      showAdToast('广告暂时不可用，请稍后再试');
+    };
+    try {
+      const ad = ensureTapAd();
+      tapAdPending = kind;
+      // 展示期间显示「广告加载中」遮罩，防止重复点击
+      ui.ad = { kind, left: 0, timer: null, waiting: true };
+      renderOverlay();
+      const p = ad.show();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          // show 失败（广告尚未加载好）：先 load 再 show
+          try {
+            const lp = ad.load();
+            const doShow = () => {
+              try {
+                const p2 = ad.show();
+                if (p2 && typeof p2.catch === 'function') p2.catch(adFail);
+              } catch (e) { adFail(); }
+            };
+            if (lp && typeof lp.then === 'function') lp.then(doShow).catch(adFail); else doShow();
+          } catch (e) { adFail(); }
+        });
+      }
+      return true;
+    } catch (e) {
+      tapAd = null; tapAdPending = null;
+      ui.ad = null;
+      return false; // 初始化异常：回退占位广告
+    }
   }
   // 升级三选一：简洁浮窗（屏幕中央，约占屏幕 1/4），只显示图标、名字、等级与简洁效果
   function boostShortEffect(id, lv) {
@@ -18841,7 +18944,7 @@
   }
   function renderOverlay() {
     hideChestPreview();
-    if (G.state !== 'over' && !(G.state === 'levelup' && ui.ad && ui.ad.kind === 'reroll')) { if (ui.ad && ui.ad.timer) clearInterval(ui.ad.timer); ui.ad = null; } // 离开失败界面 / 三选一面板：停止占位广告计时
+    if (G.state !== 'over' && !(G.state === 'levelup' && ui.ad && ui.ad.kind === 'reroll')) { if (ui.ad && ui.ad.timer) clearInterval(ui.ad.timer); if (ui.ad && ui.ad.waiting) tapAdPending = null; ui.ad = null; } // 离开失败界面 / 三选一面板：停止占位广告计时
     updateTutorialSkipBtn();
     if (G.state === 'playing' || G.state === 'dying' || G.state === 'intro' || G.state === 'victorycheer' || G.state === 'victoryfly' || G.state === 'levelwin') {
       overlay.classList.remove('title-mode');
