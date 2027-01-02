@@ -1496,8 +1496,8 @@
   const PERM_SLOW_PER_TIER = 0.05; // 每救一个减速人质：永久减速 1 档，每档移动间隔 +5%（幅度降低；且不会慢于初始速度）
   const PERM_SLOW_MAX = 5;    // 永久减速最多叠加 5 档
   const ELASTIC_MS = 9000;    // 工程师的弹性墙时长（期间地雷可拆除）
-  const IRONHEAD_MS = 30000;  // 铁头格挡限时：获得格挡后 30 秒内有效（到期后剩余格挡清零；期间再次获得格挡会重新计时）
-  const GUN_MS = 20000;       // 枪械（狙击枪）限时：拾取后 20 秒内有效（到期后剩余子弹清零；再次拾取会重新计时）
+  const IRONHEAD_MS = 15000;  // 铁头格挡限时：获得格挡后 15 秒内有效（原 30 秒减半；到期后剩余格挡清零；期间再次获得格挡会重新计时）
+  const GUN_MS = 10000;       // 枪械（狙击枪）限时：拾取后 10 秒内有效（原 20 秒减半；到期后剩余子弹清零；再次拾取会重新计时）
   const SHOOT_INTERVAL = 480;     // 狙击枪开火间隔（回归正常射速）
   const DEFUSE_SCORE = 30;        // 工程师期间拆除地雷得分
   const SHOOT_SPEED = 30;         // 狙击弹速度（格/秒，原 15 提升到 2 倍）
@@ -1566,8 +1566,8 @@
   const SHARPSHOOTER_MIN_INTERVAL = 300; // 神枪手：最快射击间隔
   const SHARPSHOOTER_SHOOT_SPEED = 44; // 神枪手专属：狙击弹速度（格/秒，普通 30 格/秒的 2 倍）
   const HOUND_STEP_MS = 230;        // 猎犬怪：每走一格的基础间隔（巡逻兵 430ms，明显更快）
-  const HOUND_SPAWN_CHANCE = 0.5;   // 阶段 3（击败第二个堡垒后）：巡逻兵刷新时变成猎犬怪的概率
-  const HOUND_SPAWN_CHANCE_P2 = 0.25; // 阶段 2（击败第一个堡垒后）：降低猎犬比例（原 50% → 25%）
+  const HOUND_SPAWN_CHANCE = 0.6;   // 阶段 3（击败第二个堡垒后）：巡逻兵刷新时变成猎犬怪的概率（提高：0.5 → 0.6）
+  const HOUND_SPAWN_CHANCE_P2 = 0.35; // 阶段 2（击败第一个堡垒后）：猎犬比例（提高：0.25 → 0.35）
   // ---- 第一章下篇（1-2）难度下调：猎犬更少、更慢；堡垒释放技能的间隔更长 ----
   const FOREST12_HOUND_CHANCE = 0.12;   // 1-2：巡逻兵刷新时变成猎犬的概率（原 25% → 12%）
   const FOREST12_HOUND_CAP = 2;         // 1-2：场上同时最多 2 只猎犬（已达上限时新刷的是普通巡逻兵）
@@ -1653,7 +1653,17 @@
   const FOREST_BOSS_SCORE = 600, FOREST_BOSS_HP1 = 15, FOREST_BOSS_HP2 = 25;
   function bossScoreBase() { return G.mapTheme === 'jungle' ? FOREST_BOSS_SCORE : BOSS_SCORE; }
   const VOLCANO_BOSS_HP_MUL = 1.2; // 火山地图 Boss（喷火堡垒）：血量 +20%（20 → 24，30 → 36）
-  const NIGHT_BOSS_HP1 = 25, NIGHT_BOSS_HP2 = 35; // 第四章「森林夜战」Boss：上篇 25 血、下篇（强化形态）35 血
+  const NIGHT_BOSS_HP1 = 25, NIGHT_BOSS_HP2 = 35; // 第四章「森林夜战」Boss：上篇 25 血、下篇（强化形态）35 血（无尽模式等其它场景沿用）
+  // ---- 第四章「森林夜战」Boss 强化（仅第四章生效）：血量提升 + 攻击更强（技能更频繁、扫射更多更宽更快、炮弹更大更多、叠甲更快） ----
+  function isNightChapterBoss() { return chapterGroupNo() === 3; }
+  const NIGHT_BOSS_HP1_BOOST = 35, NIGHT_BOSS_HP2_BOOST = 50; // 第四章 Boss 强化血量（原 25 / 35）
+  const NIGHT_BOSS_SKILL_GAP = 2600, NIGHT_BOSS_T2_SKILL_GAP = 1900;       // 技能间隔（原 4000 / 3000）
+  const NIGHT_BOSS_GUN_SHOTS = 9, NIGHT_BOSS_T2_GUN_SHOTS = 12;            // 扫射子弹数（原 7 / 9）
+  const NIGHT_BOSS_GUN_SPREAD = 1.30, NIGHT_BOSS_T2_GUN_SPREAD = 1.50;     // 扫射扇形（原 1.15 / 1.35）
+  const NIGHT_BOSS_GUN_SPEED = 8.8, NIGHT_BOSS_T2_GUN_SPEED = 9.4;        // 子弹速度（原 8.0 / 8.6）
+  const NIGHT_BOSS_BURST_GAP = 78, NIGHT_BOSS_T2_BURST_GAP = 64;          // 连发间隔（原 95 / 80）
+  const NIGHT_BOSS_SHELL_RADIUS = 68, NIGHT_BOSS_T2_SHELL_RADIUS = 76;    // 炮弹爆炸半径（原 58 / 64）
+  const NIGHT_BOSS_ARMOR_ATTACKS = 3, NIGHT_BOSS_T2_ARMOR_ATTACKS = 2;    // 每攻击 N 次叠 1 层护甲（原 4 / 3）
   // ---- 第五章「城市废墟」专属规则 ----
   const CITY_TANK_SIZE = 3;             // Boss：两辆 3×3 坦克
   const CITY_TANK_HP1 = 30, CITY_TANK_HP2 = 36; // 每辆坦克 30 血（下篇强化形态 36 血）
@@ -1681,7 +1691,10 @@
   const CITY_RUIN_CLUSTERS = 8;         // 废墟残墙簇数
   function bossHpForTier(tier) {
     if (G.mapTheme === 'jungle') return tier === 2 ? FOREST_BOSS_HP2 : FOREST_BOSS_HP1;
-    if (G.mapTheme === 'night') return tier === 2 ? NIGHT_BOSS_HP2 : NIGHT_BOSS_HP1;
+    if (G.mapTheme === 'night') {
+      if (isNightChapterBoss()) return tier === 2 ? NIGHT_BOSS_HP2_BOOST : NIGHT_BOSS_HP1_BOOST; // 第四章 Boss 强化：血量提升
+      return tier === 2 ? NIGHT_BOSS_HP2 : NIGHT_BOSS_HP1;
+    }
     if (G.mapTheme === 'city') return tier === 2 ? CITY_TANK_HP2 : CITY_TANK_HP1;
     const base = tier === 2 ? BOSS_T2_HP : BOSS_HP;
     return G.mapTheme === 'volcano' ? Math.round(base * VOLCANO_BOSS_HP_MUL) : base;
@@ -2972,17 +2985,19 @@
   //  · 老兵：2 点生命（受到 2 点伤害才会阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队
   //  · 原 ×2 人质 → 升级人质：不新增士兵，把当前全部部队变成老兵
   const VET_UPGRADE_POWER = 15;   // 部队有效人数 > 15 时：救人质改为升级老兵
+  const SQUAD_POWER_CAP = 30;     // 部队数（部队有效人数，老兵计 2）上限：不会超过 30
   function soldierWeight(s) { return (s && s.vet) ? 2 : 1; }        // 老兵按 2 个部队计算
   function squadPower() { let p = 0; for (const s of G.snake) p += soldierWeight(s); return p; } // 部队有效人数（老兵计 2）
   function veteranCount() { let c = 0; for (const s of G.snake) if (s.vet) c++; return c; }
-  function makeVeteran(s) { if (!s || s.vet) return false; s.vet = true; s.hp = 2; return true; }
+  // 升级为老兵（部队数 +1，但部队数不会超过 30）
+  function makeVeteran(s) { if (!s || s.vet) return false; if (squadPower() >= SQUAD_POWER_CAP) return false; s.vet = true; s.hp = 2; return true; }
   // 从第一名士兵（队首）开始，把第一个还不是老兵的士兵升级为老兵
   function upgradeFirstSoldier() { for (const s of G.snake) if (!s.vet) return makeVeteran(s); return false; }
-  // 对队尾 1 名士兵造成 1 点伤害：老兵有 2 点生命，第一次受击只掉 1 点生命、士兵不消失；返回是否真的减员
+  // 对队尾 1 名士兵造成 1 点伤害：老兵受到 1 点伤害后变回新兵（士兵不消失，失去老兵身份、不再计 2 个部队）；返回是否真的减员
   function hitTailOnce() {
     const s = G.snake[G.snake.length - 1];
     if (!s) return false;
-    if (s.vet && (s.hp || 2) > 1) { s.hp = (s.hp || 2) - 1; return false; }
+    if (s.vet) { s.vet = false; s.hp = undefined; return false; } // 老兵受到 1 点伤害后变回新兵
     G.snake.pop();
     sfx('squadLost'); // 我方部队阵亡：街机小人短促下滑音
     return true;
@@ -2999,7 +3014,8 @@
   // opts.headHit：本次伤害是否直接命中主角（队首）；默认 true（未提供时按命中主角处理，保持原有判定）
   function damageSquad(n, src, opts) {
     if (G.reviveInvMs > 0) return { blocked: 0, lost: 0, headSaved: false }; // 复活无敌期间：不受伤
-    const canBlock = n <= 1; // 铁头不能抵挡 1 以上的伤害
+    const isFireDmg = (src === 'flame' || src === 'fire' || src === 'lava'); // 火焰 / 火海 / 岩浆灼烧等火焰伤害：铁头不再抵挡
+    const canBlock = !isFireDmg && (n <= 1 || src === 'bomb'); // 铁头不能抵挡 1 以上的伤害；例外：炸药包伤害可被铁头完全抵挡（每 1 次格挡抵消 1 点）
     const headHit = !opts || opts.headHit !== false;
     const protectHead = n > 2 && !headHit; // 伤害 > 2 且未命中主角：主角不会死，最多部队数归零
     let blocked = 0, lost = 0, absorbed = 0, headSaved = false;
@@ -3018,7 +3034,7 @@
     if (G.blocks <= 0) G.blocksMs = 0;
     if (G.blocks > squadPower()) G.blocks = squadPower(); // 格挡次数不超过当前兵力（老兵计 2）
     if (headSaved && G.snake.length) { const hd = G.snake[0]; addFloater((hd.x + 0.5) * CELL, hd.y * CELL - 10, '主角幸存 · 部队全灭', '#ffe08a'); }
-    if (absorbed > 0 && lost === 0 && !headSaved && G.snake.length) { const hd = G.snake[0]; addFloater((hd.x + 0.5) * CELL, hd.y * CELL - 8, '老兵 −1 命', '#ffd166'); }
+    if (absorbed > 0 && lost === 0 && !headSaved && G.snake.length) { const hd = G.snake[0]; addFloater((hd.x + 0.5) * CELL, hd.y * CELL - 8, '老兵变新兵', '#ffd166'); }
     if (G.runLog && (lost > 0 || blocked > 0)) {
       const key = src || 'other';
       G.runLog.stats.damage[key] = (G.runLog.stats.damage[key] || 0) + lost;
@@ -3072,10 +3088,29 @@
     const occupied = (G.prison ? 1 : 0);
     return Math.max(0, Math.min(hostageCap(), MAX_BENEFICIAL + arenaKillBonus6() - occupied)); // 无尽模式每击败 6 个 Boss 名额同步 +1
   }
+  // 已完成的章节数：用于「每完成一章，下一章的塔的刷新速度提升」
+  //  · 冒险模式（连续章节，按顺序推进）：当前章节之前的所有章节均已通关 → 已完成章节数 = 当前章节序号（0 起：第一章 0、第二章 1…第五章 4）
+  //  · 章节模式（单独挑战某一节）：按章节记录统计「上下篇都已通关」的章节数
+  function completedChaptersCount() {
+    if (G.mode === 'level' || !(G.chapterIdx >= 0)) return 0;
+    if (G.advRun) return Math.max(0, chapterGroupNo());
+    try {
+      const cs = chapterLoad();
+      let c = 0;
+      for (let g = 0; g < CHAPTERS.length; g++) {
+        const a = cs.list[g * CHAPTER_SUB_COUNT], b = cs.list[g * CHAPTER_SUB_COUNT + 1];
+        if (a && a.cleared && b && b.cleared) c++;
+      }
+      return Math.max(0, Math.min(CHAPTERS.length, c));
+    } catch (e) { return 0; }
+  }
+  const CHAPTER_TOWER_SPEED_STEP = 0.2; // 每完成一章：下一章塔的刷新速度 +20%（刷新间隔 ÷ (1 + 0.2 × 已完成章节数)）
   function enemyInterval() {
     if (G.mode === 'level' && G.level === 4) return 14000 + Math.random() * 4000; // 第 4 关：塔刷新大幅放慢（约 14~18 秒 1 座，且最多 1 座）
     if (G.mode === 'level' && G.level === 3) return 7000 + Math.random() * 2000; // 第 3 关：塔刷新稍快
-    return G.bossSpawned ? BOSS_ENEMY_INTERVAL : 10500;
+    const base = G.bossSpawned ? BOSS_ENEMY_INTERVAL : 10500;
+    const done = completedChaptersCount();
+    return done > 0 ? Math.max(2500, Math.round(base / (1 + CHAPTER_TOWER_SPEED_STEP * done))) : base;
   }
   // 动态：部队越多，巡逻兵刷新越快（每多 1 名士兵间隔 −2%，最多 −55%）
   function roamerInterval() {
@@ -3773,15 +3808,15 @@
     const pr = G.prison;
     G.prison = null;
     const cx = (pr.x + ENEMY_SIZE / 2) * CELL, cy = (pr.y + ENEMY_SIZE / 2) * CELL;
-    // 3 名人质加入部队（排到队尾附近的空位上，各占一格）
-    addSoldiersToTail(3);
-    G.rescued += 3;
-    heroRescueHook(3); // 指挥官：解救的人质同样计入“每 4 个额外发现 1 个特殊人质”
+    // 3 名人质加入部队（排到队尾附近的空位上，各占一格；部队数不会超过 30）
+    const prAdded = addSoldiersToTail(3);
+    G.rescued += prAdded;
+    if (prAdded > 0) heroRescueHook(prAdded); // 指挥官：解救的人质同样计入“每 4 个额外发现 1 个特殊人质”
     addScore(30);
     burstAt(cx, cy, ['#ffd166', '#9fd0ff', '#ffffff', '#ffb020'], 30, 1.25);
     burstCell(nx, ny, ['#ffd166', '#ffb020', '#fff1c2'], 12, 0.9);
     G.shake = Math.max(G.shake, 6);
-    addFloater(cx, cy - 14, '攻破监狱! +3 兵', '#ffd166');
+    addFloater(cx, cy - 14, prAdded > 0 ? ('攻破监狱! +' + prAdded + ' 兵') : '攻破监狱! 部队数已达上限', '#ffd166');
     sfx('double');
     updateHUD();
   }
@@ -3884,7 +3919,7 @@
   // 猎犬怪出现概率：阶段 1 不出；阶段 2 为 25%；阶段 3 起为 50%
   function houndSpawnChance() {
     if (isForest12()) return FOREST12_HOUND_CHANCE; // 第一章下篇：猎犬比例更低
-    if (chapterGroupNo() >= 3) return 0.5;          // 第四章「森林夜战」：猎犬占巡逻兵刷新比例的 50%
+    if (chapterGroupNo() >= 3) return 0.75;         // 第四章「森林夜战」起：猎犬占巡逻兵刷新比例的 75%（提高：50% → 75%）
     const ph = gamePhase();
     if (ph <= 0) return 0;
     return ph === 1 ? HOUND_SPAWN_CHANCE_P2 : HOUND_SPAWN_CHANCE;
@@ -4737,8 +4772,8 @@
         const a = advNew();
         a.stage = Math.max(0, Math.min(SUBS.length - 1, v.stage | 0));
         a.lives = Math.max(0, Math.min(ADV_LIVES_MAX, (v.lives == null ? ADV_LIVES_MAX : v.lives) | 0));
-        a.squad = Math.max(0, v.squad | 0);
-        a.vets = Math.max(0, Math.min(a.squad, v.vets | 0)); // 其中有多少名老兵（从队首开始）
+        a.squad = Math.max(0, Math.min(SQUAD_POWER_CAP, v.squad | 0)); // 部队数不会超过 30
+        a.vets = Math.max(0, Math.min(a.squad, v.vets | 0, Math.max(0, SQUAD_POWER_CAP - a.squad))); // 其中有多少名老兵（从队首开始；总部队数不超过 30）
         a.cleared = !!v.cleared;
         a.kills = Math.max(0, v.kills | 0); a.rescued = Math.max(0, v.rescued | 0); a.score = Math.max(0, v.score | 0);
         a.deaths = Math.max(0, v.deaths | 0); a.bossKills = Math.max(0, v.bossKills | 0);
@@ -4912,6 +4947,8 @@
     n = Math.max(0, n | 0);
     const tail = G.snake[G.snake.length - 1];
     if (!tail || n <= 0) return 0;
+    n = Math.min(n, Math.max(0, SQUAD_POWER_CAP - squadPower())); // 部队数不会超过 30
+    if (n <= 0) return 0;
     // 新士兵优先排到队尾附近的空位上（每名新兵各占一格），不再全部堆叠在尾兵这一格
     const spots = findFreeCellsNear(tail.x, tail.y, n);
     for (let k = 0; k < n; k++) {
@@ -4941,8 +4978,8 @@
       return true;
     }
     if (id === 'squad4') {
-      addSoldiersToTail(4);
-      addFloater(hp.x, hp.y - 22, '🪖 部队数 +4！', '#9dffe6');
+      const added4 = addSoldiersToTail(4);
+      addFloater(hp.x, hp.y - 22, added4 > 0 ? ('🪖 部队数 +' + added4 + '！') : ('🪖 部队数已达上限 ' + SQUAD_POWER_CAP + '！'), '#9dffe6');
       burstAt(hp.x, hp.y, ['#ffd166', '#9dffe6', '#ffffff'], 18, 1.0);
     } else if (id === 'life1') {
       a.lives = Math.min(ADV_LIVES_MAX, (a.lives || 0) + 1);
@@ -4952,9 +4989,9 @@
       a.u = a.u || {};
       a.u.vetAll = true;
       let upN = 0;
-      for (const s of G.snake) { if (!s.vet) upN++; s.vet = true; s.hp = 2; }
+      for (const s of G.snake) { if (makeVeteran(s)) upN++; } // 部队数不会超过 30
       burstAt(hp.x, hp.y, ['#ffd43b', '#fff3b0', '#ffb020', '#ffffff'], 22, 1.1);
-      addFloater(hp.x, hp.y - 22, upN > 0 ? ('💂 全员升级为老兵 ×' + upN + '!') : '全员已是老兵!', '#ffd43b');
+      addFloater(hp.x, hp.y - 22, upN > 0 ? ('💂 升级为老兵 ×' + upN + '!') : (squadPower() >= SQUAD_POWER_CAP ? ('部队数已达上限 ' + SQUAD_POWER_CAP + '!') : '全员已是老兵!'), '#ffd43b');
     } else if (BOOST_META[id]) {
       a.b = a.b || {};
       const nlv = Math.min(boostMaxLv(id), (a.b[id] | 0) + 1);
@@ -5114,9 +5151,10 @@
     if (!G.advRun || G.mode === 'level') return;
     const n = boostTowerHostageN();
     if (n <= 0) return;
-    if (addSoldiersToTail(n) > 0) {
-      G.rescued += n;
-      addFloater(x, y - 28, '🧍 击败塔获得 ' + n + ' 人质!', '#ffd166');
+    const addedTK = addSoldiersToTail(n);
+    if (addedTK > 0) {
+      G.rescued += addedTK;
+      addFloater(x, y - 28, '🧍 击败塔获得 ' + addedTK + ' 人质!', '#ffd166');
       burstAt(x, y, ['#ffd166', '#9fffe0', '#ffffff'], 12, 1.0);
       updateHUD();
     }
@@ -5129,9 +5167,10 @@
     if (a.rescueAcc >= 5) {
       a.rescueAcc -= 5;
       const n = boostRescuePlusN();
-      if (n > 0 && addSoldiersToTail(n) > 0) {
-        G.rescued += n;
-        addFloater(fx, fy - 30, '🧍 人质号召：额外 +' + n + ' 人质', '#9dffe6');
+      const addedRP = n > 0 ? addSoldiersToTail(n) : 0;
+      if (addedRP > 0) {
+        G.rescued += addedRP;
+        addFloater(fx, fy - 30, '🧍 人质号召：额外 +' + addedRP + ' 人质', '#9dffe6');
         burstAt(fx, fy, ['#ffd166', '#9dffe6', '#ffffff'], 14, 1.0);
       }
     }
@@ -7410,13 +7449,13 @@
     return out;
   }
   // ---- 堡垒形态参数（tier 1 = 初始堡垒；tier 2 = 2000 分出现的更强形态） ----
-  function bossSkillGap(b) { if (b.mini) return 5200; if (isForest12()) return FOREST12_BOSS_SKILL_GAP; return b.tier === 2 ? BOSS_T2_SKILL_GAP : BOSS_SKILL_GAP; }
-  function bossArmorEvery(b) { if (b.mini) return 9999; return b.tier === 2 ? BOSS_T2_ARMOR_ATTACKS : BOSS_ARMOR_ATTACKS; }
-  function bossGunShots(b) { if (b.mini) return 4; return b.tier === 2 ? BOSS_T2_GUN_SHOTS : BOSS_GUN_SHOTS; }
-  function bossGunSpread(b) { if (b.mini) return 0.9; return b.tier === 2 ? BOSS_T2_GUN_SPREAD : BOSS_GUN_SPREAD; }
-  function bossGunSpeed(b) { if (b.mini) return 6.2; return b.tier === 2 ? BOSS_T2_GUN_SPEED : BOSS_GUN_SPEED; }
-  function bossBurstGap(b) { if (b.mini) return 140; return b.tier === 2 ? BOSS_T2_BURST_GAP : BOSS_BURST_GAP; }
-  function bossShellRadius(b) { if (b.mini) return 44; return b.tier === 2 ? BOSS_T2_SHELL_RADIUS : BOSS_SHELL_RADIUS; }
+  function bossSkillGap(b) { if (b.mini) return 5200; if (isForest12()) return FOREST12_BOSS_SKILL_GAP; if (isNightChapterBoss()) return b.tier === 2 ? NIGHT_BOSS_T2_SKILL_GAP : NIGHT_BOSS_SKILL_GAP; return b.tier === 2 ? BOSS_T2_SKILL_GAP : BOSS_SKILL_GAP; }
+  function bossArmorEvery(b) { if (b.mini) return 9999; if (isNightChapterBoss()) return b.tier === 2 ? NIGHT_BOSS_T2_ARMOR_ATTACKS : NIGHT_BOSS_ARMOR_ATTACKS; return b.tier === 2 ? BOSS_T2_ARMOR_ATTACKS : BOSS_ARMOR_ATTACKS; }
+  function bossGunShots(b) { if (b.mini) return 4; if (isNightChapterBoss()) return b.tier === 2 ? NIGHT_BOSS_T2_GUN_SHOTS : NIGHT_BOSS_GUN_SHOTS; return b.tier === 2 ? BOSS_T2_GUN_SHOTS : BOSS_GUN_SHOTS; }
+  function bossGunSpread(b) { if (b.mini) return 0.9; if (isNightChapterBoss()) return b.tier === 2 ? NIGHT_BOSS_T2_GUN_SPREAD : NIGHT_BOSS_GUN_SPREAD; return b.tier === 2 ? BOSS_T2_GUN_SPREAD : BOSS_GUN_SPREAD; }
+  function bossGunSpeed(b) { if (b.mini) return 6.2; if (isNightChapterBoss()) return b.tier === 2 ? NIGHT_BOSS_T2_GUN_SPEED : NIGHT_BOSS_GUN_SPEED; return b.tier === 2 ? BOSS_T2_GUN_SPEED : BOSS_GUN_SPEED; }
+  function bossBurstGap(b) { if (b.mini) return 140; if (isNightChapterBoss()) return b.tier === 2 ? NIGHT_BOSS_T2_BURST_GAP : NIGHT_BOSS_BURST_GAP; return b.tier === 2 ? BOSS_T2_BURST_GAP : BOSS_BURST_GAP; }
+  function bossShellRadius(b) { if (b.mini) return 44; if (isNightChapterBoss()) return b.tier === 2 ? NIGHT_BOSS_T2_SHELL_RADIUS : NIGHT_BOSS_SHELL_RADIUS; return b.tier === 2 ? BOSS_T2_SHELL_RADIUS : BOSS_SHELL_RADIUS; }
   function scheduleNextBossSkill(b) {
     b.skill = b.skill === 'gun' ? 'shell' : 'gun';
     b.skillTimer = bossSkillGap(b);
@@ -7614,6 +7653,16 @@
       }
       // 更强形态：再多 1 发（身后 5 格）
       if (b.tier === 2) add(head.x - G.dir.x * 5, head.y - G.dir.y * 5);
+      // 第四章「森林夜战」Boss 强化：再多 1 发随机落点炮击
+      if (isNightChapterBoss()) {
+        for (let tries = 0; tries < 8; tries++) {
+          const ang2 = Math.random() * Math.PI * 2;
+          const dist2 = 3 + Math.random() * 4;
+          const before2 = targets.length;
+          add(Math.round(head.x + Math.cos(ang2) * dist2), Math.round(head.y + Math.sin(ang2) * dist2));
+          if (targets.length > before2) break;
+        }
+      }
     }
     const rad = bossShellRadius(b);
     for (const t of targets) {
@@ -8764,11 +8813,11 @@
     if (G.snake.length) {
       let vic;
       const nextVic = G.snake.length > 1 ? G.snake[1] : G.snake[0];
-      if (nextVic && nextVic.vet && (nextVic.hp || 2) > 1) {
-        // 老兵有 2 点生命：第一次冲锋只扣 1 点生命，士兵留在原位不退场（下一次冲锋才会阵亡）
-        nextVic.hp = (nextVic.hp || 2) - 1;
+      if (nextVic && nextVic.vet) {
+        // 老兵受到 1 点伤害后变回新兵：士兵留在原位不退场（下一次冲锋才会阵亡）
+        nextVic.vet = false; nextVic.hp = undefined;
         vic = nextVic;
-        addFloater((vic.x + 0.5) * CELL, vic.y * CELL - 12, '老兵 −1 命', '#ffd166');
+        addFloater((vic.x + 0.5) * CELL, vic.y * CELL - 12, '老兵变新兵', '#ffd166');
       } else if (G.snake.length > 1) {
         vic = G.snake[1];
         // 后面的士兵依次向前补位一格（从队尾往前搬，避免覆盖）
@@ -8890,16 +8939,16 @@
       } else {
         // 撞墙：不立即死亡 —— 每次撞墙损失 1 名部队（队尾减员），持续撞墙会一直 −1 直到部队为 0 才覆没；及时转向离开即可止损
         const tailW = G.snake[G.snake.length - 1];
-        const absorbW = !!(tailW && tailW.vet && (tailW.hp || 2) > 1);
+        const absorbW = !!(tailW && tailW.vet);
         if (G.snake.length <= 1 && !absorbW) {
           die('wall', head.x, head.y);
           return;
         }
-        const wLost = hitTailOnce() ? 1 : 0; // 老兵有 2 点生命：第一次撞墙只掉 1 点生命
+        const wLost = hitTailOnce() ? 1 : 0; // 老兵受到 1 点伤害后变回新兵
         for (const s of G.snake) { s.px = s.x; s.py = s.y; }
         G.shake = Math.max(G.shake, 6);
         burstCell(head.x, head.y, ['#ffd166', '#ff8f6a', '#ffffff'], 10, 0.8);
-        addFloater((head.x + 0.5) * CELL + G.dir.x * 12, (head.y + 0.5) * CELL + G.dir.y * 12, wLost ? '−1 兵 撞墙!' : '老兵 −1 命', wLost ? '#ff9a8f' : '#ffd166');
+        addFloater((head.x + 0.5) * CELL + G.dir.x * 12, (head.y + 0.5) * CELL + G.dir.y * 12, wLost ? '−1 兵 撞墙!' : '老兵变新兵', wLost ? '#ff9a8f' : '#ffd166');
         if (wLost) level1HostageLoss(1, true);
         if (G.runLog) {
           G.runLog.stats.damage.wall = (G.runLog.stats.damage.wall || 0) + wLost;
@@ -8924,13 +8973,13 @@
         sfx('bounce');
       } else {
         const tailC = G.snake[G.snake.length - 1];
-        const absorbC = !!(tailC && tailC.vet && (tailC.hp || 2) > 1);
+        const absorbC = !!(tailC && tailC.vet);
         if (G.snake.length <= 1 && !absorbC) { die('cactus', nx, ny); return; }
-        const cLost = hitTailOnce() ? 1 : 0; // 老兵有 2 点生命：第一次撞上只掉 1 点生命
+        const cLost = hitTailOnce() ? 1 : 0; // 老兵受到 1 点伤害后变回新兵
         for (const s of G.snake) { s.px = s.x; s.py = s.y; }
         G.shake = Math.max(G.shake, 6);
         burstCell(nx, ny, ['#7fae4a', '#c9e08a', '#ffd166', '#ffffff'], 12, 0.95);
-        addFloater((nx + 0.5) * CELL, ny * CELL + 4, cLost ? '−1 兵 撞上仙人掌!' : '老兵 −1 命', cLost ? '#ffb27a' : '#ffd166');
+        addFloater((nx + 0.5) * CELL, ny * CELL + 4, cLost ? '−1 兵 撞上仙人掌!' : '老兵变新兵', cLost ? '#ffb27a' : '#ffd166');
         if (cLost) level1HostageLoss(1, true);
         if (G.runLog) {
           G.runLog.stats.damage.cactus = (G.runLog.stats.damage.cactus || 0) + cLost;
@@ -8959,13 +9008,13 @@
         const ruinDestroyed = rr ? damageRuin(rr, 1) : false;
         if (!ruinDestroyed) {
           const tailR = G.snake[G.snake.length - 1];
-          const absorbR = !!(tailR && tailR.vet && (tailR.hp || 2) > 1);
+          const absorbR = !!(tailR && tailR.vet);
           if (G.snake.length <= 1 && !absorbR) { die('wall', nx, ny); return; }
-          const rLost = hitTailOnce() ? 1 : 0; // 老兵有 2 点生命：第一次撞上只掉 1 点生命
+          const rLost = hitTailOnce() ? 1 : 0; // 老兵受到 1 点伤害后变回新兵
           for (const s of G.snake) { s.px = s.x; s.py = s.y; }
           G.shake = Math.max(G.shake, 6);
           burstCell(nx, ny, ['#c9c2b6', '#8d877c', '#ffd166', '#ffffff'], 12, 0.95);
-          addFloater((nx + 0.5) * CELL, ny * CELL + 4, rLost ? '−1 兵 废墟受损!' : '老兵 −1 命 · 废墟受损!', rLost ? '#ffb27a' : '#ffd166');
+          addFloater((nx + 0.5) * CELL, ny * CELL + 4, rLost ? '−1 兵 废墟受损!' : '老兵变新兵 · 废墟受损!', rLost ? '#ffb27a' : '#ffd166');
           if (rLost) level1HostageLoss(1, true);
           if (G.runLog) {
             G.runLog.stats.damage.ruin = (G.runLog.stats.damage.ruin || 0) + rLost;
@@ -9048,14 +9097,14 @@
     if (selfHit >= 0) {
       const hitS = G.snake[selfHit];
       let sLost = 1;
-      if (hitS && hitS.vet && (hitS.hp || 2) > 1) {
-        hitS.hp = (hitS.hp || 2) - 1; sLost = 0; // 老兵有 2 点生命：第一次被撞只掉 1 点生命，士兵留在原位，蛇头被挡住这一步
+      if (hitS && hitS.vet) {
+        hitS.vet = false; hitS.hp = undefined; sLost = 0; // 老兵受到 1 点伤害后变回新兵：士兵留在原位，蛇头被挡住这一步
       } else {
         G.snake.splice(selfHit, 1); // 移出被撞的自己人
       }
       G.shake = Math.max(G.shake, 6);
       burstCell(nx, ny, ['#ffd166', '#ff8f6a', '#ffffff'], 12, 0.9);
-      addFloater((nx + 0.5) * CELL, ny * CELL + 6, sLost ? '−1 兵 撞到自己人!' : '老兵 −1 命', sLost ? '#ff9a8f' : '#ffd166');
+      addFloater((nx + 0.5) * CELL, ny * CELL + 6, sLost ? '−1 兵 撞到自己人!' : '老兵变新兵', sLost ? '#ff9a8f' : '#ffd166');
       if (G.runLog) {
         G.runLog.stats.damage.self = (G.runLog.stats.damage.self || 0) + sLost;
         runLogEvent('damage', { src: 'self', lost: sLost, blocked: 0, squad: G.snake.length });
@@ -9123,9 +9172,9 @@
         // 升级人质（原 ×2 人质）：不新增士兵，把当前部队全部升级为老兵（老兵 2 点生命、拾枪 2 发、计 2 个部队）
         G.snake.pop(); // 抵消这次的生长：不额外增加士兵
         let upN = 0;
-        for (const s of G.snake) { if (!s.vet) upN++; s.vet = true; s.hp = 2; }
+        for (const s of G.snake) { if (makeVeteran(s)) upN++; } // 部队数不会超过 30：达到上限后其余士兵保持新兵
         burstCell(nx, ny, ['#ffd43b', '#fff3b0', '#ffb020'], 18, 1.0);
-        addFloater(fx, fy, upN > 0 ? `全员升级为老兵 ×${upN}!` : '全员已是老兵!', '#ffd43b');
+        addFloater(fx, fy, upN > 0 ? `升级为老兵 ×${upN}!` : (squadPower() >= SQUAD_POWER_CAP ? '部队数已达上限 ' + SQUAD_POWER_CAP : '全员已是老兵!'), '#ffd43b');
         sfx('double');
       } else if (htype === 'engineer') {
         // 工程师（形象保持蓝安全帽工程人质）：墙壁暂时变弹性，期间地雷变成可拆除的
@@ -9161,7 +9210,7 @@
         sfx('rocketPick'); // 获得火箭筒：呼啸 + 上行号角
         voiceSay('Rocket launcher!', 1.12, 1.12); // 配音播报
       } else if (htype === 'ironhead') {
-        // 铁头：按当前兵力（部队有效人数，老兵计 2）获得等量的格挡次数（每抵挡 1 点伤害消耗 1 次即失效；限时 30 秒，到期清零）
+        // 铁头：按当前兵力（部队有效人数，老兵计 2）获得等量的格挡次数（每抵挡 1 点伤害消耗 1 次即失效；限时 15 秒，到期清零）
         G.blocks = squadPower();
         G.blocksMs = IRONHEAD_MS; // 铁头限时：从获得格挡起开始计时
         burstCell(nx, ny, ['#dbe8ff', '#9fd0ff', '#ffffff'], 14, 0.9);
@@ -9175,7 +9224,7 @@
       // 部队有效人数超过 15：拯救人质不再新增士兵 → 取消本次新增，改为从队首开始把一名士兵升级为老兵（升级人质 / 狙击枪人质除外）
       if (overCap && htype !== 'double' && htype !== 'gunner') {
         G.snake.pop(); // 取消这次新增的士兵
-        if (upgradeFirstSoldier()) addFloater(fx, fy - 14, '⭐ 老兵 +1', '#ffd43b');
+        if (upgradeFirstSoldier()) addFloater(fx, fy - 14, '⭐ 老兵 +1', '#ffd43b'); // 部队数达到上限 30 后 makeVeteran 会拒绝升级
       }
       // 能力「人质号召」：每营救 5 个人质额外获得 N 个人质
       if (G.advRun) advOnRescueForBoost(fx, fy);
@@ -9263,13 +9312,13 @@
       } else if (squadPower() > ro.hp) {
         const pts = roamerScore(ro);
         G.roamers.splice(G.roamers.indexOf(ro), 1);
-        const roLost = hitTailOnce() ? 1 : 0; // 老兵有 2 点生命：第一次只掉 1 点生命
+        const roLost = hitTailOnce() ? 1 : 0; // 老兵受到 1 点伤害后变回新兵
         if (roLost) level1HostageLoss(1, true); // 第 1 关：撞掉巡逻兵损失 1 名士兵 → 人质计数同步减少
         registerKill();
         addScore(pts, { noXp: !!ro.noXp });
         G.shake = Math.max(G.shake, 6);
         burstCell(nx, ny, ['#ff5a36', '#ffb703', '#fff3b0', '#ff8f8f'], 18, 1.1);
-        addFloater((nx + 0.5) * CELL, ny * CELL + 6, (roLost ? '−1 兵  +' : '老兵 −1 命  +') + pts, '#ffd166');
+        addFloater((nx + 0.5) * CELL, ny * CELL + 6, (roLost ? '−1 兵  +' : '老兵变新兵  +') + pts, '#ffd166');
         runLogEvent('kill', { target: ro.kind || 'roamer', method: 'ram', squad: G.snake.length, score: G.score });
         sfx('kill');
         updateHUD();
@@ -19036,9 +19085,9 @@
             <span><i class="dot slow"></i>减速人质：限时减速所有敌人与敌方子弹（敌方单位、炮塔射速、堡垒/蝎王技能、敌方子弹全部变慢，我方不受影响；初始约 3.5 秒、幅度 ×1.10，金币养成可提升幅度与时长）+ 永久减速 1 档（自身每档 +10%）</span>
             <span><i class="dot double"></i>升级人质：不新增士兵，把当前部队全部升级为老兵（老兵 2 点生命、拾枪 2 发、计 2 个部队）</span>
             <span><i class="dot engineer"></i>工程师：弹性墙 9 秒（撞墙转向 + 可拆雷 +30）；在<b>火焰山地图</b>里吃掉工程师会同时获得弹性墙与防火服：一段时间内无视岩浆池 / 岩浆海 / 火海等火焰地形</span>
-            <span><i class="dot gunner"></i>狙击枪（道具·限时 12 秒）：不占兵力、不加兵；全军持枪，每人从自己头上发 1 弹（≤部队数），钢板可挡；持枪状态限时 20 秒，到期后剩余子弹清零</span>
+            <span><i class="dot gunner"></i>狙击枪（道具·限时 12 秒）：不占兵力、不加兵；全军持枪，每人从自己头上发 1 弹（≤部队数），钢板可挡；持枪状态限时 10 秒，到期后剩余子弹清零</span>
             <span><i class="dot rocket"></i>火箭筒（道具·限时 12 秒）：不占兵力、不加兵；存 1 发，靠近 3×3 及以上敌人 5 格内自动发射 −4 血</span>
-            <span><i class="dot ironhead"></i>铁头：按当前兵力获得等量格挡（挡 1 次即失效；只能抵挡 1 点伤害，伤害大于 1 时无法抵挡；限时 30 秒，到期后剩余格挡清零）</span>
+            <span><i class="dot ironhead"></i>铁头：按当前兵力获得等量格挡（挡 1 次即失效；只能抵挡 1 点伤害，伤害大于 1 时无法抵挡（炸药包除外，可完全被铁头抵挡）；不能抵挡火焰伤害；限时 15 秒，到期后剩余格挡清零）</span>
             <span><i class="dot bush"></i>草丛（丛林）：里面的东西看不见；沙漠仙人掌：像墙一样阻挡，撞上持续 −1 兵，可被炸药包炸毁；沙漠会间歇刮起局部沙尘暴（区域内能见度约 36%）；火山会间歇喷发岩浆（每波随机 1~3 块小区域；先预警再喷发，踩上去持续扣兵），火山分上下篇：上篇战场上下最外围会被岩浆海随分数向内淹没（0~3 格，Boss 出现时涨满 3 格）；下篇继承上篇进度（上下已淹 3 格），左右最外围随分数淹没 0~2 格；被吞噬的区域不再喷发岩浆；火山关卡里少量巡逻兵是<b>着火的巡逻兵</b>（死亡时小范围爆炸，波及我方 −1 兵），少量塔是 3×3 <b>火炮塔</b>（间歇发射小火箭炮弹：落地爆炸造成 2 点伤害，不再留下岩浆地形）；下篇不出现猎犬，全部是巡逻兵；Boss 是<b>喷火堡垒</b>（技能 1：朝我方方向持续喷火并缓慢顺/逆时针转动；技能 2：持续对地图上随机位置无差别炮击，炮弹沿抛物线弹道落下）</span>
             <span><i class="dot prison"></i>监狱（小概率 · 我方 3×3 · 占人质名额不占塔名额）：碰到解救 3 名人质 +3 兵 +30 分</span>
             <span><i class="dot bomb"></i>炸药包（道具·限时 12 秒）：失去一半部队（可格挡），大范围敌人 −5 血，并炸毁范围内地雷/人质/监狱</span>
@@ -19047,7 +19096,7 @@
             <span><i class="dot roamer"></i>巡逻兵（1×1 敌人这一类）：红盔巡逻兵 1 格 1 血 · 会移动追击；击败堡垒 1 后还会刷出更快的猎犬怪（+30）；场上无堡垒且部队 ≥ 8 时会低频率额外来一波「巡逻增援」（每阶段最多 2 次，阶段 1 只有普通巡逻兵）</span>
             <span><i class="dot boss"></i>堡垒：月光森林章节 600 分刷新（第一只 15 血、强化形态 25 血）；其他地图 600 分刷新（第一只 20 血、强化形态 30 血）；4×4 · 刷新前先全屏警报；击败后再获得 600+100×轮次 分刷新下一轮；3 血及以下释放技能不再扣血；装甲抵挡值 4 点/面</span>
             <span><i class="dot bullet"></i>子弹命中 −1 兵 · <i class="dot mine"></i>地雷 ≤ 3 颗</span>`;
-  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“普通兵每人 1 发、老兵每人 2 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡，持枪状态限时 20 秒（草丛里的目标看不见，无法锁定）<br><b>老兵</b>：部队有效人数（老兵计 2）超过 15 后，拯救人质不再新增士兵，而是从第一名士兵（队首）开始把一名士兵升级为老兵——老兵有 2 点生命（受到 2 点伤害才阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队；原 ×2 人质变为「升级人质」：把当前部队全部变成老兵<br>铁头：吃下时按当前兵力（部队有效人数）获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力（限时 30 秒；伤害大于 1 时铁头无法抵挡）；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>出战英雄：战狼</b>（红头带怒脸，默认且唯一的出战英雄，已去掉选角色系统）。战狼：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「战狼·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）。<b>副官</b>：玩家升到 6 / 12 / 18 级时，升级三选一里必有一张随机的「副官」选项卡（从还没获得的英雄里随机一位，图标为英雄形象，选中即直接获得其能力，不再弹出二级选择窗；本次冒险内永久生效）：指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（升级人质 / 工程师 / 铁头 / 减速 轮换不重复）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，3 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：每 3 秒自动锁定距离最近的敌人（塔 / 巡逻兵 / Boss），对其造成 1 点伤害。每位英雄的副官只能获得一次（已获得的不再出现），三名副官都获得后不再出现副官选项<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷升级人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷<br><b>第四章 · 森林夜战</b>：怪物与常规关卡相同（塔 / 巡逻兵 / 猎犬 / 堡垒）；战场进入<b>黑暗迷雾</b>，只能看见队首周围 4 格；开局先打一颗照明弹持续 5 秒，结束后每 12 秒打一颗持续 4 秒（照明期间全图可见）；已在战场上探明（激活）的地雷在迷雾中会显示红色危险标记；本章巡逻兵数量上限 +1，猎犬占巡逻兵刷新比例的 50%；迷雾中看不见的敌人无法被狙击枪 / 火箭筒锁定（照明弹亮起后恢复）；每颗照明弹的<b>最后 3 秒</b>视野会从全图平滑缩小回周围的 4 格（不会突然变黑）；本章全章都有猎犬（占巡逻兵刷新比例 50%），部分塔会换成 3×3 <b>火炮塔</b>（小火箭炮弹）；巡逻兵数量上限与人质数量上限都比第三章多 1 个；Boss 血量 25（下篇强化形态 35）`;
+  const HELP_TEXT_HTML = `<b>敌人分类与阶段</b>：1×1 的敌人统称<b>巡逻兵</b>（红盔巡逻兵、猎犬怪）；3×3 的敌人统称<b>塔</b>；堡垒是 4×4。阶段 1＝开局→堡垒 1 死亡；阶段 2＝堡垒 1 死亡→堡垒 2 死亡；阶段 3＝堡垒 2 死亡之后，以此类推<br>强攻需兵力 &gt; 耗兵数（+50 分）；撞装甲面按该面剩余装甲抵挡值额外耗兵（最多 +3，已打碎的护甲不额外耗兵）；巡逻兵 −1 兵 +20 分；3×3 塔：有护甲的塔固定 2 血（护甲最少 2 面、随机 2~3 面），无护甲的塔第一章（月光森林）固定 3 血、其他章节 2~3 血（击败 Boss 后 +1）；第一章只有 1-2 下篇的塔带护甲，第二章起（黄沙荒漠 / 熔岩火山）无护甲塔与有护甲塔都会出现（每次刷塔约 45% 概率带甲）；<b>装甲抵挡值</b>：普通塔每面装甲 3 点、堡垒每面装甲 4 点，装甲上直接显示剩余数字；子弹打在装甲上每次 −1（子弹被挡下、不掉血），降到 0 时该面装甲破碎；抵挡值 ≤ 50% 时变成有裂痕的装甲；3×3 刷新区会独立小概率刷出我方 3×3【监狱】（占用我方有利名额，不占塔名额），碰到解救 3 名人质（+3 兵 +30 分）<br>我方有利的东西（人质含特殊人质 / 监狱）场上最多同时 4 个；道具独立刷新（与人质名额无关），最多同时 2 个<br>工程师期间撞地雷＝拆除（+30 分并移除）；狙击枪按“普通兵每人 1 发、老兵每人 2 发”获得子弹（不占兵力），0.48 秒/发，命中钢板会被抵挡，持枪状态限时 10 秒（草丛里的目标看不见，无法锁定）<br><b>老兵</b>：部队有效人数（老兵计 2）超过 15 后，拯救人质不再新增士兵，而是从第一名士兵（队首）开始把一名士兵升级为老兵——老兵有 2 点生命（受到 2 点伤害才阵亡）、拾取狙击枪后每人 2 颗子弹、计算部队数时算 2 个部队；原 ×2 人质变为「升级人质」：把当前部队全部变成老兵<br>铁头：吃下时按当前兵力（部队有效人数）获得等量格挡，每次挡 1 点伤害即失效，且不超过当前兵力（限时 15 秒；伤害大于 1 时铁头无法抵挡（炸药包除外），不能抵挡火焰伤害）；草丛遮住里面的所有东西（包括你自己）<br>道具类（炸药包 / 狙击枪 / 火箭筒 统一为一类「道具」，均限时存在约 12 秒、带倒计时环、场上最多同时 2 个（约 7.5~11.5 秒 1 个），与人质刷新互不影响、都不占兵力）：炸药包拾取时自己失去一半部队（可被铁头格挡），冲击波范围 7.8 格（比原来大 30%）使范围内敌人全部 −5 血，并炸毁范围内的地雷、人质与监狱（爆炸带顿帧/闪光/强震屏）；火箭筒最多存 1 发，拿到后头顶有火箭标识并预览触发范围，靠近塔/堡垒 5 格内自动发射、爆炸 −4 血（命中带火球/顿帧/闪光）<br><b>章节与连战</b>：每章分上篇 / 下篇两节，下篇视为「原来一整章的第二阶段」——开局即处于击败 Boss1 之后的状态（第 2 阶段：塔血 +1、地雷上限 +1、猎犬怪等阶段规则生效、得分效率 ×1.2，Boss2 刷新门槛为 700 分），因此下篇的 Boss 直接以该章节的强化形态（boss2）登场：月光森林 25 血、黄沙荒漠狂暴蝎王 30 血、熔岩火山 30 血；上篇的 Boss 为 boss1（15 / 20 / 20 血）。一章的上篇和下篇都通关后解锁该章的「⚔ 连战」：同一局从第 1 阶段开打，击败 Boss1 后不结算、直接进入下篇（第 2 阶段），再击败 Boss2 即全章通关。<br>堡垒（月光森林章节：第一只 15 血、强化形态 25 血；其他地图：20 血 / 30 血）：刷新前先播放<b>全屏警报</b>（倒计时 + 中心落点预告），警报结束后才在中心刷新；每次施放技能：血量高于 3 时自损 1 血（<b>3 血及以下释放技能不再扣血</b>），并额外刷 1 个人质（受 4 个名额限制），每攻击 4 次随机 1 面获得护甲；扫射/炮击后朝向你的半边护甲失效 4 秒；剩余血量 ≤ 25% 时进入力竭状态（冒烟、闪烁变暗）；击败堡垒后，<b>再获得 600 + 100 × 轮次 分</b>时刷新下一轮更强形态（强化形态：月光森林 25 血，其他地图 30 血；9 连发更宽更快、5 发更大炮弹、每 3 次攻击 1 层护甲）<br>每次击败堡垒：<b>得分效率 +20%（×1.2）</b>并强化敌军：塔血量 +1，巡逻兵更多（并开始刷出移动更快的猎犬怪 +30 分），地雷上限 +1<br><b>出战英雄：战狼</b>（红头带怒脸，默认且唯一的出战英雄，已去掉选角色系统）。战狼：只会攻击朝向（行进方向）前方 ${RAMBO_ARC_DEG}° 扇形范围内的巡逻兵/猎犬——头部接近（约 1.8 格内）自动挥刀刺杀并造成 1 点伤害（升级三选一拿到「战狼·攻击范围」后扩大到 ${RAMBO_ARC_UPGRADED_DEG}°）；头部撞击 1 血敌人时挥出刀光直接斩杀（无视护甲、不损兵），4 秒内连斩额外加分（第 2 连斩 +15、第 3 连斩 +30……）。<b>副官</b>：玩家升到 6 / 12 / 18 级时，升级三选一里必有一张随机的「副官」选项卡（从还没获得的英雄里随机一位，图标为英雄形象，选中即直接获得其能力，不再弹出二级选择窗；本次冒险内永久生效）：指挥官：每营救 4 个人质额外在地图上发现 1 个特殊人质（升级人质 / 工程师 / 铁头 / 减速 轮换不重复）；爆破鬼才：炸药包刷新更快，拾取时照常失去一半部队（可被铁头格挡），并把炸弹带在身上，3 秒倒计时结束后在身上原地引爆，爆炸本身不伤我方；神枪手：每 3 秒自动锁定距离最近的敌人（塔 / 巡逻兵 / Boss），对其造成 1 点伤害。每位英雄的副官只能获得一次（已获得的不再出现），三名副官都获得后不再出现副官选项<br><b>炮塔射速</b>：常规炮塔首次开火较慢（约 2.2 秒），之后射击间隔随分数平滑加快（每 200 分 −4%，区间 2.8~3.7 秒 → 最低 1.1 秒）；道具独立刷新、最多同时存在 2 个（约 7.5~11.5 秒 1 个，不受人质名额限制）；火焰塔暂时废弃，阶段 2 起依旧刷新常规炮塔。<br><b>巡逻增援波</b>：场上没有堡垒（含堡垒预警）且部队 ≥ 8 人时，约每 18~26 秒检查一次，可能额外刷出一波巡逻兵（阶段 1/2/3 分别 3 / 4 / 5 只）；每个阶段（阶段 1：开局→堡垒 1 死亡；阶段 2：堡垒 1 死亡→堡垒 2 死亡；阶段 3：堡垒 2 死亡之后）最多发生 2 次；阶段 1 只刷普通巡逻兵，阶段 2 约 25%、阶段 3 约 50% 会混入猎犬怪<br>动态难度：兵力 &gt; 20 不再刷升级人质；兵力越多巡逻兵刷新越快，≥15 兵时塔上限 2→3；兵力 ≤6 / ≤3 时人质上限 +1 / +2 并自动补刷<br><b>第四章 · 森林夜战</b>：怪物与常规关卡相同（塔 / 巡逻兵 / 猎犬 / 堡垒）；战场进入<b>黑暗迷雾</b>，只能看见队首周围 4 格；开局先打一颗照明弹持续 5 秒，结束后每 12 秒打一颗持续 4 秒（照明期间全图可见）；已在战场上探明（激活）的地雷在迷雾中会显示红色危险标记；本章巡逻兵数量上限 +1，猎犬占巡逻兵刷新比例的 50%；迷雾中看不见的敌人无法被狙击枪 / 火箭筒锁定（照明弹亮起后恢复）；每颗照明弹的<b>最后 3 秒</b>视野会从全图平滑缩小回周围的 4 格（不会突然变黑）；本章全章都有猎犬（占巡逻兵刷新比例 50%），部分塔会换成 3×3 <b>火炮塔</b>（小火箭炮弹）；巡逻兵数量上限与人质数量上限都比第三章多 1 个；Boss 血量 25（下篇强化形态 35）`;
 
   // 主界面（新版）：标题 + 玩家卡片（名字 / 改名 / 分区 / 最高分 / 名次）+ 开始游戏 + 排行榜 + 玩法说明
   // ====================== 主界面美术素材（内联 SVG：金币 / 钻石 / 宝箱 / 各章节浮空岛插画） ======================
