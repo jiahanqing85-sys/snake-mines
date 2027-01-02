@@ -578,13 +578,23 @@
   .ctrl-btn:active { transform: scale(.92); background: rgba(10, 20, 30, .6); }
   .joystick {
     position: absolute; left: 0; top: 0; width: 104px; height: 104px; border-radius: 50%;
-    background: radial-gradient(circle at 50% 42%, rgba(125, 255, 224, .08), rgba(10, 20, 30, .24) 68%, rgba(6, 12, 20, .38));
-    border: 1.5px solid rgba(125, 255, 224, .26);
-    box-shadow: inset 0 0 14px rgba(0, 0, 0, .28), 0 6px 18px -10px rgba(0, 0, 0, .6);
+    /* 战术罗盘风格：暗色底盘中透出战场墨绿，橄榄绿细边 + 琥珀刻度，和战场画面融为一体 */
+    background:
+      radial-gradient(circle at 50% 42%, rgba(157, 255, 230, .10), rgba(18, 32, 24, .46) 58%, rgba(6, 12, 10, .66) 100%);
+    border: 1.5px solid rgba(198, 214, 168, .34);
+    box-shadow: inset 0 0 16px rgba(0, 0, 0, .44), inset 0 1px 0 rgba(255, 255, 255, .07), 0 6px 16px -10px rgba(0, 0, 0, .75);
     touch-action: none; cursor: grab;
-    opacity: .62;
+    opacity: .56;
     transition: opacity .15s ease, border-color .15s ease, box-shadow .15s ease, transform .18s cubic-bezier(.22, 1.2, .36, 1);
     will-change: transform;
+  }
+  /* 外圈罗盘刻度环（纯装饰，不接收触摸） */
+  .joystick::after {
+    content: ''; position: absolute; inset: 4px; border-radius: 50%; pointer-events: none;
+    background: repeating-conic-gradient(from 0deg, rgba(214, 226, 186, .30) 0deg 1.4deg, transparent 1.4deg 22.5deg);
+    -webkit-mask: radial-gradient(circle, transparent 0 56%, #000 57% 63%, transparent 64%);
+    mask: radial-gradient(circle, transparent 0 56%, #000 57% 63%, transparent 64%);
+    opacity: .85;
   }
   .joystick.floating { position: fixed; z-index: 46; opacity: .96; }
   /* 设置面板（右下角 ⚙️ 打开：音效开关 / 音乐开关 / 摇杆固定或跟随） */
@@ -603,25 +613,27 @@
   .sp-close:active { transform: scale(.97); }
   .joystick.active {
     opacity: .95;
-    border-color: rgba(125, 255, 224, .72);
-    box-shadow: inset 0 0 18px rgba(125, 255, 224, .16), 0 0 22px -6px rgba(47, 227, 180, .5);
+    border-color: rgba(125, 255, 224, .68);
+    box-shadow: inset 0 0 18px rgba(125, 255, 224, .14), 0 0 20px -6px rgba(47, 227, 180, .42);
     cursor: grabbing;
     transition: opacity .12s ease, border-color .12s ease, box-shadow .12s ease;
   }
-  .joy-ring { position: absolute; inset: 11px; border-radius: 50%; border: 1px dashed rgba(150, 190, 255, .22); pointer-events: none; }
-  .joy-hint { position: absolute; font-size: 9px; color: rgba(160, 200, 230, .55); pointer-events: none; line-height: 1; }
+  .joy-ring { position: absolute; inset: 14px; border-radius: 50%; border: 1px dashed rgba(255, 209, 102, .18); pointer-events: none; }
+  .joy-hint { position: absolute; font-size: 9px; color: rgba(214, 226, 190, .52); pointer-events: none; line-height: 1; transition: color .12s ease, text-shadow .12s ease; }
   .joy-hint.up { top: 6px; left: 50%; transform: translateX(-50%); }
   .joy-hint.down { bottom: 6px; left: 50%; transform: translateX(-50%); }
   .joy-hint.left { left: 6px; top: 50%; transform: translateY(-50%); }
   .joy-hint.right { right: 6px; top: 50%; transform: translateY(-50%); }
-  .joy-hint.on { color: #b9ffe9; text-shadow: 0 0 10px rgba(62, 240, 192, .95), 0 0 22px rgba(62, 240, 192, .55); }
+  .joy-hint.on { color: #fff0bd; text-shadow: 0 0 10px rgba(255, 209, 102, .95), 0 0 22px rgba(255, 190, 70, .55); }
   .joy-knob {
     position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
-    background: radial-gradient(circle at 34% 30%, rgba(185, 255, 233, .92), rgba(47, 227, 180, .9) 55%, rgba(23, 159, 138, .92) 100%);
-    border: 1.5px solid rgba(255, 255, 255, .5);
-    box-shadow: 0 4px 12px -4px rgba(0, 0, 0, .6), 0 0 14px rgba(62, 240, 192, .42);
+    background: radial-gradient(circle at 36% 28%, rgba(226, 255, 244, .95) 0%, rgba(120, 226, 198, .95) 30%, rgba(40, 152, 128, .96) 64%, rgba(14, 76, 66, .98) 100%);
+    border: 1.5px solid rgba(232, 250, 244, .5);
+    box-shadow: 0 4px 10px -4px rgba(0, 0, 0, .72), inset 0 -3px 6px rgba(0, 0, 0, .3), inset 0 2px 3px rgba(255, 255, 255, .26), 0 0 12px rgba(62, 240, 192, .24);
     pointer-events: none; will-change: transform; transition: transform .08s ease-out;
   }
+  .joy-knob::before { content: ''; position: absolute; inset: 7px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .2); box-shadow: inset 0 0 4px rgba(0, 0, 0, .25); }
+  .joy-knob::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 1.5px solid rgba(255, 214, 120, .85); opacity: 0; pointer-events: none; }
   .joystick.active .joy-knob { transition: none; opacity: .78; }
   /* 推过半程（真正转向）时高亮摇杆，浅推/轻触保持暗淡 */
   .joystick.active.steer .joy-knob {
@@ -631,6 +643,30 @@
   }
   .joystick.active.steer { opacity: 1; border-color: rgba(255, 209, 102, .8); box-shadow: inset 0 0 18px rgba(255, 209, 102, .18), 0 0 22px -6px rgba(255, 190, 70, .55); }
   .joy-tip { position: absolute; top: 106px; left: 50%; transform: translateX(-50%); font-size: 9.5px; color: #7f8eb4; letter-spacing: .04em; pointer-events: none; white-space: nowrap; }
+  /* 需要玩家接管操作时（开场演出 / 对白结束、复活后等待出发）：摇杆亮起金色 + 扩散波纹 + 「推动出发」提示 */
+  .joy-wake { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(255, 209, 102, .85); opacity: 0; pointer-events: none; }
+  .joy-prompt {
+    position: absolute; left: 50%; top: -26px; transform: translateX(-50%); padding: 2px 9px 3px; border-radius: 999px;
+    font-size: 10px; font-weight: 800; letter-spacing: .08em; color: #2a1a04;
+    background: linear-gradient(135deg, #ffe08a, #ffb703); box-shadow: 0 3px 10px -3px rgba(0, 0, 0, .7);
+    white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .18s ease;
+  }
+  .joystick.await {
+    opacity: 1;
+    border-color: rgba(255, 209, 102, .9);
+    box-shadow: inset 0 0 18px rgba(255, 209, 102, .16), 0 0 22px -5px rgba(255, 190, 70, .62);
+    animation: joyAwakePop .5s cubic-bezier(.22, 1.2, .36, 1);
+  }
+  .joystick.await .joy-wake { animation: joyWake 1.6s cubic-bezier(.2, .65, .3, 1) infinite; }
+  .joystick.await .joy-wake.w2 { animation-delay: .8s; }
+  .joystick.await .joy-knob { background: radial-gradient(circle at 36% 28%, #fff8d6 0%, #ffd166 42%, #e08a1e 100%); border-color: rgba(255, 246, 220, .7); }
+  .joystick.await .joy-knob::after { animation: joyKnobHalo 1.2s ease-out infinite; }
+  .joystick.await .joy-prompt { opacity: 1; animation: joyPromptBob 1.1s ease-in-out infinite; }
+  .joystick.await .joy-ring { border-color: rgba(255, 209, 102, .45); }
+  @keyframes joyWake { 0% { transform: scale(.94); opacity: .9; } 70% { opacity: 0; } 100% { transform: scale(1.42); opacity: 0; } }
+  @keyframes joyKnobHalo { 0% { transform: scale(.9); opacity: .9; } 100% { transform: scale(1.5); opacity: 0; } }
+  @keyframes joyPromptBob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -4px); } }
+  @keyframes joyAwakePop { 0% { transform: scale(.86); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
   .foot { margin: 0; text-align: center; font-size: 12px; color: #6f7ea6; letter-spacing: .03em; }
 
   @media (pointer: coarse), (max-width: 640px) {
@@ -1326,12 +1362,15 @@
       <div class="joy-col">
         <div class="joy-slot" id="joySlot">
           <div class="joystick" id="joystick" aria-label="方向摇杆">
+            <div class="joy-wake"></div>
+            <div class="joy-wake w2"></div>
             <div class="joy-ring"></div>
             <span class="joy-hint up" data-dir="up">▲</span>
             <span class="joy-hint down" data-dir="down">▼</span>
             <span class="joy-hint left" data-dir="left">◀</span>
             <span class="joy-hint right" data-dir="right">▶</span>
             <div class="joy-knob" id="joyKnob"></div>
+            <div class="joy-prompt">推动出发</div>
           </div>
         </div>
         <div class="joy-tip">按住圆盘拖动 · 推过半出发 · 偏转40°转向 · 松手回弹</div>
@@ -2130,6 +2169,8 @@
   let muted = loadNum('snake-squad-muted', 0) === 1;            // 音效开关（true = 音效静音）
   let bgmMuted = loadNum('snake-squad-bgm-muted', 0) === 1;     // 音乐开关（true = 不播 BGM）
   let bgmSynth = false; // BGM 合成中：即使音效关闭，也允许 tone / noise 为 BGM 发声
+  let bgmSoften = 0; // >0 时对当前 BGM（训练营 / 第一章）做弱化处理：降低音量，并把刺耳的方波/锯齿换成柔和音色
+  let lastLevelUpSfxAt = 0; // 上次播放升级音效的时间（避免经验满与升级面板几乎同时弹出时重复播放）
   // 摇杆模式：'fixed' 固定摇杆（底部居中）| 'follow' 跟随手指（触屏时摇杆浮到手指处）
   let joyMode = loadNum('snake-squad-joy-mode', 0) === 1 ? 'follow' : 'fixed';
 
@@ -2155,6 +2196,11 @@
   }
   function tone(freq, dur, type, vol, slideTo, delay) {
     if ((muted && !bgmSynth) || !actx) return;
+    if (bgmSynth && bgmSoften > 0) { // 训练营 / 第一章 BGM 弱化：降音量 + 柔和音色（方波→三角波、锯齿→正弦）
+      vol = (vol || 0.08) * bgmSoften;
+      if (type === 'square') type = 'triangle';
+      else if (type === 'sawtooth') type = 'sine';
+    }
     const t0 = actx.currentTime + (delay || 0);
     const o = actx.createOscillator();
     const g = actx.createGain();
@@ -2169,6 +2215,10 @@
   }
   function noise(dur, vol, cutoff, delay) {
     if ((muted && !bgmSynth) || !actx) return;
+    if (bgmSynth && bgmSoften > 0) { // 训练营 / 第一章 BGM 弱化：鼓点 / 镲片更轻、更闷
+      vol = (vol || 0.2) * bgmSoften * 0.72;
+      cutoff = (cutoff || 900) * 0.72;
+    }
     const len = Math.floor(actx.sampleRate * dur);
     const buf = actx.createBuffer(1, len, actx.sampleRate);
     const data = buf.getChannelData(0);
@@ -2293,6 +2343,16 @@
     } else if (kind === 'slow') {
       tone(520, 0.16, 'triangle', 0.08, 300);
       tone(330, 0.2, 'triangle', 0.07, 180, 0.12);
+    } else if (kind === 'levelup') {
+      // 玩家升级：明快的上行琶音 + 亮闪闪的高音收尾（与普通道具音效区分开）
+      const lvSeq = [[523.25, 0], [659.25, 0.085], [783.99, 0.17], [1046.5, 0.255], [1318.5, 0.36]];
+      for (const [f, dl] of lvSeq) {
+        tone(f, 0.16, 'triangle', 0.085, f, dl);
+        tone(f * 2, 0.11, 'sine', 0.028, f * 2, dl);
+      }
+      tone(1568, 0.45, 'triangle', 0.07, 1568, 0.48);
+      tone(1046.5, 0.42, 'sine', 0.045, 1046.5, 0.48);
+      noise(0.26, 0.045, 6200, 0.48);
     } else if (kind === 'double') {
       tone(520, 0.08, 'triangle', 0.08, 520);
       tone(660, 0.08, 'triangle', 0.08, 660, 0.07);
@@ -4485,7 +4545,7 @@
     let ups = 0;
     while (a.xp >= boostXpNeed(a.lvups || 0)) { a.xp -= boostXpNeed(a.lvups || 0); a.lvups = (a.lvups || 0) + 1; ups++; }
     advSave(a);
-    if (ups > 0) { a.pending = Math.max(0, (a.pending || 0) + ups); advSave(a); G.pendingLevelUps = (G.pendingLevelUps || 0) + ups; addFloater(SIZE_W / 2, SIZE_H * 0.2, '⬆ 经验已满 · 升级！', '#ffe066'); }
+    if (ups > 0) { a.pending = Math.max(0, (a.pending || 0) + ups); advSave(a); G.pendingLevelUps = (G.pendingLevelUps || 0) + ups; addFloater(SIZE_W / 2, SIZE_H * 0.2, '⬆ 经验已满 · 升级！', '#ffe066'); lastLevelUpSfxAt = Date.now(); sfx('levelup'); }
   }
   // 随机三选一：可升级能力（未满级）等概率 + 不可升级选项（部队+4 大概率 / 恢复生命 小概率 / 击败塔得人质 一次性）
   function rollLevelUpChoices() {
@@ -4525,7 +4585,7 @@
     G.levelupChoices = c;
     G.levelupPrevAwait = !!G.awaitInput;
     G.state = 'levelup';
-    sfx('powerup');
+    if (Date.now() - lastLevelUpSfxAt > 700) { lastLevelUpSfxAt = Date.now(); sfx('levelup'); } // 升级音效：若刚刚经验满时已播过，则不立刻重复
     renderOverlay();
     updateHUD();
   }
@@ -10842,6 +10902,7 @@
     if (bgmNextT < now) bgmNextT = now + 0.06;
     const bpm = BGM_BPM[want] || 176;
     const stepDur = 60 / bpm / 2; // 八分音符时长
+    bgmSoften = (want === 'training' || want === 'jungle') ? 0.5 : 0; // 教学关（训练营）与第一章（月光森林）战斗 BGM 整体弱化 50%
     bgmSynth = true; // BGM 合成：不受「音效」开关影响
     try {
     while (bgmNextT < now + 0.3) {
@@ -11084,7 +11145,7 @@
       bgmStep++;
       bgmNextT += stepDur;
     }
-    } finally { bgmSynth = false; }
+    } finally { bgmSynth = false; bgmSoften = 0; }
   }
   function update(dt) {
     bgmUpdate(); // 场景 BGM：训练场（教学关）时循环播放
@@ -19463,6 +19524,14 @@
   function joyHaptic(ms) {
     try { if (navigator && navigator.vibrate) navigator.vibrate(ms || 8); } catch (e) { /* ignore */ }
   }
+  // 需要玩家接管操作时（G.awaitInput：开场演出 / 对白结束、复活后等待出发）给摇杆加金色提示特效；玩家一碰摇杆就收起
+  let joyAwaitShown = false;
+  function syncJoyAwait() {
+    const on = !!(joyEl && G.awaitInput && G.state === 'playing' && !cutsceneActive() && joyId === null);
+    if (on === joyAwaitShown) return;
+    joyAwaitShown = on;
+    if (joyEl && joyEl.classList) joyEl.classList.toggle('await', on);
+  }
   function joyPaint(steer) {
     if (joyEl && joyEl.classList) joyEl.classList.toggle('steer', !!steer);
     const name = steer ? joyDirName(joyDir) : '';
@@ -19488,6 +19557,7 @@
     }
     joyCenter = { x: e.clientX, y: e.clientY };
     joyId = e.pointerId; joyDir = null;
+    if (joyEl && joyEl.classList) joyEl.classList.remove('await'); // 玩家已按住摇杆：立即收起等待提示特效
     if (joyMode === 'follow') {
       joyEl.classList.add('floating');
       joyEl.style.left = Math.round(e.clientX - 52) + 'px';
@@ -19712,6 +19782,7 @@
     lastT = t;
     if (rawDt > 0 && rawDt < 50) frameEma = frameEma * 0.9 + rawDt * 0.1;
     try { update(dt); } catch (e) { reportLoopErr('update', e); } // 逻辑每帧正常推进（移动、判定、计时不受影响）；单帧异常只记录、不中断循环
+    try { syncJoyAwait(); } catch (e) { /* ignore */ } // 等待玩家接管操作时，摇杆特效同步
     if (joyId !== null && G.state !== 'playing') { try { joyReset(); } catch (e) {} } // 离开战斗状态（暂停 / 三选一 / 阵亡 / 结算等）立即复位摇杆，避免卡在按下状态
     // 舒适帧率：
     //  · 手机端渲染上限约 60fps（120Hz 屏也只到 60，避免翻倍耗电）；
