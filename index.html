@@ -979,6 +979,26 @@
   .arena-next { font-size: 10.5px; color: #eef3ff; text-align: center; text-shadow: 0 1px 2px rgba(0, 10, 40, .85); }
   .arena-result { font-size: 12.5px; font-weight: 800; color: #ffe08a; padding: 5px 12px; border-radius: 12px; background: rgba(255, 209, 102, .12); border: 1px solid rgba(255, 209, 102, .35); }
   .arena-result b { color: #fff; }
+  /* 无限模式提前结算动画：放射光 + 段位徽章弹出 + 段位结果 */
+  .inf-settle { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; max-width: 360px; margin: auto; padding: 22px 16px 18px; box-sizing: border-box; text-align: center; overflow: hidden; border-radius: 20px;
+    background: radial-gradient(circle at 50% 34%, rgba(70, 52, 120, .92), rgba(12, 14, 34, .97) 70%); border: 1.5px solid rgba(255, 209, 102, .6); box-shadow: 0 18px 50px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .1); }
+  .inf-settle .settle-rays { position: absolute; left: 50%; top: 34%; width: 520px; height: 520px; margin: -260px 0 0 -260px; pointer-events: none;
+    background: repeating-conic-gradient(from 0deg, rgba(255, 220, 120, .22) 0deg 7deg, rgba(255, 220, 120, 0) 7deg 22deg);
+    -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .5) 34%, transparent 68%);
+    mask-image: radial-gradient(circle, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .5) 34%, transparent 68%);
+    animation: ldsSpin 12s linear infinite; }
+  .settle-eyebrow { position: relative; font-size: 11px; font-weight: 900; letter-spacing: .24em; color: #ffe08a; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
+  .settle-badge { position: relative; width: 92px; height: 92px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 48px; line-height: 1;
+    background: radial-gradient(circle at 35% 28%, #fff6d0, #ffd166 45%, #b06a12 100%); border: 3px solid #fff3c4; box-shadow: 0 0 0 4px rgba(255, 209, 102, .3), 0 10px 26px rgba(0, 0, 0, .6);
+    animation: settleBadgePop .6s cubic-bezier(.2, 1.6, .35, 1) both, settleBadgeGlow 1.6s ease-in-out .6s infinite alternate; }
+  .settle-tier { position: relative; font-size: clamp(24px, 7vw, 34px); font-weight: 900; letter-spacing: .08em; color: #fff6d8; text-shadow: 0 3px 0 #7a3a10, 0 6px 16px rgba(0, 0, 0, .65); animation: ldsDrop .5s .18s cubic-bezier(.2, 1.4, .4, 1) both; }
+  .settle-line { position: relative; font-size: 14px; font-weight: 900; color: #9dffe6; animation: ldsDrop .5s .32s cubic-bezier(.2, 1.4, .4, 1) both; }
+  .settle-stats { position: relative; font-size: 12px; font-weight: 800; color: #dbe6ff; animation: ldsDrop .5s .44s cubic-bezier(.2, 1.4, .4, 1) both; }
+  .settle-stats b { color: #ffe08a; }
+  .settle-note { position: relative; font-size: 10.5px; color: #b9c4e2; line-height: 1.5; animation: ldsDrop .5s .56s cubic-bezier(.2, 1.4, .4, 1) both; }
+  .inf-settle .btn { position: relative; margin-top: 4px; animation: ldsDrop .5s .7s cubic-bezier(.2, 1.4, .4, 1) both; }
+  @keyframes settleBadgePop { 0% { transform: scale(.2) rotate(-25deg); opacity: 0; } 70% { transform: scale(1.14) rotate(6deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+  @keyframes settleBadgeGlow { from { box-shadow: 0 0 0 4px rgba(255, 209, 102, .3), 0 10px 26px rgba(0, 0, 0, .6); } to { box-shadow: 0 0 0 10px rgba(255, 209, 102, .12), 0 0 34px rgba(255, 209, 102, .75), 0 10px 26px rgba(0, 0, 0, .6); } }
   .chap-clear-title { font-size: 16px; font-weight: 800; color: #fff; }
   .chap-clear-reward { font-size: 12px; color: #ffe08a; font-weight: 700; }
   .chap-clear-next { font-size: 12.5px; color: #9dffe6; font-weight: 800; }
@@ -3185,9 +3205,47 @@
   }
   // 沙漠地图里的仙人掌：占格且不可进入（丛林里同样的格子是草丛）
   function isCactus(x, y) { return G.mapTheme === 'desert' && isBush(x, y); }
-  // ====================== 第五章「城市废墟」：废墟残墙（视为墙壁） ======================
-  // 废墟残墙占格不可进入：撞上等同撞墙（弹性墙生效时自动转向；否则 −1 兵并停在原地，只剩 1 人时覆没）；小怪绕行；炸弹 / 坦克冲撞不清除
+  // ====================== 第五章「城市废墟」：可摧毁的废墟残墙 ======================
+  // 废墟残墙占格；可以被「撞击」和「爆炸」摧毁，共需 2 次打击：第 1 次进入受损（开裂缺角）状态，第 2 次被摧毁、格子变为可通行。
+  // 我方撞墙：弹性墙照旧弹开；否则第 1 次撞受损并 −1 兵（同撞墙惩罚），第 2 次直接撞穿（不损兵、进入该格）。
+  // 坦克冲撞、炸弹、火箭弹、Boss 炮弹、岩浆炮炮弹的爆炸均可伤到范围内的废墟。
+  const RUIN_HP = 2;
   function isRuin(x, y) { return !!(G.ruins && G.ruins.some(r => r.x === x && r.y === y)); }
+  function ruinAt(x, y) { return G.ruins ? (G.ruins.find(r => r.x === x && r.y === y) || null) : null; }
+  function ruinHpOf(r) { return (r && r.hp != null) ? r.hp : RUIN_HP; }
+  // 对单块废墟造成伤害；返回 true 表示已被摧毁
+  function damageRuin(r, dmg) {
+    if (!r || !G.ruins) return false;
+    if (r.hp == null) r.hp = RUIN_HP;
+    r.hp -= (dmg == null ? 1 : dmg);
+    r.hitT = 240;
+    const cx = (r.x + 0.5) * CELL, cy = (r.y + 0.5) * CELL;
+    if (r.hp <= 0) {
+      const idx = G.ruins.indexOf(r);
+      if (idx >= 0) G.ruins.splice(idx, 1);
+      burstCell(r.x, r.y, ['#d9d2c4', '#a9a296', '#8d877c', '#ffd166', '#ffffff'], 24, 1.3);
+      burstAt(cx, cy, ['#c9c2b6', '#8d877c', '#ffffff'], 12, 1.0);
+      addFloater(cx, cy - 8, '废墟被摧毁!', '#ffe08a');
+      G.shake = Math.max(G.shake, 7);
+      sfx('thud'); sfx('armorBreak');
+      return true;
+    }
+    burstCell(r.x, r.y, ['#d9d2c4', '#a9a296', '#8d877c'], 10, 0.95);
+    addFloater(cx, cy - 8, '废墟受损!', '#ffe08a');
+    G.shake = Math.max(G.shake, 4);
+    sfx('thud');
+    return false;
+  }
+  // 爆炸冲击：对落点半径内每块废墟各造成 1 次打击（一次爆炸只打掉一层，两次爆炸才能摧毁）
+  function blastRuins(cx, cy, rad) {
+    if (!G.ruins || !G.ruins.length) return;
+    const hits = [];
+    for (const r of G.ruins) {
+      const rx = (r.x + 0.5) * CELL, ry = (r.y + 0.5) * CELL;
+      if (Math.hypot(rx - cx, ry - cy) <= rad + CELL * 0.2) hits.push(r);
+    }
+    for (const r of hits) damageRuin(r, 1);
+  }
   function generateRuins() {
     G.ruins = [];
     if (G.mapTheme !== 'city') return;
@@ -3218,47 +3276,86 @@
       let blockedRows = 0;
       for (let y = 0; y < ROWS; y++) { let full = true; for (let x = 0; x < COLS; x++) if (!test.some(r => r.x === x && r.y === y)) { full = false; break; } if (full) blockedRows++; }
       if (blockedRows > 0) continue;
-      for (const c of cells) G.ruins.push({ x: c.x, y: c.y, seed: Math.random() });
+      for (const c of cells) G.ruins.push({ x: c.x, y: c.y, seed: Math.random(), hp: RUIN_HP, hitT: 0 });
       made++;
     }
   }
-  // 绘制废墟残墙：灰白混凝土残块 + 裂缝 + 露出的钢筋 + 瓦砾碎屑
+  // 绘制废墟残墙：完好（hp 2）为灰白混凝土残块 + 裂缝 + 钢筋；受损（hp 1）缺角开裂、颜色发暗、钢筋外露更多；受击时抖动
   function drawRuins(t) {
     if (!G.ruins || !G.ruins.length) return;
     for (const r of G.ruins) {
       const cx = (r.x + 0.5) * CELL, cy = (r.y + 0.5) * CELL;
       const s = r.seed || 0.5;
       const sz = CELL * 0.92;
+      const h = sz / 2;
+      const dmgd = ruinHpOf(r) <= 1;
+      const hitShake = (r.hitT > 0) ? Math.sin(t / 18) * 2.2 * Math.min(1, r.hitT / 180) : 0;
       ctx.save();
-      ctx.translate(cx, cy);
-      // 底部阴影
+      ctx.translate(cx + hitShake, cy);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      roundRectPath(-sz / 2 + 2, -sz / 2 + 5, sz, sz, 6); ctx.fill();
-      // 混凝土块
-      const g = ctx.createLinearGradient(0, -sz / 2, 0, sz / 2);
-      g.addColorStop(0, '#b8b3a8'); g.addColorStop(0.55, '#8e8a80'); g.addColorStop(1, '#5f5c55');
+      roundRectPath(-h + 2, -h + 5, sz, sz, 6); ctx.fill();
+      const blockPath = () => {
+        if (!dmgd) { roundRectPath(-h, -h, sz, sz, 6); return; }
+        ctx.beginPath();
+        ctx.moveTo(-h, -h * 0.86);
+        ctx.lineTo(-h * 0.24, -h);
+        ctx.lineTo(h * 0.16, -h * 0.68);
+        ctx.lineTo(h * 0.46, -h * 0.74);
+        ctx.lineTo(h, -h * 0.28);
+        ctx.lineTo(h * 0.86, h * 0.5);
+        ctx.lineTo(h * 0.52, h);
+        ctx.lineTo(-h * 0.72, h * 0.94);
+        ctx.lineTo(-h, h * 0.36);
+        ctx.closePath();
+      };
+      const g = ctx.createLinearGradient(0, -h, 0, h);
+      if (dmgd) { g.addColorStop(0, '#9a958b'); g.addColorStop(0.55, '#736f67'); g.addColorStop(1, '#4a4741'); }
+      else { g.addColorStop(0, '#b8b3a8'); g.addColorStop(0.55, '#8e8a80'); g.addColorStop(1, '#5f5c55'); }
       ctx.fillStyle = g;
-      roundRectPath(-sz / 2, -sz / 2, sz, sz, 6); ctx.fill();
+      blockPath(); ctx.fill();
       ctx.strokeStyle = 'rgba(30, 28, 24, 0.85)'; ctx.lineWidth = 2; ctx.stroke();
-      // 顶部受光边
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-      roundRectPath(-sz / 2 + 3, -sz / 2 + 3, sz - 6, 5, 2.5); ctx.fill();
-      // 裂缝
-      ctx.strokeStyle = 'rgba(30, 28, 24, 0.7)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.fillStyle = dmgd ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.22)';
+      if (!dmgd) { roundRectPath(-h + 3, -h + 3, sz - 6, 5, 2.5); ctx.fill(); }
+      else {
+        ctx.beginPath(); ctx.moveTo(-h + 4, -h * 0.8); ctx.lineTo(-h * 0.22, -h + 5); ctx.lineTo(-h * 0.12, -h + 11); ctx.lineTo(-h + 6, -h * 0.66); ctx.closePath(); ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(20, 18, 15, 0.78)'; ctx.lineCap = 'round';
+      ctx.lineWidth = dmgd ? 2.4 : 1.6;
       ctx.beginPath();
       ctx.moveTo(-sz * 0.3, -sz * 0.1 + s * 4); ctx.lineTo(-sz * 0.08, sz * 0.08); ctx.lineTo(-sz * 0.22, sz * 0.32);
       ctx.moveTo(-sz * 0.08, sz * 0.08); ctx.lineTo(sz * 0.2, sz * 0.2 - s * 5);
+      if (dmgd) {
+        ctx.moveTo(-h * 0.96, h * 0.1); ctx.lineTo(-h * 0.42, h * 0.02); ctx.lineTo(-h * 0.08, sz * 0.08);
+        ctx.moveTo(sz * 0.08, -h * 0.66); ctx.lineTo(sz * 0.02, -h * 0.2); ctx.lineTo(sz * 0.2, sz * 0.2);
+        ctx.moveTo(h * 0.24, h * 0.02); ctx.lineTo(h * 0.62, h * 0.24); ctx.lineTo(h * 0.52, h * 0.7);
+      }
       ctx.stroke();
-      // 露出的钢筋
       ctx.strokeStyle = '#8a4a2a'; ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(sz * 0.2, -sz * 0.36); ctx.lineTo(sz * 0.34, -sz * 0.46 + s * 4);
       ctx.moveTo(sz * 0.08, -sz * 0.4); ctx.lineTo(sz * 0.16, -sz * 0.5);
+      if (dmgd) {
+        ctx.moveTo(h * 0.2, -h * 0.66); ctx.lineTo(h * 0.42, -h * 0.86);
+        ctx.moveTo(h * 0.5, -h * 0.62); ctx.lineTo(h * 0.78, -h * 0.6);
+        ctx.moveTo(-h * 0.86, h * 0.7); ctx.lineTo(-h * 0.62, h * 0.92);
+      }
       ctx.stroke();
-      // 瓦砾碎屑
       ctx.fillStyle = '#c9c2b6';
       ctx.beginPath(); ctx.arc(-sz * 0.3, sz * 0.3, 2.6, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(sz * 0.32, sz * 0.1, 2.1, 0, Math.PI * 2); ctx.fill();
+      if (dmgd) {
+        ctx.fillStyle = '#a39d92';
+        ctx.beginPath(); ctx.arc(h * 0.44, -h * 0.62, 2.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(h * 0.68, -h * 0.5, 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(-h * 0.5, h * 0.86, 2.0, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+        ctx.beginPath(); ctx.arc(h * 0.28, -h * 0.52, 2.0, 0, Math.PI * 2); ctx.fill();
+      }
+      // 剩余耐久指示（2 个小方块：受损时只剩 1 块）
+      ctx.fillStyle = dmgd ? '#ffb703' : 'rgba(255, 240, 200, 0.72)';
+      ctx.fillRect(-h + 5, h - 10, 5, 4);
+      if (!dmgd) ctx.fillRect(-h + 12, h - 10, 5, 4);
       ctx.restore();
     }
   }
@@ -4126,18 +4223,22 @@
     { name: '钻石', icon: '💎', min: 1000 },
     { name: '王者', icon: '👑', min: 6000 }, // 累计评分 6000 评为王者；超出 6000 的部分显示为「王者 X 分」
   ];
+  function arenaTierIndex(rating) {
+    let idx = 0;
+    for (let i = 0; i < ARENA_TIERS.length; i++) if (rating >= ARENA_TIERS[i].min) idx = i;
+    return idx;
+  }
   function arenaLoad() {
     try {
       const v = JSON.parse(localStorage.getItem(ARENA_KEY) || 'null');
-      return { rating: Math.max(0, Math.floor((v && v.rating) || 0)), best: Math.max(0, Math.floor((v && v.best) || 0)) };
-    } catch (e) { return { rating: 0, best: 0 }; }
+      const rating = Math.max(0, Math.floor((v && v.rating) || 0));
+      // bestTier：历史最高段位（只升不降）；老存档没有该字段时按当前累计评分推断
+      const stored = (v && v.bestTier != null) ? Math.max(0, Math.min(ARENA_TIERS.length - 1, v.bestTier | 0)) : 0;
+      return { rating, best: Math.max(0, Math.floor((v && v.best) || 0)), bestTier: Math.max(arenaTierIndex(rating), stored) };
+    } catch (e) { return { rating: 0, best: 0, bestTier: 0 }; }
   }
-  function arenaSave(a) { try { localStorage.setItem(ARENA_KEY, JSON.stringify(a)); } catch (e) { /* ignore */ } }
-  function arenaTierOf(rating) {
-    let t = ARENA_TIERS[0];
-    for (const x of ARENA_TIERS) if (rating >= x.min) t = x;
-    return t;
-  }
+  function arenaSave(a) { try { localStorage.setItem(ARENA_KEY, JSON.stringify({ rating: a.rating, best: a.best, bestTier: a.bestTier })); } catch (e) { /* ignore */ } }
+  function arenaTierOf(rating) { return ARENA_TIERS[arenaTierIndex(rating)]; }
   function arenaNextTier(tier) {
     const i = ARENA_TIERS.indexOf(tier);
     return i >= 0 && i + 1 < ARENA_TIERS.length ? ARENA_TIERS[i + 1] : null;
@@ -4163,10 +4264,70 @@
     const a = arenaLoad();
     const gain = Math.max(0, Math.floor((score || 0) / 10));
     const before = a.rating;
+    const tierBefore = arenaTierIndex(before);
+    const bestTierBefore = (a.bestTier != null) ? a.bestTier : tierBefore;
     a.rating += gain;
     a.best = Math.max(a.best, Math.floor(score || 0));
+    const tierAfter = arenaTierIndex(a.rating);
+    // 段位只升不降：若下一局评定没有超过之前的段位，段位保持不变（保留历史最高段位）
+    a.bestTier = Math.max(bestTierBefore, tierAfter);
     arenaSave(a);
-    return { before, after: a.rating, gain, best: a.best };
+    return { before, after: a.rating, gain, best: a.best, tierBefore, tierAfter, bestTierBefore, bestTier: a.bestTier, tierUp: a.bestTier > bestTierBefore, tierKept: a.bestTier > tierAfter };
+  }
+  // 无限模式结算（幂等）：记录排行榜、段位评分与本局小结；阵亡时尚有复活机会时延迟到真正结束时再结算
+  function settleEndlessRun() {
+    if (!isArenaRun()) return;
+    if (G.runResult) return; // 已经结算过
+    if (G.runLog && !G.runLog.finalized) runLogFinalize();
+    const run = lbRecordRun(G.score);
+    G.runResult = run;
+    G.best = run.best;
+    G.newBest = run.improved && G.score > 0;
+    G.arenaResult = arenaAddRating(G.score);
+  }
+  // 无限模式：暂停时「提前结算本局」—— 立即结算成绩与段位评分，并播放段位结算动画（动画结束或点击后进入结算面板）
+  function settleInfiniteEarly() {
+    if (!isArenaRun() || G.state !== 'paused') return;
+    G.cause = 'settle';
+    G.assault = null; G.cam = null;
+    runLogEvent('settle_early', { score: G.score, kills: G.kills, bossKills: G.bossKills || 0 });
+    G.runResult = null; G.arenaResult = null;
+    settleEndlessRun();
+    G.infSettleAnim = { t: 0 };
+    ui.view = 'over';
+    G.state = 'over';
+    for (const bb of [G.boss, G.bossTwin]) {
+      if (!bb) continue;
+      bb.shells = []; bb.windup = 0; bb.burstLeft = 0; bb.tkState = 'idle'; bb.scState = 'idle';
+    }
+    G.pShots = []; G.ammo = 0; G.rocketShot = null;
+    updateHUD();
+    renderOverlay();
+  }
+  // 段位结算动画（提前结算时播放）：放射光 + 段位徽章弹出 + 段位评定结果
+  function settleAnimHtml() {
+    const ar = G.arenaResult || { gain: 0, after: 0, tierBefore: 0, bestTier: 0, bestTierBefore: 0 };
+    const tierIdx = (ar.bestTier != null) ? ar.bestTier : arenaTierIndex(ar.after || 0);
+    const tier = ARENA_TIERS[tierIdx];
+    const kingExtra = (tier.name === '王者' && (ar.after || 0) > tier.min) ? (ar.after - tier.min) : 0;
+    const tierLabel = kingExtra > 0 ? (tier.name + ' ' + kingExtra + ' 分') : tier.name;
+    let tierLine;
+    if (ar.bestTier != null && ar.bestTierBefore != null && ar.bestTier > ar.bestTierBefore) {
+      tierLine = '段位提升：' + ARENA_TIERS[ar.tierBefore].name + ' → ' + tierLabel;
+    } else {
+      tierLine = '段位不变：保持 ' + tierLabel;
+    }
+    return `
+      <div class="inf-settle" id="infSettleAnim">
+        <div class="settle-rays"></div>
+        <div class="settle-eyebrow">♾ 无限模式 · 提前结算</div>
+        <div class="settle-badge">${tier.icon}</div>
+        <div class="settle-tier">${tierLabel}</div>
+        <div class="settle-line">${tierLine}</div>
+        <div class="settle-stats">本局得分 <b>${G.score}</b> · 段位评分 <b>+${ar.gain}</b> · 累计评分 <b>${ar.after}</b></div>
+        <div class="settle-note">段位只升不降：下一局没有超过当前段位时，段位保持不变</div>
+        <button type="button" class="btn btn-orange" id="ovSettleDone">查看结算详情</button>
+      </div>`;
   }
   // ---- 无限模式：全部章节通关后解锁；每局结束按得分给予段位评分（评分 = 本局得分 ÷ 10，累计提升段位）----
   const INF_KEY = 'snake-squad-infinite-v1';
@@ -4308,6 +4469,8 @@
     G.introLanded = false;
     G.hostageRegenT = HOSTAGE_REGEN_MS;
     G.newBest = false;
+    G.infReviveLeft = INF_AD_REVIVE_MAX; // 无限模式：每局 3 次看广告复活机会
+    G.infSettleAnim = null;              // 提前结算动画计时（{ t }）
     G.runResult = null;
     G.stepMs = BASE_STEP;
     G.acc = 0;
@@ -4404,6 +4567,7 @@
   const ADV_LIVES_MAX = 3; // 初始 / 每次重新开始的生命数
   const AD_REVIVE_PER_CHAPTER = 1; // 每章「看广告复活」次数上限（失败后可用：返还本次阵亡扣掉的 1 条命并重开本关）
   const AD_LIFE_PER_CHAPTER = 3;   // 每章「看广告恢复生命」次数上限（生命耗尽时可用：恢复 1 条生命）
+  const INF_AD_REVIVE_MAX = 3;     // 无限模式（无尽 / 竞技场）每局「看广告复活」次数上限：阵亡后可原地复活，3 次用完只能结算
   const REROLL_MAX = 3;            // 升级三选一：一局游戏内的刷新次数（用完可看广告重置为 3 次）
   const REVIVE_INVINCIBLE_MS = 2000; // 看广告复活：在阵亡位置以 1 个部队原地复活，并获得 2 秒无敌（期间不受伤、不和高血量单位碰撞）
   // 火山关卡：着火的巡逻兵 / 3×3 火炮塔（岩浆炮）
@@ -4554,7 +4718,7 @@
   function ammoCapNow() { return Math.ceil(squadPower() * 1.5) + (G.advRun ? boostGunExtra() : 0); } // 可发射数上限按部队有效人数（老兵计 2）
   function advHasUnique(key) { if (!G.advRun) return false; const a = advLoad(); return !!(a && a.u && a.u[key]); }
   // 升级所需经验：400 + 200 × 已升级次数 × 1.1^已升级次数（第 1 次 400，之后 620、884、1199…）
-  function boostXpNeed(lvups) { const k = Math.max(0, lvups | 0); return Math.round(400 + 200 * k * Math.pow(1.1, k)); }
+  function boostXpNeed(lvups) { const k = Math.max(0, lvups | 0); return Math.min(9999, Math.round(400 + 200 * k * Math.pow(1.1, k))); } // 升级所需经验上限 9999
   function boostSummaryText(a) {
     const out = [];
     if (a && a.b) for (const id of BOOST_IDS) { const lv = a.b[id] | 0; if (lv > 0) out.push(BOOST_META[id].icon + '×' + lv); }
@@ -4700,13 +4864,27 @@
     const hp = currentHeadPixel();
     if (!G.adjShots) G.adjShots = [];
     G.adjShots.push({ x0: hp.x, y0: hp.y, x1: tgt.x, y1: tgt.y, t: 0, dur: 340 }); // 冰蓝狙击弹道
+    // 入射方向 → 命中目标的哪一面（用于护甲判定：狙击手的攻击同样不能穿透装甲）
+    const dxS = tgt.x - hp.x, dyS = tgt.y - hp.y;
+    const axisS = Math.abs(dxS) >= Math.abs(dyS) ? { x: dxS >= 0 ? 1 : -1, y: 0 } : { x: 0, y: dyS >= 0 ? 1 : -1 };
+    const sideS = hitSideOf(axisS);
     burstAt(tgt.x, tgt.y, ['#bfe8ff', '#ffffff', '#7dffe0'], 10, 1.0);
     if (tgt.kind === 'enemy') {
       const ref = tgt.ref;
       if (!G.enemies.includes(ref)) return true;
+      const px = (ref.x + ENEMY_SIZE / 2) * CELL;
+      // 打在带装甲的一面：装甲抵挡值 −1（不穿透、不掉血），抵挡值归零后装甲破碎
+      if (ref.armor && ref.armor[sideS]) {
+        chipArmor(ref, sideS, ARMOR_DURA, px, ref.y * CELL + 2 - 6);
+        burstAt(px, ref.y * CELL + 2 - 6, ['#e6f7ff', '#8fd8ff', '#ffffff'], 10, 1.05);
+        enemyHitReact(ref, 130);
+        addFloater(px, ref.y * CELL + 2, '装甲格挡!', '#bfe8ff');
+        sfx('snipeBlock');
+        updateHUD();
+        return true;
+      }
       ref.hp -= 1;
       ref.flash = Math.max(ref.flash || 0, 160);
-      const px = (ref.x + ENEMY_SIZE / 2) * CELL;
       addFloater(px, ref.y * CELL + 2, '−1 血', '#bfe8ff');
       if (ref.hp <= 0) {
         G.enemies.splice(G.enemies.indexOf(ref), 1);
@@ -4737,6 +4915,31 @@
     } else if (tgt.kind === 'boss') {
       const b = tgt.ref;
       if (G.boss !== b && G.bossTwin !== b) return true;
+      const c = bossCenterPixel(b);
+      if (bossInvincible(b)) { // 冲撞中无敌：子弹被弹开，不受伤
+        addFloater(c.x - 42, b.y * CELL + 44, '冲撞中 · 无敌!', '#ffe066');
+        sfx('clank');
+        updateHUD();
+        return true;
+      }
+      // 打在带装甲且不在破绽窗口的一面：装甲格挡（不穿透装甲、不掉血；坦克装甲常驻，被撞晕期间失效）
+      if (bossSideArmored(b, sideS)) {
+        if (b.kind === 'tank') {
+          burstAt(c.x, c.y - 10, ['#e6f7ff', '#8fd8ff', '#ffffff'], 10, 1.05);
+          enemyHitReact(b, 130);
+          addFloater(c.x - 42, b.y * CELL + 44, '装甲格挡!', '#dbe4f2');
+          sfx('snipeBlock');
+          updateHUD();
+          return true;
+        }
+        chipArmor(b, sideS, BOSS_ARMOR_DURA, c.x, c.y - 10);
+        burstAt(c.x, c.y - 10, ['#e6f7ff', '#8fd8ff', '#ffffff'], 10, 1.05);
+        enemyHitReact(b, 130);
+        addFloater(c.x - 42, b.y * CELL + 44, '装甲格挡!', '#dbe4f2');
+        sfx('snipeBlock');
+        updateHUD();
+        return true;
+      }
       b.hp = Math.max(0, b.hp - 1);
       enemyHitReact(b, 170);
       addFloater(tgt.x - 42, b.y * CELL + 44, '−1 血', '#bfe8ff');
@@ -5208,6 +5411,7 @@
     backToTitle();
   }
   function backToTitle() {
+    if (G.state === 'over' && isArenaRun()) settleEndlessRun(); // 无限模式：未复活的阵亡在退出前补结算
     resetBoard();
     G.pendingLevelUps = 0; G.levelupChoices = null; // 待选升级次数已存进冒险存档 a.pending：点「继续游戏」回来仍会弹出
     G.state = 'ready';
@@ -6101,6 +6305,7 @@
   window.addEventListener('orientationchange', () => { setTimeout(() => { if (lastDlgShown) placeDialogueBox(); }, 160); });
   function restartRun() {
     ensureAudio();
+    if (G.state === 'over' && isArenaRun()) settleEndlessRun(); // 无限模式：未复活的阵亡在重新开始前补结算
     if (G.mode === 'level' && G.level) return startLevel(G.level);
     if (G.advRun) return advRetryOrRestart(); // 冒险模式：还有命→重试本关；命用完→从第一章重新开始
     if (G.chapterIdx >= 0) return G.chapterLinked ? chapterStartLinked(Math.floor(G.chapterIdx / CHAPTER_SUB_COUNT)) : chapterStart(G.chapterIdx);
@@ -6269,7 +6474,7 @@
       G.shake = 12;
       burstCell(x, y, ['#ffb703', '#ff5a36', '#ffe066', '#ffffff'], 36, 1.35);
       sfx('boom');
-    } else if (cause === 'bossCharge') {
+    } else if (cause === 'bossCharge' || cause === 'tankCharge') {
       G.shake = 14;
       const ccx = (Math.max(0, Math.min(COLS - 1, x)) + 0.5) * CELL;
       const ccy = (Math.max(0, Math.min(ROWS - 1, y)) + 0.5) * CELL;
@@ -6292,13 +6497,19 @@
 
     runLogEvent('death', { cause, x, y, squad: G.snake.length, score: G.score, kills: G.kills, bossKills: G.bossKills || 0, stepMs: Math.round(G.stepMs) });
     // 结算：把本局分数记入排行榜，并计算「分数变高」时的排名变化
-    const run = lbRecordRun(G.score);
-    G.runResult = run;
-    G.best = run.best;
-    G.newBest = run.improved && G.score > 0;
-    // 无尽模式（竞技场）：按本局得分结算段位评分
-    if (G.mode !== 'level' && !(G.chapterIdx >= 0)) {
-      G.arenaResult = arenaAddRating(G.score);
+    if (isArenaRun() && (G.infReviveLeft == null ? INF_AD_REVIVE_MAX : G.infReviveLeft) > 0) {
+      // 无限模式：本局还有看广告复活机会 → 暂不结算段位/排名；若最终未复活，离开结算面板或下次阵亡无复活机会时再结算
+      G.runResult = null;
+      G.arenaResult = null;
+    } else {
+      const run = lbRecordRun(G.score);
+      G.runResult = run;
+      G.best = run.best;
+      G.newBest = run.improved && G.score > 0;
+      // 无尽模式（竞技场）：按本局得分结算段位评分
+      if (G.mode !== 'level' && !(G.chapterIdx >= 0)) {
+        G.arenaResult = arenaAddRating(G.score);
+      }
     }
     ui.view = 'over';
     // 游戏结束时清掉 BOSS 尚未落地的炮弹与正在进行的攻击，避免结算画面杂乱
@@ -7273,6 +7484,7 @@
   function explodeBossShell(sh) {
     const cx = (sh.tx + 0.5) * CELL, cy = (sh.ty + 0.5) * CELL;
     const rad = sh.r || BOSS_SHELL_RADIUS;
+    blastRuins(cx, cy, rad); // 爆炸冲击同样会伤到范围内的废墟（每次爆炸 1 层）
     let hits = 0;
     for (const s of G.snake) {
       const sx = (s.x + 0.5) * CELL, sy = (s.y + 0.5) * CELL;
@@ -7609,6 +7821,7 @@
       shells: [], flash: 0, hitT: 0, seed: seed == null ? Math.random() : seed,
       scState: 'idle', scTimer: 1700 + Math.random() * 500, scSeq: 0, scDir: { x: 1, y: 0 }, scWind: 0, scWindMax: 0, stunT: 0, stunTMax: 0, chargeT: 0, chargeHitDone: false, dustT: 0,
       tkState: 'idle', tkTimer: 0, tkWind: 0, tkWindMax: 0, tkDur: 0, tkBarrageT: 0, burstLeft: 0, burstFired: 0, burstTimer: 0, burstAngle: 0,
+      facing: { x: 0, y: 1 }, hullAng: Math.PI / 2, turretAng: Math.PI / 2, // 车体朝向（撞击时转向冲撞方向）与炮塔朝向
     };
   }
   function clearAreaForTank(bx, by) {
@@ -7646,6 +7859,14 @@
     clearAreaForTank(posB.x, posB.y);
     G.boss = makeCityTank(posA.x, posA.y, 'gun', tier, 0.31);
     G.bossTwin = makeCityTank(posB.x, posB.y, 'arty', tier, 0.73);
+    // 初始车体 / 炮塔朝向玩家
+    const hpInit = currentHeadPixel();
+    for (const tb of [G.boss, G.bossTwin]) {
+      const tc = tankCenterPixel(tb);
+      const ang0 = Math.atan2(hpInit.y - tc.y, hpInit.x - tc.x);
+      tb.facing = { x: Math.cos(ang0), y: Math.sin(ang0) };
+      tb.hullAng = ang0; tb.turretAng = ang0;
+    }
     if (isArenaRun()) { const ab = ARENA_BOSS_HP_STEP * Math.max(0, G.bossKills || 0); for (const tb of [G.boss, G.bossTwin]) { tb.maxHp += ab; tb.hp += ab; } } // 无尽模式：坦克血量随轮次提高
     fillHostages();
     runLogEvent('boss_spawn', { tier, round: (G.bossKills || 0) + 1, x: posA.x, y: posA.y, hp: G.boss.hp, score: G.score, twin: true });
@@ -7658,13 +7879,9 @@
     G.flashFx = { t: 0, dur: 220, r: 255, g: 120, b: 80, a: 0.26 };
     sfx('bossAlarm');
   }
-  // 坦克移动到某位置是否受阻（越界或压到废墟残墙 → 视为撞墙）
+  // 坦克移动到某位置是否越界（废墟改由冲撞摧毁逻辑处理：同一处废墟要撞 2 次才能撞穿）
   function tankBlockedAt(x, y) {
-    if (x < 0 || y < 0 || x > COLS - CITY_TANK_SIZE || y > ROWS - CITY_TANK_SIZE) return true;
-    for (let dy = 0; dy < CITY_TANK_SIZE; dy++) for (let dx = 0; dx < CITY_TANK_SIZE; dx++) {
-      if (isRuin(x + dx, y + dy)) return true;
-    }
-    return false;
+    return x < 0 || y < 0 || x > COLS - CITY_TANK_SIZE || y > ROWS - CITY_TANK_SIZE;
   }
   function tankRectsOverlap(ax, ay, bx, by) {
     return ax < bx + CITY_TANK_SIZE && ax + CITY_TANK_SIZE > bx && ay < by + CITY_TANK_SIZE && ay + CITY_TANK_SIZE > by;
@@ -7684,6 +7901,15 @@
     if (!b || b.hp <= 0) return;
     if (b.flash > 0) b.flash = Math.max(0, b.flash - dt);
     if (b.hitT > 0) b.hitT = Math.max(0, b.hitT - dt);
+    // 车体朝向平滑转向 b.facing（撞击蓄力时改变朝向，冲撞方向即车头方向）
+    if (b.facing) {
+      const tgtA = Math.atan2(b.facing.y, b.facing.x);
+      if (typeof b.hullAng !== 'number') b.hullAng = tgtA;
+      let daF = tgtA - b.hullAng;
+      while (daF > Math.PI) daF -= Math.PI * 2;
+      while (daF < -Math.PI) daF += Math.PI * 2;
+      b.hullAng += daF * Math.min(1, dt / 85);
+    }
     // 待落地的炮弹（炮击坦克）
     for (let i = b.shells.length - 1; i >= 0; i--) {
       const sh = b.shells[i];
@@ -7731,7 +7957,7 @@
       if (b.tkWind <= 0) {
         if (b.role === 'gun') {
           b.tkState = 'burst'; b.burstLeft = (b.tier === 2 ? 11 : 9); b.burstFired = 0; b.burstTimer = 0;
-          b.burstAngle = angleFromBossToPlayer(b);
+          // 扫射角度沿用蓄力开始时锁定的 b.burstAngle，保证扇面预警与实际弹道一致
         } else {
           b.tkState = 'barrage'; b.tkDur = (b.tier === 2 ? 4200 : 3400); b.tkBarrageT = 0; b.flash = 160;
           sfx('shellLaunch');
@@ -7776,6 +8002,7 @@
         if (diag) b.scDir = { x: dx >= 0 ? 1 : -1, y: dy >= 0 ? 1 : -1 };
         else if (adx >= ady) b.scDir = { x: dx >= 0 ? 1 : -1, y: 0 };
         else b.scDir = { x: 0, y: dy >= 0 ? 1 : -1 };
+        b.facing = { x: b.scDir.x, y: b.scDir.y }; // 撞击时改变车体朝向：车头转向冲撞方向（装甲位置随之显示在新朝向）
         sfx('shellCharge');
       } else {
         b.tkState = 'wind';
@@ -7793,14 +8020,21 @@
     const diag = dir.x !== 0 && dir.y !== 0;
     const nx = b.x + dir.x, ny = b.y + dir.y;
     const c0 = tankCenterPixel(b);
-    if (tankBlockedAt(nx, ny)) {
+    // 坦克冲撞压到废墟：每块废墟每次冲撞受 1 次打击（第 1 次受损，第 2 次摧毁）；若仍有未摧毁的废墟则视为撞上障碍反弹眩晕
+    let ruinBlocked = false;
+    const ruinSeen = [];
+    for (let dy2 = 0; dy2 < CITY_TANK_SIZE; dy2++) for (let dx2 = 0; dx2 < CITY_TANK_SIZE; dx2++) {
+      const rr = ruinAt(nx + dx2, ny + dy2);
+      if (rr && ruinSeen.indexOf(rr) < 0) { ruinSeen.push(rr); if (!damageRuin(rr, 1)) ruinBlocked = true; }
+    }
+    if (tankBlockedAt(nx, ny) || ruinBlocked) {
       b.scDir = { x: -dir.x, y: -dir.y };
       b.scState = 'idle'; b.chargeT = 0;
       b.stunT = CITY_TANK_WALL_STUN_MS; b.stunTMax = CITY_TANK_WALL_STUN_MS;
       G.shake = Math.max(G.shake, 14);
       G.shock = { x: c0.x, y: c0.y, t: 0 };
       burstAt(c0.x, c0.y, ['#ffd166', '#ffb37a', '#ffffff', '#8a7f86'], 30, 1.3);
-      addFloater(c0.x, b.y * CELL - 14, '撞墙反弹 · 眩晕 2 秒!', '#ffd166');
+      addFloater(c0.x, b.y * CELL - 14, (ruinBlocked ? '撞上废墟反弹 · 眩晕 2 秒!' : '撞墙反弹 · 眩晕 2 秒!'), '#ffd166');
       if (b.hp > 5) tankLoseHp(b, 3, '撞墙!');
       sfx('thud');
       updateHUD();
@@ -7889,7 +8123,7 @@
         addFloater(bc.x, bc.y - 10, `铁头格挡 ${res.blocked}!`, '#bfe4ff');
         sfx('clank');
       }
-      if (G.snake.length <= 0) { die('bossCharge', Math.floor(bc.x / CELL), Math.floor(bc.y / CELL)); return; }
+      if (G.snake.length <= 0) { die('tankCharge', Math.floor(bc.x / CELL), Math.floor(bc.y / CELL)); return; }
       updateHUD();
     }
   }
@@ -7920,7 +8154,7 @@
     for (const t of targets) b.shells.push({ tx: t.tx, ty: t.ty, timer: fall, total: fall, r: rad });
     b.flash = 140;
   }
-  // 坦克绘制（3×3）：履带 + 装甲车身 + 炮塔；机枪坦克双联机枪、炮击坦克粗炮管；眩晕时护甲失效（虚线）+ 转圈星星；蓄力时显示冲撞方向预警
+  // 坦克绘制（3×3）：车体随朝向（撞击时转向冲撞方向）旋转，履带/伪装车身/炮塔（独立瞄准）+ 四面装甲板（眩晕时护甲失效显示橙色虚线）+ 冲撞车道 / 扫射扇面 / 炮击落点预览
   function drawTankBoss(b, t) {
     if (!b) return;
     const S = CITY_TANK_SIZE, W = S * CELL;
@@ -7929,123 +8163,228 @@
     const t2 = b.tier === 2;
     const hp = currentHeadPixel();
     const aim = Math.atan2(hp.y - cy, hp.x - cx);
-    // 冲撞方向预警（蓄力阶段）
+    const hullAng = (typeof b.hullAng === 'number') ? b.hullAng : Math.PI / 2;
+    const lastShell = (b.shells && b.shells.length) ? b.shells[b.shells.length - 1] : null;
+    const turretAng = b.role === 'gun'
+      ? ((b.tkState === 'wind' || b.tkState === 'burst') ? (b.burstAngle || aim) : aim)
+      : (lastShell ? Math.atan2((lastShell.ty + 0.5) * CELL - cy, (lastShell.tx + 0.5) * CELL - cx) : aim);
+
+    // ---- 冲撞方向预警（蓄力阶段）：从车头一直铺到战场边缘的红色危险通道 ----
     if (b.scState === 'chargeWind') {
       const dir = b.scDir || { x: 1, y: 0 };
       const dl = Math.hypot(dir.x, dir.y) || 1;
       const ux = dir.x / dl, uy = dir.y / dl;
+      let maxD = 1e9;
+      if (ux > 0.001) maxD = Math.min(maxD, (SIZE_W - 6 - cx) / ux);
+      if (ux < -0.001) maxD = Math.min(maxD, (6 - cx) / ux);
+      if (uy > 0.001) maxD = Math.min(maxD, (SIZE_H - 6 - cy) / uy);
+      if (uy < -0.001) maxD = Math.min(maxD, (6 - cy) / uy);
+      if (!isFinite(maxD) || maxD < W * 0.6) maxD = W * 2;
+      const startD = W * 0.44;
+      const endX = cx + ux * maxD, endY = cy + uy * maxD;
       const pulse = 0.5 + 0.5 * Math.sin(t / 60);
+      const px = -uy, py = ux, laneW = W * 0.28;
       ctx.save();
-      ctx.strokeStyle = `rgba(255, 90, 60, ${0.55 + 0.4 * pulse})`;
-      ctx.lineWidth = 6; ctx.lineCap = 'round';
-      ctx.setLineDash([14, 10]); ctx.lineDashOffset = -(t / 24) % 24;
-      ctx.beginPath(); ctx.moveTo(cx + ux * (W * 0.55), cy + uy * (W * 0.55)); ctx.lineTo(cx + ux * (W * 2.2), cy + uy * (W * 2.2)); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = `rgba(255, 90, 60, ${0.75 + 0.25 * pulse})`;
-      const ax = cx + ux * (W * 2.3), ay = cy + uy * (W * 2.3);
+      ctx.fillStyle = `rgba(255, 70, 50, ${(0.10 + 0.09 * pulse).toFixed(3)})`;
       ctx.beginPath();
-      ctx.moveTo(ax + ux * 16, ay + uy * 16);
-      ctx.lineTo(ax - uy * 12, ay + ux * 12);
-      ctx.lineTo(ax + uy * 12, ay - ux * 12);
+      ctx.moveTo(cx + ux * startD + px * laneW, cy + uy * startD + py * laneW);
+      ctx.lineTo(cx + ux * startD - px * laneW, cy + uy * startD - py * laneW);
+      ctx.lineTo(endX - px * laneW, endY - py * laneW);
+      ctx.lineTo(endX + px * laneW, endY + py * laneW);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = `rgba(255, 90, 60, ${0.6 + 0.4 * pulse})`;
+      ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.setLineDash([14, 10]); ctx.lineDashOffset = -(t / 24) % 24;
+      ctx.beginPath(); ctx.moveTo(cx + ux * startD, cy + uy * startD); ctx.lineTo(endX - ux * 20, endY - uy * 20); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = `rgba(255, 90, 60, ${0.78 + 0.22 * pulse})`;
+      ctx.beginPath();
+      ctx.moveTo(endX, endY);
+      ctx.lineTo(endX - ux * 20 - uy * 13, endY - uy * 20 + ux * 13);
+      ctx.lineTo(endX - ux * 20 + uy * 13, endY - uy * 20 - ux * 13);
       ctx.closePath(); ctx.fill();
       ctx.restore();
     }
-    // 机枪坦克扫射前的扇面预警
+    // ---- 机枪坦克扫射前的扇面预警（角度与真实扫射一致） ----
     if (b.tkState === 'wind' && b.role === 'gun') {
       const spread = b.tier === 2 ? 1.25 : 1.05;
       const k = 1 - b.tkWind / b.tkWindMax;
       const pulse = 0.5 + 0.5 * Math.sin(t / 45);
+      const a0 = b.burstAngle || aim;
       ctx.save();
-      ctx.globalAlpha = 0.10 + 0.10 * pulse + 0.08 * k;
+      ctx.globalAlpha = 0.12 + 0.12 * pulse + 0.10 * k;
       ctx.fillStyle = '#ff5a4a';
-      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 560, b.burstAngle - spread / 2, b.burstAngle + spread / 2); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 560, a0 - spread / 2, a0 + spread / 2); ctx.closePath(); ctx.fill();
       ctx.restore();
     }
-    ctx.save();
-    if (b.hitT > 0 && b.flash > 0) ctx.globalAlpha = 0.82;
-    // 车身底色（机枪坦克：军绿钢灰；炮击坦克：暗褐重钢；强化形态：紫红）
-    const hullA = t2 ? '#7a2456' : (b.role === 'gun' ? '#4d5a4a' : '#5a4a3e');
-    const hullB = t2 ? '#3a1030' : (b.role === 'gun' ? '#2b352c' : '#332a24');
-    const plate = t2 ? '#c65a9a' : '#9aa6b4';
-    // 履带（左右两条深色带 + 履带齿）
-    ctx.fillStyle = '#16181d';
-    roundRectPath(x0 + 3, y0 + 2, W - 6, 18, 5); ctx.fill();
-    roundRectPath(x0 + 3, y0 + W - 20, W - 6, 18, 5); ctx.fill();
-    ctx.fillStyle = 'rgba(160, 170, 185, 0.35)';
-    for (let i = 0; i < 7; i++) {
-      const tx = x0 + 8 + i * ((W - 16) / 6);
-      ctx.fillRect(tx - 2, y0 + 4, 4, 14);
-      ctx.fillRect(tx - 2, y0 + W - 18, 4, 14);
+    // ---- 炮击坦克蓄力：锁定玩家所在格的炮击落点预览圈 + 瞄准虚线 ----
+    if (b.tkState === 'wind' && b.role === 'arty') {
+      const rad = b.tier === 2 ? 60 : 54;
+      const pulse = 0.5 + 0.5 * Math.sin(t / 50);
+      const k = 1 - b.tkWind / b.tkWindMax;
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 150, 70, ${0.45 + 0.35 * pulse})`;
+      ctx.lineWidth = 2; ctx.setLineDash([9, 8]); ctx.lineDashOffset = -(t / 30) % 17;
+      ctx.beginPath(); ctx.moveTo(cx + Math.cos(aim) * W * 0.3, cy + Math.sin(aim) * W * 0.3); ctx.lineTo(hp.x, hp.y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = `rgba(255, 110, 50, ${(0.10 + 0.12 * k).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(hp.x, hp.y, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(255, 180, 90, ${0.7 + 0.3 * pulse})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(hp.x, hp.y, Math.max(10, rad * (1 - k * 0.5)), 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath(); ctx.arc(hp.x, hp.y, rad, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(hp.x - 10, hp.y); ctx.lineTo(hp.x + 10, hp.y);
+      ctx.moveTo(hp.x, hp.y - 10); ctx.lineTo(hp.x, hp.y + 10);
+      ctx.stroke();
+      ctx.restore();
     }
-    // 车身
-    const bg = ctx.createLinearGradient(0, y0, 0, y0 + W);
-    bg.addColorStop(0, hullA); bg.addColorStop(0.55, hullB); bg.addColorStop(1, '#14161a');
-    ctx.fillStyle = bg;
-    roundRectPath(x0 + 10, y0 + 16, W - 20, W - 32, 10); ctx.fill();
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)'; ctx.lineWidth = 2; ctx.stroke();
-    // 车身细节：散热格栅 + 铆钉
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-    for (let i = 0; i < 4; i++) ctx.fillRect(x0 + 20 + i * 9, y0 + 22, 5, 8);
-    // 炮塔底座
-    ctx.fillStyle = hullA;
-    ctx.beginPath(); ctx.arc(cx, cy, W * 0.27, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-    ctx.beginPath(); ctx.arc(cx - W * 0.06, cy - W * 0.07, W * 0.12, 0, Math.PI * 2); ctx.fill();
-    // 炮管（指向玩家；机枪坦克双联细枪管，炮击坦克粗短炮管）
+
+    // 配色（机枪坦克：军绿；炮击坦克：土黄重钢；强化形态：紫红）
+    const hullA = t2 ? '#7a2456' : (b.role === 'gun' ? '#526849' : '#7a5e3c');
+    const hullB = t2 ? '#3a1030' : (b.role === 'gun' ? '#2a3a2b' : '#3a2a1c');
+    const hullC = t2 ? '#210a1c' : '#14171a';
+    const plate = t2 ? '#d06aa2' : '#a7b0be';
+    const plateD = t2 ? '#8a3a6a' : '#5c697c';
+
+    ctx.save();
+    if (b.hitT > 0 && b.flash > 0) ctx.globalAlpha = 0.84;
+    // 地面投影
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.beginPath(); ctx.ellipse(cx + 4, cy + 7, W * 0.44, W * 0.36, 0, 0, Math.PI * 2); ctx.fill();
+
+    // ===== 车体（随朝向旋转）=====
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(b.role === 'gun' ? (b.burstAngle || aim) : aim);
+    ctx.rotate(hullAng);
+    const HL = W * 0.42, TW = W * 0.365;
+    for (const side of [-1, 1]) {
+      const ty = side * TW;
+      ctx.fillStyle = '#14161a';
+      roundRectPath(-HL - 3, ty - 9, HL * 2 + 6, 18, 6); ctx.fill();
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.78)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = 'rgba(170, 180, 195, 0.34)';
+      for (let i = 0; i < 9; i++) { const lx = -HL + 5 + i * ((HL * 2 - 10) / 8); ctx.fillRect(lx - 1.5, ty - 8, 3, 16); }
+      ctx.fillStyle = 'rgba(36, 40, 46, 0.95)';
+      for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(-HL + 15 + i * ((HL * 2 - 30) / 3), ty, 4.2, 0, Math.PI * 2); ctx.fill(); }
+    }
+    const hg = ctx.createLinearGradient(0, -W * 0.26, 0, W * 0.26);
+    hg.addColorStop(0, hullA); hg.addColorStop(0.55, hullB); hg.addColorStop(1, hullC);
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    ctx.moveTo(HL - 6, -W * 0.235);
+    ctx.lineTo(HL + 6, -W * 0.145);
+    ctx.lineTo(HL + 6, W * 0.145);
+    ctx.lineTo(HL - 6, W * 0.235);
+    ctx.lineTo(-HL, W * 0.235);
+    ctx.lineTo(-HL, -W * 0.235);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)'; ctx.lineWidth = 2; ctx.stroke();
+    // 迷彩
+    ctx.save(); ctx.beginPath(); ctx.rect(-HL + 2, -W * 0.232, HL * 2 - 10, W * 0.464); ctx.clip();
+    ctx.fillStyle = t2 ? 'rgba(255, 140, 200, 0.16)' : 'rgba(18, 22, 14, 0.36)';
+    ctx.beginPath(); ctx.ellipse(-HL * 0.34, -W * 0.05, HL * 0.34, W * 0.105, 0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(HL * 0.26, W * 0.08, HL * 0.27, W * 0.095, -0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = t2 ? 'rgba(255, 210, 120, 0.14)' : 'rgba(232, 222, 180, 0.15)';
+    ctx.beginPath(); ctx.ellipse(HL * 0.04, -W * 0.12, HL * 0.24, W * 0.07, 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // 后部发动机格栅
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    for (let i = 0; i < 4; i++) ctx.fillRect(-HL + 7, -W * 0.17 + i * W * 0.085, W * 0.16, W * 0.032);
+    // 前部车灯 + 铆钉
+    ctx.fillStyle = '#ffe08a';
+    ctx.beginPath(); ctx.arc(HL - 1, -W * 0.18, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(HL - 1, W * 0.18, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+    for (let i = 0; i < 5; i++) {
+      const rx = -HL + 8 + i * ((HL * 2 - 16) / 4);
+      ctx.beginPath(); ctx.arc(rx, -W * 0.2, 1.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx, W * 0.2, 1.3, 0, Math.PI * 2); ctx.fill();
+    }
+    // 装甲板（前后左右四面，随车体朝向旋转显示装甲所在位置）；眩晕时装甲失效：不绘制钢板，改画橙色虚线轮廓
+    if (!stunned) {
+      const pg = ctx.createLinearGradient(0, -W * 0.3, 0, W * 0.3);
+      pg.addColorStop(0, '#dbe2ee'); pg.addColorStop(0.45, plate); pg.addColorStop(1, plateD);
+      ctx.fillStyle = pg;
+      ctx.strokeStyle = 'rgba(16, 20, 26, 0.88)'; ctx.lineWidth = 1.4;
+      roundRectPath(HL - 1, -W * 0.245, 11, W * 0.49, 3); ctx.fill(); ctx.stroke();      // 前装甲（车头，最厚）
+      roundRectPath(-HL - 9, -W * 0.245, 10, W * 0.49, 3); ctx.fill(); ctx.stroke();      // 后装甲
+      roundRectPath(-HL + 8, -W * 0.285, HL * 2 - 16, 9, 3); ctx.fill(); ctx.stroke();    // 左侧裙板
+      roundRectPath(-HL + 8, W * 0.195, HL * 2 - 16, 9, 3); ctx.fill(); ctx.stroke();     // 右侧裙板
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      for (let i = 0; i < 4; i++) {
+        const rx = -HL + 12 + i * ((HL * 2 - 24) / 3);
+        ctx.beginPath(); ctx.arc(rx, -W * 0.25, 1.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(rx, W * 0.21, 1.4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(HL + 4.5, -W * 0.12, 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(HL + 4.5, W * 0.12, 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(-HL - 4, -W * 0.12, 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(-HL - 4, W * 0.12, 1.5, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.strokeStyle = 'rgba(255, 190, 90, 0.72)';
+      ctx.setLineDash([7, 6]); ctx.lineWidth = 2.4;
+      roundRectPath(-HL - 8, -W * 0.26, HL * 2 + 16, W * 0.52, 5); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255, 190, 90, 0.14)';
+      roundRectPath(-HL - 8, -W * 0.26, HL * 2 + 16, W * 0.52, 5); ctx.fill();
+    }
+    ctx.restore(); // 车体旋转结束
+
+    // ===== 炮塔（独立旋转，指向瞄准方向）=====
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(turretAng);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.beginPath(); ctx.arc(0, 0, W * 0.235, 0, Math.PI * 2); ctx.fill();
+    const tg = ctx.createRadialGradient(-W * 0.05, -W * 0.07, 2, 0, 0, W * 0.24);
+    tg.addColorStop(0, t2 ? '#b85a8e' : (b.role === 'gun' ? '#71885f' : '#94764c'));
+    tg.addColorStop(0.65, t2 ? '#5f2450' : (b.role === 'gun' ? '#3d4f3a' : '#4a3a26'));
+    tg.addColorStop(1, t2 ? '#2a0b22' : '#181c18');
+    ctx.fillStyle = tg;
+    ctx.beginPath(); ctx.arc(0, 0, W * 0.22, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.beginPath(); ctx.arc(-W * 0.04, -W * 0.05, W * 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+    ctx.beginPath(); ctx.arc(-W * 0.05, 0, W * 0.055, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.strokeStyle = 'rgba(220, 230, 210, 0.5)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-W * 0.15, -W * 0.1); ctx.lineTo(-W * 0.26, -W * 0.24); ctx.stroke();
     if (b.role === 'gun') {
-      ctx.fillStyle = '#20242b';
-      roundRectPath(W * 0.16, -8, W * 0.42, 6, 2); ctx.fill();
-      roundRectPath(W * 0.16, 2, W * 0.42, 6, 2); ctx.fill();
+      ctx.fillStyle = '#1f232a';
+      roundRectPath(W * 0.12, -W * 0.095, W * 0.4, W * 0.05, 2); ctx.fill();
+      roundRectPath(W * 0.12, W * 0.045, W * 0.4, W * 0.05, 2); ctx.fill();
+      ctx.fillStyle = '#4a535f';
+      roundRectPath(W * 0.16, -W * 0.11, W * 0.14, W * 0.08, 2); ctx.fill();
+      roundRectPath(W * 0.16, W * 0.03, W * 0.14, W * 0.08, 2); ctx.fill();
       ctx.fillStyle = '#ffd166';
-      ctx.beginPath(); ctx.arc(W * 0.58, -5, 2.6, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(W * 0.58, 5, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(W * 0.53, -W * 0.07, 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(W * 0.53, W * 0.07, 2.4, 0, Math.PI * 2); ctx.fill();
       if (b.tkState === 'burst') {
         ctx.fillStyle = `rgba(255, 240, 170, ${0.6 + 0.4 * Math.sin(t / 28)})`;
-        ctx.beginPath(); ctx.arc(W * 0.6, 0, 9 + 4 * Math.sin(t / 22), 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(W * 0.58, -W * 0.07, 8 + 3 * Math.sin(t / 22), 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(W * 0.58, W * 0.07, 8 + 3 * Math.sin(t / 22), 0, Math.PI * 2); ctx.fill();
       }
     } else {
-      const cg = ctx.createLinearGradient(0, -10, 0, 10);
-      cg.addColorStop(0, '#6b7482'); cg.addColorStop(0.5, '#3a4048'); cg.addColorStop(1, '#1c1f24');
+      const firing = (b.tkState === 'barrage' || b.tkState === 'wind');
+      const recoil = b.tkState === 'barrage' ? Math.max(0, 5 * Math.sin(t / 40)) : 0;
+      const cg = ctx.createLinearGradient(0, -W * 0.09, 0, W * 0.09);
+      cg.addColorStop(0, '#8b95a4'); cg.addColorStop(0.5, '#4a525d'); cg.addColorStop(1, '#22262c');
       ctx.fillStyle = cg;
-      roundRectPath(W * 0.12, -9, W * 0.46, 18, 4); ctx.fill();
+      roundRectPath(W * 0.1 - recoil, -W * 0.075, W * 0.42, W * 0.15, 4); ctx.fill();
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)'; ctx.lineWidth = 1.6; ctx.stroke();
       ctx.fillStyle = '#20242b';
-      roundRectPath(W * 0.5, -12, 12, 24, 3); ctx.fill();
-      if (b.tkState === 'barrage' || b.tkState === 'wind') {
-        ctx.fillStyle = `rgba(255, 170, 70, ${0.5 + 0.5 * Math.sin(t / 40)})`;
-        ctx.beginPath(); ctx.arc(W * 0.56, 0, 6 + 3 * Math.sin(t / 30), 0, Math.PI * 2); ctx.fill();
+      roundRectPath(W * 0.46 - recoil, -W * 0.105, W * 0.13, W * 0.21, 3); ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)'; ctx.lineWidth = 1; ctx.stroke();
+      if (firing) {
+        ctx.fillStyle = `rgba(255, 170, 70, ${0.55 + 0.45 * Math.sin(t / 34)})`;
+        ctx.beginPath(); ctx.arc(W * 0.58 - recoil, 0, 7 + 3 * Math.sin(t / 26), 0, Math.PI * 2); ctx.fill();
       }
     }
-    ctx.restore();
-    // 护甲钢板（四面：正常为亮钢色实线；眩晕失效时为虚线暗色）
-    const ax0 = x0 + 10, ay0 = y0 + 16, ax1 = x0 + W - 10, ay1 = y0 + W - 16;
-    ctx.save();
-    if (stunned) {
-      ctx.strokeStyle = 'rgba(255, 190, 90, 0.55)';
-      ctx.setLineDash([7, 6]);
-      ctx.lineWidth = 3;
-      ctx.strokeRect(ax0, ay0, ax1 - ax0, ay1 - ay0);
-      ctx.setLineDash([]);
-    } else {
-      ctx.fillStyle = plate;
-      ctx.strokeStyle = 'rgba(20, 24, 30, 0.85)'; ctx.lineWidth = 1.4;
-      // 上下两块厚装甲板
-      roundRectPath(ax0, ay0 - 4, ax1 - ax0, 10, 3); ctx.fill(); ctx.stroke();
-      roundRectPath(ax0, ay1 - 6, ax1 - ax0, 10, 3); ctx.fill(); ctx.stroke();
-      // 左右两块厚装甲板
-      roundRectPath(ax0 - 4, ay0, 10, ay1 - ay0, 3); ctx.fill(); ctx.stroke();
-      roundRectPath(ax1 - 6, ay0, 10, ay1 - ay0, 3); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-      for (let i = 0; i < 4; i++) {
-        const rx = ax0 + 8 + i * ((ax1 - ax0 - 16) / 3);
-        ctx.beginPath(); ctx.arc(rx, ay0 + 1, 1.5, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(rx, ay1 - 1, 1.5, 0, Math.PI * 2); ctx.fill();
-      }
-    }
-    ctx.restore();
+    ctx.restore(); // 炮塔旋转结束
+
     // 受击闪白
     if (b.flash > 0) {
       ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.5, b.flash / 200).toFixed(3)})`;
@@ -8055,13 +8394,14 @@
     if (stunned) {
       for (let i = 0; i < 3; i++) {
         const a = t / 220 + i * 2.094;
-        const sx = cx + Math.cos(a) * 22, sy = y0 - 6 + Math.sin(a) * 5;
+        const sx = cx + Math.cos(a) * 24, sy = y0 - 8 + Math.sin(a) * 5;
         ctx.fillStyle = '#ffe066';
-        ctx.beginPath(); ctx.arc(sx, sy, 3.6, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx, sy, 3.8, 0, Math.PI * 2); ctx.fill();
       }
     }
-    ctx.restore();
-    // 血条 + 血量数字
+    ctx.restore(); // 整体 save
+
+    // 血条 + 血量数字（保持屏幕水平）
     const hpPct = Math.max(0, Math.min(1, b.hp / b.maxHp));
     const bw = W - 16, bx = x0 + 8, by = y0 - 16;
     ctx.save();
@@ -8460,7 +8800,8 @@
       }
     }
 
-    // 第五章「城市废墟」：废墟残墙视为墙壁 —— 撞上不移动，每次损失 1 名部队（队尾减员），部队为 0 才覆没；弹性墙生效时自动转向
+    // 第五章「城市废墟」：可摧毁的废墟残墙 —— 弹性墙生效时照旧弹开；
+    // 否则第 1 次撞击：废墟进入受损状态，并 −1 兵（老兵掉 1 命）停在原地；第 2 次撞击：废墟被摧毁，部队直接撞穿进入该格（不损兵）
     if (isRuin(nx, ny)) {
       let ndR = null;
       if (G.elasticMs > 0) ndR = pickBounceDir(head);
@@ -8472,22 +8813,30 @@
         addFloater((head.x + 0.5) * CELL, (head.y + 0.5) * CELL - 10, '弹性墙 · 转向!', '#7dffe0');
         sfx('bounce');
       } else {
-        const tailR = G.snake[G.snake.length - 1];
-        const absorbR = !!(tailR && tailR.vet && (tailR.hp || 2) > 1);
-        if (G.snake.length <= 1 && !absorbR) { die('wall', nx, ny); return; }
-        const rLost = hitTailOnce() ? 1 : 0; // 老兵有 2 点生命：第一次撞上只掉 1 点生命
-        for (const s of G.snake) { s.px = s.x; s.py = s.y; }
-        G.shake = Math.max(G.shake, 6);
-        burstCell(nx, ny, ['#c9c2b6', '#8d877c', '#ffd166', '#ffffff'], 12, 0.95);
-        addFloater((nx + 0.5) * CELL, ny * CELL + 4, rLost ? '−1 兵 撞上废墟!' : '老兵 −1 命', rLost ? '#ffb27a' : '#ffd166');
-        if (rLost) level1HostageLoss(1, true);
-        if (G.runLog) {
-          G.runLog.stats.damage.ruin = (G.runLog.stats.damage.ruin || 0) + rLost;
-          runLogEvent('damage', { src: 'ruin', lost: rLost, blocked: 0, squad: G.snake.length });
+        const rr = ruinAt(nx, ny);
+        const ruinDestroyed = rr ? damageRuin(rr, 1) : false;
+        if (!ruinDestroyed) {
+          const tailR = G.snake[G.snake.length - 1];
+          const absorbR = !!(tailR && tailR.vet && (tailR.hp || 2) > 1);
+          if (G.snake.length <= 1 && !absorbR) { die('wall', nx, ny); return; }
+          const rLost = hitTailOnce() ? 1 : 0; // 老兵有 2 点生命：第一次撞上只掉 1 点生命
+          for (const s of G.snake) { s.px = s.x; s.py = s.y; }
+          G.shake = Math.max(G.shake, 6);
+          burstCell(nx, ny, ['#c9c2b6', '#8d877c', '#ffd166', '#ffffff'], 12, 0.95);
+          addFloater((nx + 0.5) * CELL, ny * CELL + 4, rLost ? '−1 兵 废墟受损!' : '老兵 −1 命 · 废墟受损!', rLost ? '#ffb27a' : '#ffd166');
+          if (rLost) level1HostageLoss(1, true);
+          if (G.runLog) {
+            G.runLog.stats.damage.ruin = (G.runLog.stats.damage.ruin || 0) + rLost;
+            runLogEvent('damage', { src: 'ruin', lost: rLost, blocked: 0, squad: G.snake.length });
+          }
+          sfx('hurt');
+          updateHUD();
+          return;
         }
-        sfx('hurt');
-        updateHUD();
-        return;
+        // 第 2 次撞击：废墟被摧毁，部队直接撞穿进入该格（不扣兵，继续走正常移动流程）
+        addFloater((nx + 0.5) * CELL, ny * CELL + 4, '冲破废墟!', '#ffe08a');
+        for (const s of G.snake) { s.px = s.x; s.py = s.y; }
+        G.shake = Math.max(G.shake, 7);
       }
     }
 
@@ -8511,7 +8860,7 @@
             addFloater(bc.x, bc.y - 10, `铁头格挡 ${res.blocked}!`, '#bfe4ff');
             sfx('clank');
           }
-          if (G.snake.length <= 0) { die('bossCharge', nx, ny); return; }
+          if (G.snake.length <= 0) { die(b.kind === 'tank' ? 'tankCharge' : 'bossCharge', nx, ny); return; }
           updateHUD();
         }
         return; // 蛇头停在原地（不进入蝎王身体）
@@ -8922,6 +9271,7 @@
   function explodeArtilleryShell(sh) {
     const cx = (sh.tx + 0.5) * CELL, cy = (sh.ty + 0.5) * CELL;
     const rad = sh.r || ARTILLERY_BLAST_R * CELL;
+    blastRuins(cx, cy, rad); // 岩浆炮爆炸同样会伤到范围内的废墟
     let hits = 0;
     for (const s of G.snake) {
       const sx = (s.x + 0.5) * CELL, sy = (s.y + 0.5) * CELL;
@@ -10237,6 +10587,7 @@
     burstAt(cx, cy, ['#9aa4b5', '#6b7482', '#c7cfdb'], 20, 1.15);
     burstAt(cx, cy, ['#6b7899', '#aab6d6'], 14, 1.3);
     sfx('boom');
+    blastRuins(cx, cy, bombRadiusNow()); // 炸药包冲击波伤到范围内的废墟（1 层/次）
 
     // 冲击波：范围（半径 bombRadiusNow()）内所有已激活敌人失去 5 点血
     for (let i = G.enemies.length - 1; i >= 0; i--) {
@@ -10440,6 +10791,7 @@
     if (kind === 'enemy') {
       if (!G.enemies.includes(ref)) return;
       const px = (ref.x + ENEMY_SIZE / 2) * CELL, py = (ref.y + ENEMY_SIZE / 2) * CELL;
+      blastRuins(px, py, CELL * 1.6); // 火箭爆炸波及附近废墟
       // 命中打击感：大火球 + 顿帧 + 全屏闪光 + 强震屏
       G.shake = Math.max(G.shake, 24);
       G.hitStop = Math.max(G.hitStop, 70);
@@ -10468,6 +10820,7 @@
       const b = ref;
       if ((G.boss !== b && G.bossTwin !== b) || b.state !== 'active') return;
       const c = bossCenterPixel(b);
+      blastRuins(c.x, c.y, bossSizeOf(b) * CELL * 0.5 + CELL * 1.2); // 火箭爆炸波及 Boss 附近的废墟
       G.shake = Math.max(G.shake, 24);
       G.hitStop = Math.max(G.hitStop, 70);
       G.flashFx = { t: 0, dur: 200, r: 255, g: 190, b: 120, a: 0.4 };
@@ -11503,6 +11856,7 @@
   }
   function update(dt) {
     bgmUpdate(); // 场景 BGM：训练场（教学关）时循环播放
+    if (G.ruins) for (const r of G.ruins) if (r.hitT > 0) r.hitT = Math.max(0, r.hitT - dt);
     if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 0.04);
     // 聚焦镜头：强攻逐个结算时略微拉近，结束后平滑回弹
     if (G.cam) {
@@ -11745,7 +12099,7 @@
       if (G.dyingT <= 0) {
         G.dyingT = 0;
         G.state = 'over';
-        runLogFinalize();
+        if (!(isArenaRun() && (G.infReviveLeft == null ? INF_AD_REVIVE_MAX : G.infReviveLeft) > 0 && !G.runResult)) runLogFinalize();
         renderOverlay();
         updateHUD();
       }
@@ -15372,10 +15726,21 @@
       ctx.moveTo(cx, cy - R - 4); ctx.lineTo(cx, cy - R + 8);
       ctx.moveTo(cx, cy + R - 8); ctx.lineTo(cx, cy + R + 4);
       ctx.stroke();
-      // 喷火堡垒（火山 Boss）的炮击：显示从堡垒中心升起、沿抛物线砸向落点的炮弹（烟痕 + 尾焰 + 落点阴影）
-      if (b.kind === 'flamefort' && b.state === 'active') {
-        const bc = bossCenterPixel(b);
-        const sx2 = bc.x, sy2 = bc.y, ex2 = cx, ey2 = cy;
+      // 喷火堡垒（火山 Boss）与炮击坦克（城市 Boss）的炮击：显示沿抛物线砸向落点的炮弹（烟痕 + 尾焰 + 落点阴影）
+      if ((b.kind === 'flamefort' || b.kind === 'tank') && b.state === 'active') {
+        let sx2, sy2;
+        if (b.kind === 'tank') {
+          // 坦克炮弹从炮口（朝落点方向的炮管末端）射出
+          const tc = tankCenterPixel(b);
+          const ddx0 = cx - tc.x, ddy0 = cy - tc.y;
+          const dl0 = Math.hypot(ddx0, ddy0) || 1;
+          const mz = CITY_TANK_SIZE * CELL * 0.6;
+          sx2 = tc.x + (ddx0 / dl0) * mz; sy2 = tc.y + (ddy0 / dl0) * mz;
+        } else {
+          const bc = bossCenterPixel(b);
+          sx2 = bc.x; sy2 = bc.y;
+        }
+        const ex2 = cx, ey2 = cy;
         const ddx = ex2 - sx2, ddy = ey2 - sy2;
         const dist = Math.hypot(ddx, ddy) || 1;
         // 控制点：在起点与落点中间抬高，形成高高的弧线（落点越远抛得越高）
@@ -18727,7 +19092,7 @@
     const secs = Math.max(0, Math.round((ms || 0) / 1000));
     return Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
   }
-  const DMG_SRC_NAMES = { bullet: '子弹', shell: '堡垒炮弹', roamer: '猎犬/巡逻兵', flame: '火焰', fire: '火海', wall: '撞墙', self: '撞到自己人', cactus: '仙人掌', lava: '岩浆', bossCharge: '蝎王冲撞', bomb: '炸药包', other: '其它' };
+  const DMG_SRC_NAMES = { bullet: '子弹', shell: '堡垒炮弹', roamer: '猎犬/巡逻兵', flame: '火焰', fire: '火海', wall: '撞墙', self: '撞到自己人', cactus: '仙人掌', lava: '岩浆', bossCharge: '蝎王冲撞', tankCharge: '坦克冲撞', bomb: '炸药包', other: '其它' };
   // 本局小结（来自对局记录器）：存活时长 / 解救 / 击杀 / 各来源掉兵 / 捡到的道具（无尽失败与关卡结算共用）
   function recapHtmlOf(rs) {
     if (!rs) return '';
@@ -19018,6 +19383,7 @@
       case 'fire': return '被火海吞没了';
       case 'lava': return '被岩浆吞没了';
       case 'bossCharge': return '被蝎王的冲撞撞散了';
+      case 'tankCharge': return '被坦克的冲撞撞散了';
       case 'enemy': return '强攻敌军时兵力不足，部队打光了';
       default: return '部队全灭了';
     }
@@ -19079,6 +19445,8 @@
       flame: '🔥 小队被火焰塔的火焰吞没了！',
       lava: '🌋 被岩浆吞没了！',
       bossCharge: '🦂 被蝎王的冲撞撞散了！',
+      tankCharge: '🚙 被坦克的冲撞撞散了！',
+      settle: '🏁 提前结算，本局成绩已记录！',
       cactus: '🌵 撞上仙人掌，部队耗尽了！',
       mutual: '💥 强攻时与敌人同归于尽！',
     }[G.cause] || '任务失败';
@@ -19097,21 +19465,29 @@
         rankHtml = `<div class="rank-keep">本局未超过你的最高分 ${rr.best} · 当前 ${myDiv.name} 第 ${rr.rankAfter} 名</div>`;
       }
     }
-    // 无尽模式（竞技场）：段位评分结算
+    // 无尽模式（竞技场）：段位评分结算（段位只升不降：本局未超过之前段位时保持不变）
     let arenaHtml = '';
     const ar = G.arenaResult;
     if (ar) {
-      const tier = arenaTierOf(ar.after);
+      const tierIdx = (ar.bestTier != null) ? ar.bestTier : arenaTierIndex(ar.after);
+      const tier = ARENA_TIERS[tierIdx];
       const nextTier = arenaNextTier(tier);
       const kingExtra = (tier.name === '王者' && ar.after > tier.min) ? (ar.after - tier.min) : 0; // 超出 6000 的分数
       const tierLabel = kingExtra > 0 ? `${tier.icon} ${tier.name} ${kingExtra} 分` : `${tier.icon} ${tier.name}`;
-      arenaHtml = `<div class="arena-result"><span class="ar-tier">${tierLabel}</span> 本局评分 <b>+${ar.gain}</b> · 累计评分 ${ar.after}</div>`
+      let tierNote = '';
+      if (ar.bestTier != null && ar.bestTierBefore != null) {
+        if (ar.bestTier > ar.bestTierBefore) tierNote = `<div class="arena-next">🎉 段位提升：${ARENA_TIERS[ar.tierBefore].icon} ${ARENA_TIERS[ar.tierBefore].name} → ${tierLabel}</div>`;
+        else tierNote = `<div class="arena-next">段位不变：保持 ${tierLabel}（本局未超过之前段位）</div>`;
+      }
+      arenaHtml = `<div class="arena-result"><span class="ar-tier">${tierLabel}</span> 本局评分 <b>+${ar.gain}</b> · 累计评分 ${ar.after}</div>` + tierNote
         + (nextTier ? `<div class="arena-next">距离下一段位 ${nextTier.icon} ${nextTier.name} 还差 ${Math.max(0, nextTier.min - ar.after)} 分</div>` : (kingExtra > 0 ? `<div class="arena-next">已达最高段位 · 王者 ${kingExtra} 分（超出 ${tier.min} 分的部分）</div>` : `<div class="arena-next">已达最高段位！再攒分可评定为「王者 X 分」</div>`));
     }
+    const infRevLeft = (G.infReviveLeft == null) ? INF_AD_REVIVE_MAX : G.infReviveLeft;
+    const infEarlySettle = G.cause === 'settle';
     return `
       <div class="panel over-panel">
-        <div class="eyebrow">♾ 无限模式 · 挑战结束</div>
-        <h2>${causeText}</h2>
+        <div class="eyebrow">♾ 无限模式 · ${infEarlySettle ? '提前结算' : '挑战结束'}</div>
+        <h2>${infEarlySettle ? '🏁 提前结算' : causeText}</h2>
         <div class="over-stats">
           <div class="box"><div class="k">得分</div><div class="v" style="color:#3ef0c0">${G.score}</div></div>
           <div class="box"><div class="k">最高分</div><div class="v" style="color:#ffd166">${G.best}</div></div>
@@ -19120,10 +19496,11 @@
         ${arenaHtml}
         ${rankHtml}
         <div class="btn-stack">
+          ${infRevLeft > 0 ? `<button type="button" class="btn btn-ad" id="ovInfAdRevive">📺 看广告复活（剩余 ${infRevLeft}/${INF_AD_REVIVE_MAX}）</button>` : ''}
           <button type="button" class="btn btn-orange" id="ovBtn">🔁 再次挑战</button>
           <button type="button" class="btn" id="ovInfQuit">😴 退出游戏</button>
         </div>
-        <div class="hint">解救人质 ${G.rescued} 人 · 按 空格 / Enter 快速重开</div>
+        <div class="hint">解救人质 ${G.rescued} 人${infRevLeft > 0 ? ' · 本局还可看广告复活 ' + infRevLeft + ' 次' : ''} · 按 空格 / Enter 快速重开</div>
       </div>`;
   }
 
@@ -19142,7 +19519,7 @@
         <div class="hint">请完整观看广告后领取奖励</div>
       </div>`;
     }
-    const rewardTxt = kind === 'revive' ? '复活（返还本次扣掉的 1 条命）' : (kind === 'reroll' ? '把三选一刷新次数重置为 ' + REROLL_MAX + ' 次' : '恢复 1 条生命');
+    const rewardTxt = kind === 'revive' ? '复活（返还本次扣掉的 1 条命）' : kind === 'infRevive' ? '原地复活（无限模式复活机会 −1）' : (kind === 'reroll' ? '把三选一刷新次数重置为 ' + REROLL_MAX + ' 次' : '恢复 1 条生命');
     return `
       <div class="panel over-panel level-result ad-panel">
         <div class="eyebrow">AD · 激励广告</div>
@@ -19153,7 +19530,7 @@
       </div>`;
   }
   function startPlaceholderAd(kind) {
-    const k = kind === 'revive' ? 'revive' : (kind === 'reroll' ? 'reroll' : 'life');
+    const k = (kind === 'revive' || kind === 'infRevive' || kind === 'reroll') ? kind : 'life';
     const okState = (G.state === 'over') || (G.state === 'levelup' && k === 'reroll'); // 三选一刷新次数用尽时也可看广告
     if (!okState || ui.ad) return;
     if (tryTapRewardedAd(k)) return; // TapTap 小游戏环境：播放正式激励视频广告（看完发奖，逻辑复用 finishPlaceholderAd）
@@ -19174,6 +19551,12 @@
     const kind = (ui.ad && ui.ad.kind) || 'life';
     if (ui.ad && ui.ad.timer) clearInterval(ui.ad.timer);
     ui.ad = null;
+    // 无限模式：看广告复活（消耗 1 次复活机会，在当前阵亡位置原地复活，保留本局分数）
+    if (kind === 'infRevive') {
+      G.infReviveLeft = Math.max(0, (G.infReviveLeft == null ? INF_AD_REVIVE_MAX : G.infReviveLeft) - 1);
+      reviveInPlace();
+      return;
+    }
     const a = advLoad() || advNew();
     if (kind === 'reroll') {
       // 看广告重置三选一刷新次数（回到 REROLL_MAX 次），回到升级三选一面板
@@ -19397,13 +19780,15 @@
           <p class="desc">当前得分 <strong style="color:#3ef0c0">${G.score}</strong> · 兵力 <strong>${G.snake.length}</strong> · 歼敌 <strong>${G.kills}</strong></p>
           <div class="btn-stack">
             <button type="button" class="btn" id="ovBtn">继续行动</button>
+            ${isArenaRun() ? '<button type="button" class="btn btn-orange" id="ovInfSettle">🏁 提前结算本局</button>' : ''}
             <button type="button" class="btn" id="ovPauseQuit">退出游戏</button>
           </div>
-          <div class="hint">退出游戏会回到标题界面（进度已自动保存，可从「继续游戏」接着玩）· 按 空格 也可以继续</div>
+          <div class="hint">${isArenaRun() ? '提前结算会立即结束本局并评定段位（段位只升不降）· 按 空格 也可以继续' : '退出游戏会回到标题界面（进度已自动保存，可从「继续游戏」接着玩）· 按 空格 也可以继续'}</div>
         </div>`;
     } else if (G.state === 'over') {
       if (ui.ad) overlay.innerHTML = adHtml();
       else if (ui.view === 'leaderboard') overlay.innerHTML = leaderboardHtml();
+      else if (G.infSettleAnim) overlay.innerHTML = settleAnimHtml();
       else overlay.innerHTML = overHtml();
     } else if (G.state === 'levelclear') {
       overlay.innerHTML = levelClearHtml();
@@ -19430,6 +19815,11 @@
       if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
       ensureAudio();
       if (G.state === 'paused') backToTitle(); // 暂停后退出游戏：回到标题界面（进度已自动保存，可从「继续游戏」接着玩）
+    });
+    onEl('ovInfSettle', (ev) => { // 无限模式暂停面板：提前结算本局（播放段位结算动画）
+      if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+      ensureAudio();
+      settleInfiniteEarly();
     });
     onEl('ovBtn', (ev) => {
       if (ev && ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
@@ -19637,6 +20027,8 @@
       onEl('ovAdRevive', () => { ensureAudio(); startPlaceholderAd('revive'); }); // 失败后：看广告复活（每章 1 次，返还本次扣掉的 1 条命）
       onEl('ovAdLife', () => { ensureAudio(); startPlaceholderAd('life'); });     // 没有命时：看广告恢复生命（每章 3 次）
       onEl('ovInfQuit', () => { ensureAudio(); backToTitle(); }); // 无限模式结束：退出回到标题界面
+      onEl('ovInfAdRevive', () => { ensureAudio(); startPlaceholderAd('infRevive'); }); // 无限模式：看广告复活（每局 3 次）
+      onEl('ovSettleDone', () => { ensureAudio(); G.infSettleAnim = null; renderOverlay(); }); // 提前结算动画：查看详细结算
       onEl('ovBackMenu', backToMenu);
       onEl('ovLevelsBack', backToLevels);
       onEl('ovLb', () => { ui.view = 'leaderboard'; ui.lbTab = LB.div; renderOverlay(); });
@@ -20138,6 +20530,7 @@
     lastT = t;
     if (rawDt > 0 && rawDt < 50) frameEma = frameEma * 0.9 + rawDt * 0.1;
     try { update(dt); } catch (e) { reportLoopErr('update', e); } // 逻辑每帧正常推进（移动、判定、计时不受影响）；单帧异常只记录、不中断循环
+    if (G.state === 'over' && G.infSettleAnim) { G.infSettleAnim.t += dt; if (G.infSettleAnim.t >= 2600) { G.infSettleAnim = null; try { renderOverlay(); } catch (e) { /* ignore */ } } } // 无限模式提前结算动画播完自动进入结算面板
     try { syncJoyAwait(); } catch (e) { /* ignore */ } // 等待玩家接管操作时，摇杆特效同步
     if (joyId !== null && G.state !== 'playing') { try { joyReset(); } catch (e) {} } // 离开战斗状态（暂停 / 三选一 / 阵亡 / 结算等）立即复位摇杆，避免卡在按下状态
     // 舒适帧率：
