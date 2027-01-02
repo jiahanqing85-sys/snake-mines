@@ -1313,14 +1313,21 @@
     catch (e) { return location.pathname + '?fix=' + tag + '&t=' + Date.now(); }
   }
   // 探测线上是否有「完整的新页面」：成功拿到以 </html> 结尾的完整 HTML 才返回 true
+  // 3.5 秒超时：换网络/网络被墙时请求可能一直挂着，超时按“不可用”处理，不让界面卡在“正在获取最新版本…”
   function probeFresh() {
     if (navigator.onLine === false) return Promise.resolve(false);
-    return fetch(location.href, { cache: 'no-store' }).then(function (res) {
+    var ctl = null, timer = null, opts = { cache: 'no-store' };
+    try { if (typeof AbortController !== 'undefined') { ctl = new AbortController(); opts.signal = ctl.signal; } } catch (e) { ctl = null; }
+    var p = fetch(location.href, opts).then(function (res) {
       if (!res || !res.ok) return false;
       return res.text().then(function (t) {
         return typeof t === 'string' && t.length > 50000 && /<\/html>\s*$/i.test(t);
       });
     }).catch(function () { return false; });
+    var timeout = new Promise(function (resolve) {
+      timer = setTimeout(function () { try { if (ctl) ctl.abort(); } catch (e) { /* ignore */ } resolve(false); }, 3500);
+    });
+    return Promise.race([p, timeout]).then(function (v) { if (timer) clearTimeout(timer); return v; });
   }
   function recover(manual) {
     if (alive() || busy) return;
@@ -1341,6 +1348,14 @@
     }
     var next = n + 1;
     writeState({ n: next, t: Date.now() });
+    // 已有 Service Worker 接管：直接带参数重新请求即可（SW 会立刻返回完整的缓存页面，换网/断网也能打开，不用等网络）
+    var hasCtrl = false;
+    try { hasCtrl = !!(navigator.serviceWorker && navigator.serviceWorker.controller); } catch (e) { hasCtrl = false; }
+    if (hasCtrl) {
+      setTip('正在重新载入…');
+      setTimeout(function () { try { location.replace(cleanUrl('r' + next)); } catch (e) { busy = false; } }, 60);
+      return;
+    }
     if (next <= 1 && !manual) {
       setTip('加载异常，正在重新加载…');
       setTimeout(function () { try { location.reload(); } catch (e) { busy = false; } }, 60);

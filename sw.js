@@ -4,7 +4,7 @@
 //       离线回退同样只使用完整 HTML（防止截断的旧缓存让手机主屏幕图标卡在载入 0%）。
 //       静态资源（图标 / logo / 标题大图 / manifest）缓存优先并在后台更新。
 // 注意：缓存写入全部用 waitUntil 绑定生命周期、并用内存缓冲后再写，避免 iOS 在克隆流式响应/写缓存途中挂起 SW 导致缓存文件不完整。
-const CACHE = 'snake-squad-pwa-v138'; // v138: cache-first HTML (stale-while-revalidate) for instant launch + external title-art.jpg
+const CACHE = 'snake-squad-pwa-v139'; // v139: network timeouts for fetch/install so switching networks can never hang loading or updates
 const BACKUP_CACHE = 'snake-squad-shell-backup'; // 最近一次完整页面备份（activate 时不删除）
 const ASSETS = [
   './snake-mines.html',
@@ -45,14 +45,24 @@ async function saveHtml(req, text) {
   try { const bk = await caches.open(BACKUP_CACHE); await bk.put('./index.html', resp); } catch (err) { /* ignore */ }
 }
 
+// 带超时的 fetch（换网络/被墙时请求可能一直挂着，超时中止，避免安装或页面加载永远卡住）
+async function fetchWithTimeout(input, opts, ms) {
+  const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) { /* ignore */ } }, ms || 6000) : null;
+  try {
+    const o = Object.assign({}, opts || {}, ctl ? { signal: ctl.signal } : {});
+    return await fetch(input, o);
+  } finally { if (timer) clearTimeout(timer); }
+}
+
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     try {
       const c = await caches.open(CACHE);
-      // 逐个抓取并缓存：单个资源失败不影响整体安装；使用 reload 绕过 HTTP 缓存拿到最新文件
+      // 逐个抓取并缓存：单个资源失败/超时不影响整体安装；使用 reload 绕过 HTTP 缓存拿到最新文件
       await Promise.all(ASSETS.map(async (u) => {
         try {
-          const res = await fetch(new Request(u, { cache: 'reload' }));
+          const res = await fetchWithTimeout(new Request(u, { cache: 'reload' }), null, 8000);
           if (!res || !res.ok) return;
           if (/\.html?$/i.test(u)) {
             // HTML 必须完整（读到 </html>）才写入缓存
@@ -85,13 +95,15 @@ self.addEventListener('message', (e) => {
 async function fetchFreshHtml(url) {
   let lastText = null;
   for (let attempt = 0; attempt < 2; attempt++) {
+    const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) { /* ignore */ } }, 5000) : null;
     try {
-      const res = await fetch(url, { cache: 'no-store' });
+      const res = await fetch(url, ctl ? { cache: 'no-store', signal: ctl.signal } : { cache: 'no-store' });
       if (!res || !res.ok) continue;
       const text = await res.text();
       if (htmlComplete(text)) return { text, complete: true };
       lastText = text;
-    } catch (err) { /* 网络失败：重试一次 */ }
+    } catch (err) { /* 网络失败/超时：重试一次 */ } finally { if (timer) clearTimeout(timer); }
   }
   return { text: lastText, complete: false };
 }
