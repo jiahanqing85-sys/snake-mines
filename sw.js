@@ -1,7 +1,7 @@
 // 坦克是没有后视镜的（原 表情大作战 / 贪吃蛇 · 地雷小队） —— Service Worker（离线缓存，让游戏加为手机应用后可离线游玩）
 // 策略：页面（HTML / 导航 / manifest）网络优先 —— 每次打开都先拿线上最新版本，离线时才回退到缓存；
 //       静态资源（图标 / logo）缓存优先并在后台更新。
-const CACHE = 'snake-squad-pwa-v124'; // v124: fix level-up 3-choice lost after boss defeat on next stage; fix follow-joystick getting stuck
+const CACHE = 'snake-squad-pwa-v125'; // v125: root index.html is now the game itself (no redirect page) so iOS Add to Home Screen launches standalone correctly
 const ASSETS = [
   './snake-mines.html',
   './index.html',
