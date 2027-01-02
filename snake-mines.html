@@ -1294,15 +1294,15 @@
 </div>
 <script>
 // 载入自愈看门狗（放在载入界面之后、大段游戏脚本之前）：
-// iPhone 主屏幕图标在版本更新后偶尔会卡在 0%（旧 Service Worker 缓存被截断/不完整，页面底部脚本没机会执行）。
-// 若 5~6 秒内底部载入脚本仍未启动（window.__ldsStarted），自动依次：
-//   ① 重新加载一次 → ② 注销 Service Worker + 清空旧缓存后带参数重新打开 → ③ 提示点击手动重试。
+// iPhone 主屏幕图标更新后偶尔会卡在 0%（旧 Service Worker 缓存被截断/不完整，页面底部脚本没机会执行）。
+// 处理原则：只在确认线上能拿到「完整的新页面」时才重新打开；绝不在断网/网络不通时清空离线缓存或注销 Service Worker，
+// 避免把手机上唯一能离线打开的缓存删掉（否则断网时会变成 Safari「已丢失网络连接」）。
 (function () {
   var scr = document.getElementById('loadingScreen');
   if (!scr) return;
   var FIX_KEY = 'snake_pwa_fix_state_v1';
   var pageT0 = Date.now();
-  var done = false, recovering = false;
+  var done = false, busy = false;
   function readState() { try { return JSON.parse(localStorage.getItem(FIX_KEY) || 'null') || { n: 0, t: 0 }; } catch (e) { return { n: 0, t: 0 }; } }
   function writeState(st) { try { localStorage.setItem(FIX_KEY, JSON.stringify(st)); } catch (e) { /* ignore */ } }
   function setTip(txt) { var el = scr.querySelector('.lds-tip'); if (el) el.textContent = txt; }
@@ -1311,68 +1311,67 @@
     try { var u = new URL(location.href); u.search = '?fix=' + tag + '&t=' + Date.now(); u.hash = ''; return u.href; }
     catch (e) { return location.pathname + '?fix=' + tag + '&t=' + Date.now(); }
   }
-  function hardReset(tag) {
-    var ps = [];
-    try {
-      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
-        ps.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
-          return Promise.all(rs.map(function (r) { try { return r.unregister(); } catch (e) { return null; } }));
-        }).catch(function () {}));
-      }
-    } catch (e) { /* ignore */ }
-    try {
-      if (window.caches && caches.keys) {
-        ps.push(caches.keys().then(function (ks) {
-          return Promise.all(ks.map(function (k) { try { return caches.delete(k); } catch (e) { return null; } }));
-        }).catch(function () {}));
-      }
-    } catch (e) { /* ignore */ }
-    var went = false;
-    function go() { if (went) return; went = true; try { location.replace(cleanUrl(tag)); } catch (e) { try { location.reload(); } catch (e2) {} } }
-    try { Promise.all(ps).then(go, go); } catch (e) { go(); }
-    setTimeout(go, 1200);
+  // 探测线上是否有「完整的新页面」：成功拿到以 </html> 结尾的完整 HTML 才返回 true
+  function probeFresh() {
+    if (navigator.onLine === false) return Promise.resolve(false);
+    return fetch(location.href, { cache: 'no-store' }).then(function (res) {
+      if (!res || !res.ok) return false;
+      return res.text().then(function (t) {
+        return typeof t === 'string' && t.length > 50000 && /<\/html>\s*$/i.test(t);
+      });
+    }).catch(function () { return false; });
   }
   function recover(manual) {
-    if (alive() || recovering) return;
-    recovering = true;
+    if (alive() || busy) return;
+    busy = true;
     var st = readState();
     var recent = !!(st && st.t && (Date.now() - st.t < 120000));
-    if (!manual && st.n >= 2 && recent) {
-      // 自动方案已用尽：停在可点击重试的状态
-      recovering = false;
-      scr.classList.add('lds-stuck');
-      setTip('加载失败 · 点击屏幕重试（将清空旧缓存后重新加载）');
+    var n = recent ? (st.n || 0) : 0;
+    scr.classList.add('lds-stuck');
+    if (!manual && n >= 2 && recent) {
+      busy = false;
+      setTip('加载失败 · 点击屏幕重试');
       return;
     }
-    var next = recent ? Math.min(3, (st.n || 0) + 1) : 1;
+    if (navigator.onLine === false) {
+      busy = false;
+      setTip('网络未连接 · 点击屏幕重试（离线缓存已保留）');
+      return;
+    }
+    var next = n + 1;
     writeState({ n: next, t: Date.now() });
-    scr.classList.add('lds-stuck');
     if (next <= 1 && !manual) {
       setTip('加载异常，正在重新加载…');
-      setTimeout(function () { try { location.reload(); } catch (e) { hardReset('r1'); } }, 60);
-    } else {
-      setTip('正在清理旧缓存并重新加载…');
-      setTimeout(function () { hardReset('r' + next); }, 60);
+      setTimeout(function () { try { location.reload(); } catch (e) { busy = false; } }, 60);
+      return;
     }
+    setTip('正在获取最新版本…');
+    probeFresh().then(function (ok) {
+      if (ok && !alive()) {
+        // 线上有完整新页面：带参数重新打开（绕过旧缓存页面；不注销 SW、不删除离线缓存）
+        try { location.replace(cleanUrl('r' + next)); return; } catch (e) { /* ignore */ }
+      }
+      busy = false;
+      if (!alive()) setTip('无法连接网络 · 点击屏幕重试（离线缓存已保留）');
+    });
   }
-  // 轻触：正常时交给底部脚本「跳过」；卡住时主动触发修复
+  // 轻触：正常时交给底部脚本「跳过」；卡住时主动触发修复/重试
   scr.addEventListener('pointerdown', function () {
-    if (alive() || recovering) return;
+    if (alive() || busy) return;
     var st = readState();
     if ((st && st.n >= 1 && (Date.now() - st.t) < 120000) || (Date.now() - pageT0) > 4000) recover(true);
   });
+  window.addEventListener('online', function () { if (!alive()) { busy = false; recover(true); } });
   function check() {
     if (alive()) { done = true; return; }
     if (document.hidden) { setTimeout(check, 1500); return; }
     recover(false);
   }
-  // 5 秒兜底：若底部脚本仍未启动则开始恢复；若页面已解析完成则 1.5 秒后再确认一次
   setTimeout(function () {
     if (alive()) { done = true; return; }
     if (document.readyState === 'complete') { recover(false); return; }
     setTimeout(check, 1500);
   }, 5000);
-  // HTML 解析完但底部脚本仍未出现（页面被截断）→ 很快触发恢复
   document.addEventListener('DOMContentLoaded', function () {
     setTimeout(function () { if (!alive() && document.readyState === 'complete') recover(false); }, 500);
   });
