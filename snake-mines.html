@@ -1284,7 +1284,6 @@
       <div class="lds-title">坦克是没有后视镜的</div>
     </div>
   </div>
-  <div class="title-tag">🪖 潜入敌后 · 🧍 解救人质 · 💣 拆除地雷 · 💥 攻破堡垒</div>
   <div class="lds-stage"></div>
   <div class="lds-bottom">
     <div class="lds-percent" id="ldsPercent">0%</div>
@@ -19180,13 +19179,11 @@
             <div class="lds-title">坦克是没有后视镜的</div>
           </div>
         </div>
-        <div class="title-tag">🪖 潜入敌后 · 🧍 解救人质 · 💣 拆除地雷 · 💥 攻破堡垒</div>
         <div class="lds-stage">
           <div class="lds-ring r1"></div><div class="lds-ring r2"></div><div class="lds-ring r3"></div>
           <div class="lds-glow"></div>
           <div class="lds-crowd-slot"></div>
         </div>
-        <div class="title-maps">${CHAPTERS.map((c, i) => `<span class="tp-chip" style="animation-delay:${90 + i * 55}ms"><i>${c.icon}</i>${escHtml(c.name)}</span>`).join('')}<span class="tp-chip" style="animation-delay:${90 + CHAPTERS.length * 55}ms"><i>⚔️</i>竞技场</span><span class="tp-chip" style="animation-delay:${90 + (CHAPTERS.length + 1) * 55}ms"><i>♾</i>无限模式</span></div>
         <div class="title-btns">
           <button type="button" class="btn-start" id="ovNewGame">新游戏</button>
           ${hasSave ? '<button type="button" class="btn-start alt" id="ovContinueGame">继续游戏</button>' : ''}
