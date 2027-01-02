@@ -1669,10 +1669,12 @@
   const CITY_FLAME_DEV_FIRST = 6000;    // 第五章喷火装置首次出现时间
   const CITY_FLAME_DEV_GAP_MIN = 6500, CITY_FLAME_DEV_GAP_VAR = 3500; // 之后每隔 6.5~10 秒出现一个
   const CITY_FLAME_DEV_WARN = 900;      // 喷火装置预热预警时长
-  const CITY_FLAME_DEV_SPRAY = 2600;    // 喷火持续时间（喷完消失）
-  const CITY_FLAME_DEV_LEN = 3.6;       // 火焰射程（格）
+  const CITY_FLAME_DEV_SPRAY = 6000;    // 喷火持续时间（喷完消失）：延长到 6 秒
+  const CITY_FLAME_DEV_LEN = 5.5;       // 火焰射程（格）：增加到 5.5 格
   const CITY_FLAME_DEV_HALF = 0.30;     // 火焰半角（弧度）
-  const CITY_FLAME_DEV_TICK = 1000;     // 灼烧伤害每秒最多触发一次
+  const CITY_FLAME_DEV_TICK = 1000;     // 灼烧伤害每秒最多触发一次（玩家与敌人均如此）
+  const CITY_FLAME_DEV_SPRAY_TURN = 0.9; // 喷火时喷口朝玩家位置旋转的角速度（弧度/秒）：缓慢追踪，可侧向走位甩开
+  const CITY_FLAME_DEV_WARN_TURN = 2.4;  // 预热时喷口朝玩家位置旋转的角速度（弧度/秒）
   const CITY_FLAME_DEV_MAX = 2;         // 场上同时最多 2 个喷火装置
   const CITY_RUIN_CLUSTERS = 8;         // 废墟残墙簇数
   function bossHpForTier(tier) {
@@ -3375,6 +3377,105 @@
   }
 
   // ====================== 第五章「城市废墟」：定期出现的喷火装置（喷完消失） ======================
+  // 预热时喷口转向玩家位置；喷火持续 6 秒、射程 5.5 格，期间喷口缓慢朝玩家当前位置旋转（可侧向走位甩开）。
+  // 火焰扇形内的玩家每秒最多 −1 兵（铁头可挡）；扇形内的敌人（敌塔 / 巡逻兵 / Boss）同样会被灼烧，每秒最多各 −1 血。
+  function flameInCone(d, ox, oy, lenPx, cosLim, sx, sy) {
+    const dx = sx - ox, dy = sy - oy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > lenPx + CELL * 0.3) return false;
+    if (dist > 1 && (dx * Math.cos(d.ang) + dy * Math.sin(d.ang)) / dist < cosLim) return false;
+    return true;
+  }
+  // 喷火装置灼烧扇形内的敌人：每秒最多造成 1 点伤害（用每个敌人对象上的时间戳做全局冷却，多个装置也不叠加）
+  function flameDeviceBurnEnemies(d, ox, oy, lenPx, cosLim) {
+    const now = Date.now();
+    const cdOk = (obj) => {
+      if (obj._flameBurnAt && now - obj._flameBurnAt < CITY_FLAME_DEV_TICK - 100) return false;
+      obj._flameBurnAt = now;
+      return true;
+    };
+    let changed = false;
+    // 1) 3×3 敌塔（已激活的）
+    for (let i = G.enemies.length - 1; i >= 0; i--) {
+      const e = G.enemies[i];
+      if (e.state !== 'active') continue;
+      const ecx = (e.x + ENEMY_SIZE / 2) * CELL, ecy = (e.y + ENEMY_SIZE / 2) * CELL;
+      if (!flameInCone(d, ox, oy, lenPx, cosLim, ecx, ecy)) continue;
+      if (!cdOk(e)) continue;
+      e.hp -= 1;
+      e.flash = Math.max(e.flash || 0, 110);
+      e.hitT = Math.max(e.hitT || 0, 130);
+      burstAt(ecx, ecy, ['#ffb703', '#ff5a36', '#ffe066', '#ffffff'], 10, 1.0);
+      changed = true;
+      if (e.hp <= 0) {
+        G.enemies.splice(i, 1);
+        spawnUnitDeathFx('tower', ecx, ecy);
+        addScore(50, { noXp: !!e.noXp });
+        G.shake = Math.max(G.shake, 4);
+        runLogEvent('kill', { target: 'tower', method: 'flame_device', squad: G.snake.length, score: G.score });
+        burstAt(ecx, ecy, ['#ff5a36', '#ffb703', '#fff3b0', '#ff2e63'], 26, 1.3);
+        addFloater(ecx, e.y * CELL + 6, '塔被烧毁! +50', '#ffb37a');
+        registerKill();
+        boostOnTowerKilled(ecx, ecy);
+      } else {
+        addFloater(ecx, e.y * CELL + 6, '🔥 灼烧 −1 血', '#ffb37a');
+      }
+    }
+    // 2) 巡逻兵 / 猎犬 / 持枪兵（已激活的）
+    for (let i = G.roamers.length - 1; i >= 0; i--) {
+      const r = G.roamers[i];
+      if (r.state !== 'active') continue;
+      const rcx = (r.x + 0.5) * CELL, rcy = (r.y + 0.5) * CELL;
+      if (!flameInCone(d, ox, oy, lenPx, cosLim, rcx, rcy)) continue;
+      if (!cdOk(r)) continue;
+      r.hp -= 1;
+      burstAt(rcx, rcy, ['#ffb703', '#ff5a36', '#ffe066', '#ffffff'], 8, 1.0);
+      changed = true;
+      if (r.hp <= 0) {
+        const pts = roamerScore(r);
+        G.roamers.splice(i, 1);
+        addScore(pts, { noXp: !!r.noXp });
+        burstAt(rcx, rcy, ['#ff5a36', '#ffb703', '#fff3b0', '#bff3ff'], 16, 1.0);
+        addFloater(rcx, r.y * CELL + 4, '烧死' + roamerName(r) + '! +' + pts, '#ffb37a');
+        registerKill();
+      } else {
+        addFloater(rcx, r.y * CELL + 4, '🔥 灼烧 −1 血', '#ffb37a');
+      }
+    }
+    // 3) Boss（冲撞无敌期间不受伤害；坦克用 tankLoseHp 走正常扣血 / 击败流程）
+    for (const b of [G.boss, G.bossTwin]) {
+      if (!b || b.state !== 'active' || b.hp <= 0) continue;
+      if (bossInvincible(b)) continue;
+      const sz = bossSizeOf(b);
+      const bcx = (b.x + sz / 2) * CELL, bcy = (b.y + sz / 2) * CELL;
+      if (!flameInCone(d, ox, oy, lenPx, cosLim, bcx, bcy)) continue;
+      if (!cdOk(b)) continue;
+      changed = true;
+      if (b.kind === 'tank') {
+        tankLoseHp(b, 1, '🔥 火焰灼烧!');
+      } else {
+        b.hp = Math.max(0, b.hp - 1);
+        b.hitT = Math.max(b.hitT || 0, 130);
+        b.flash = Math.max(b.flash || 0, 90);
+        burstAt(bcx, bcy, ['#ffb703', '#ff5a36', '#ffe066', '#ffffff'], 14, 1.15);
+        addFloater(bcx, b.y * CELL - 8, '🔥 火焰灼烧! −1 血', '#ffb37a');
+        if (b.hp <= 0) defeatBoss(b, 'skill');
+      }
+    }
+    // 4) 火焰塔（旧机制，当前未启用；保留兼容）
+    if (G.flameTowers && G.flameTowers.length) {
+      for (let i = G.flameTowers.length - 1; i >= 0; i--) {
+        const ft = G.flameTowers[i];
+        const fcx = (ft.x + FLAME_SIZE / 2) * CELL, fcy = (ft.y + FLAME_SIZE / 2) * CELL;
+        if (!flameInCone(d, ox, oy, lenPx, cosLim, fcx, fcy)) continue;
+        if (!cdOk(ft)) continue;
+        ft.hp -= 1; ft.flash = 120;
+        if (ft.hp <= 0) destroyFlameTower(ft, 'flame');
+        changed = true;
+      }
+    }
+    if (changed) updateHUD();
+  }
   function updateFlameDevices(dt) {
     if (G.mapTheme !== 'city' || G.mode === 'level') return;
     if (!G.flameDevices) G.flameDevices = [];
@@ -3386,23 +3487,40 @@
     for (let i = G.flameDevices.length - 1; i >= 0; i--) {
       const d = G.flameDevices[i];
       d.t -= dt;
+      const ox = (d.x + 0.5) * CELL, oy = (d.y + 0.5) * CELL;
+      // 追踪玩家：预热与喷火期间都以有限角速度朝玩家当前位置旋转（喷火时转得较慢，可侧向走位甩开火舌）
+      const headNow = G.snake[0];
+      if (headNow) {
+        const hx = (headNow.x + 0.5) * CELL - ox, hy = (headNow.y + 0.5) * CELL - oy;
+        if (Math.hypot(hx, hy) > 1) {
+          const want = Math.atan2(hy, hx);
+          let da = want - d.ang;
+          while (da > Math.PI) da -= Math.PI * 2;
+          while (da < -Math.PI) da += Math.PI * 2;
+          const maxTurn = (d.state === 'warn' ? CITY_FLAME_DEV_WARN_TURN : CITY_FLAME_DEV_SPRAY_TURN) * dt / 1000; // dt 为毫秒，角速度按弧度/秒换算
+          d.ang += Math.max(-maxTurn, Math.min(maxTurn, da));
+          d.ang = Math.atan2(Math.sin(d.ang), Math.cos(d.ang));
+        }
+      }
       if (d.state === 'warn') {
-        if (d.t <= 0) { d.state = 'spray'; d.t = CITY_FLAME_DEV_SPRAY; d.tickT = 0; sfx('gunCharge'); }
+        if (d.t <= 0) { d.state = 'spray'; d.t = CITY_FLAME_DEV_SPRAY; d.tickT = 0; d.enemyTickT = 0; sfx('gunCharge'); }
         continue;
       }
+      const cosLim = Math.cos(CITY_FLAME_DEV_HALF);
+      const lenPx = CITY_FLAME_DEV_LEN * CELL;
+      // 敌人灼烧：每 1 秒结算一次，扇形内每个敌人最多 −1 血
+      d.enemyTickT = (d.enemyTickT == null ? 0 : d.enemyTickT) - dt;
+      if (d.enemyTickT <= 0) {
+        d.enemyTickT = CITY_FLAME_DEV_TICK;
+        flameDeviceBurnEnemies(d, ox, oy, lenPx, cosLim);
+      }
+      // 玩家灼烧：每 0.1 秒检查一次，命中后 1 秒内不再受伤（每秒最多 −1 兵，铁头可挡）
       d.tickT -= dt;
       if (d.tickT <= 0) {
-        const ox = (d.x + 0.5) * CELL, oy = (d.y + 0.5) * CELL;
-        const cosLim = Math.cos(CITY_FLAME_DEV_HALF);
-        const lenPx = CITY_FLAME_DEV_LEN * CELL;
         let hit = null;
         for (const s of G.snake) {
           const sx = (s.x + 0.5) * CELL, sy = (s.y + 0.5) * CELL;
-          const dx = sx - ox, dy = sy - oy;
-          const dist = Math.hypot(dx, dy);
-          if (dist > lenPx + CELL * 0.3) continue;
-          if (dist > 1 && (dx * Math.cos(d.ang) + dy * Math.sin(d.ang)) / dist < cosLim) continue;
-          hit = s; break;
+          if (flameInCone(d, ox, oy, lenPx, cosLim, sx, sy)) { hit = s; break; }
         }
         if (hit) {
           d.tickT = CITY_FLAME_DEV_TICK;
@@ -3439,11 +3557,9 @@
     }
     if (!cands.length) return null;
     const c = cands[(Math.random() * cands.length) | 0];
-    // 喷口朝向：优先朝玩家一侧（上下左右），小概率随机方向
-    const hx = head.x - c.x, hy = head.y - c.y;
-    let ang;
-    if (Math.abs(hx) >= Math.abs(hy)) ang = hx >= 0 ? 0 : Math.PI; else ang = hy >= 0 ? Math.PI / 2 : -Math.PI / 2;
-    if (Math.random() < 0.35) ang = Math.floor(Math.random() * 4) * Math.PI / 2;
+    // 喷口初始朝向玩家当前位置（之后预热 / 喷火期间会持续朝玩家旋转追踪；小概率随机初始方向）
+    let ang = Math.atan2((head.y + 0.5) - (c.y + 0.5), (head.x + 0.5) - (c.x + 0.5));
+    if (Math.random() < 0.2) ang = Math.floor(Math.random() * 4) * Math.PI / 2;
     const d = { x: c.x, y: c.y, state: 'warn', t: CITY_FLAME_DEV_WARN, ang, tickT: 0, seed: Math.random() };
     G.flameDevices.push(d);
     return d;
@@ -4565,7 +4681,7 @@
   //  · 全部 6 关通关后游戏结束（通关结算面板）。
   const ADV_KEY = 'snake-squad-adventure-v1';
   const ADV_LIVES_MAX = 3; // 初始 / 每次重新开始的生命数
-  const AD_REVIVE_PER_CHAPTER = 1; // 每章「看广告复活」次数上限（失败后可用：返还本次阵亡扣掉的 1 条命并重开本关）
+  const AD_REVIVE_PER_CHAPTER = 1; // 每章「看广告复活」次数上限（非无限模式：冒险模式每一章最多复活 1 次）
   const AD_LIFE_PER_CHAPTER = 3;   // 每章「看广告恢复生命」次数上限（生命耗尽时可用：恢复 1 条生命）
   const INF_AD_REVIVE_MAX = 3;     // 无限模式（无尽 / 竞技场）每局「看广告复活」次数上限：阵亡后可原地复活，3 次用完只能结算
   const REROLL_MAX = 3;            // 升级三选一：一局游戏内的刷新次数（用完可看广告重置为 3 次）
@@ -4596,7 +4712,7 @@
   }
   function advNew() {
     return { v: 1, stage: 0, lives: ADV_LIVES_MAX, squad: 0, cleared: false, kills: 0, rescued: 0, score: 0, deaths: 0, bossKills: 0,
-      xp: 0, lvups: 0, pending: 0, b: {}, u: { vetAll: false }, rescueAcc: 0, vets: 0, adj: [], adRevive: [0, 0, 0], adLife: [0, 0, 0], reroll: REROLL_MAX };
+      xp: 0, lvups: 0, pending: 0, b: {}, u: { vetAll: false }, rescueAcc: 0, vets: 0, adj: [], adRevive: CHAPTERS.map(() => 0), adLife: CHAPTERS.map(() => 0), reroll: REROLL_MAX };
   }
   function advLoad() {
     try {
@@ -4623,9 +4739,9 @@
         a.u = { vetAll: !!(v.u && v.u.vetAll) };
         a.reroll = (v.reroll == null) ? REROLL_MAX : Math.max(0, Math.min(REROLL_MAX, v.reroll | 0)); // 三选一剩余刷新次数
         a.adj = Array.isArray(v.adj) ? v.adj.filter(id => ADJ_HEROES.indexOf(id) >= 0) : []; // 已获得的副官
-        // 每章广告次数（按章节 group 0/1/2 记录已使用次数）
-        a.adRevive = [0, 1, 2].map(gi => Math.max(0, Math.min(AD_REVIVE_PER_CHAPTER, Array.isArray(v.adRevive) ? (v.adRevive[gi] | 0) : 0)));
-        a.adLife = [0, 1, 2].map(gi => Math.max(0, Math.min(AD_LIFE_PER_CHAPTER, Array.isArray(v.adLife) ? (v.adLife[gi] | 0) : 0)));
+        // 每章广告次数（按章节 group 0~4 分别记录已使用次数：每一章看广告复活最多 1 次、恢复生命最多 3 次）
+        a.adRevive = CHAPTERS.map((_, gi) => Math.max(0, Math.min(AD_REVIVE_PER_CHAPTER, Array.isArray(v.adRevive) ? (v.adRevive[gi] | 0) : 0)));
+        a.adLife = CHAPTERS.map((_, gi) => Math.max(0, Math.min(AD_LIFE_PER_CHAPTER, Array.isArray(v.adLife) ? (v.adLife[gi] | 0) : 0)));
         if (a.cleared) { a.stage = SUBS.length - 1; a.squad = 0; a.vets = 0; }
         return a;
       }
