@@ -159,16 +159,22 @@
   .battle-hud .bh-troops.ok b { color: #3ef0c0; }
   .battle-hud .bh-troops.low b { color: #ff9a8f; }
   /* 战场下方状态条：左侧经验条 / 右侧血量 */
-  .field-status { display: none; width: 100%; max-width: 720px; margin: 2px auto 0; padding: 0 6px; box-sizing: border-box; align-items: center; justify-content: space-between; gap: 10px; }
+  .field-status {
+    display: none; width: 100%; max-width: 720px; margin: 2px auto 0; padding: 6px 10px; box-sizing: border-box;
+    align-items: center; justify-content: space-between; gap: 10px;
+    background: linear-gradient(180deg, #262d1d 0%, #1a2014 55%, #12170e 100%);
+    border: 1.5px solid rgba(213, 193, 138, .34); border-radius: 12px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 4px 10px -6px rgba(0, 0, 0, .85);
+  }
   .field-status.show { display: flex; }
   .fs-xp { flex: 1 1 auto; min-width: 0; max-width: 62%; display: flex; flex-direction: column; gap: 3px; }
-  .fs-xp-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 900; color: #d8e6ff; text-shadow: 0 1px 2px rgba(0, 0, 0, .85); white-space: nowrap; }
-  .fs-xp-lv { color: #ffe066; }
-  .fs-xp-txt { color: #b9c9ee; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
-  .fs-xp-bar { height: 9px; border-radius: 999px; background: rgba(6, 12, 26, .82); border: 1.5px solid rgba(150, 190, 255, .38); overflow: hidden; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .5); }
-  .fs-xp-bar i { display: block; height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #3ef0c0, #7dffe0 55%, #fff3b0); box-shadow: 0 0 8px rgba(125, 255, 224, .7); transition: width .25s ease; }
-  .fs-hp { flex: none; display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: rgba(8, 14, 36, .78); border: 1.5px solid rgba(255, 130, 150, .5); box-shadow: 0 2px 0 rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .15); white-space: nowrap; }
-  .fs-hp-label { font-size: 11px; font-weight: 900; color: #ff9aa8; letter-spacing: .04em; }
+  .fs-xp-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 900; color: #e4dcc0; white-space: nowrap; }
+  .fs-xp-lv { color: #f0c96a; }
+  .fs-xp-txt { color: #b9b091; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
+  .fs-xp-bar { height: 9px; border-radius: 4px; background: #0d110b; border: 1.5px solid rgba(213, 193, 138, .45); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6); }
+  .fs-xp-bar i { display: block; height: 100%; width: 0%; border-radius: 3px; background: linear-gradient(90deg, #a8771a, #e0b24a 60%, #f6d98a); transition: width .25s ease; }
+  .fs-hp { flex: none; display: flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 6px; background: #1c1712; border: 1.5px solid rgba(213, 140, 120, .45); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); white-space: nowrap; }
+  .fs-hp-label { font-size: 11px; font-weight: 900; color: #e2a392; letter-spacing: .04em; }
   .fs-hp-hearts { font-size: 14px; letter-spacing: 1px; line-height: 1; }
   /* 标题界面（loading 完成后）：只显示【新游戏】和【继续游戏】（有存档时） */
   .title-scene { position: relative; width: 100%; height: 100%; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; box-sizing: border-box; }
@@ -558,7 +564,20 @@
     display: none; flex-direction: column; align-items: center; gap: 4px; margin-top: 0;
     user-select: none; -webkit-user-select: none;
   }
-  .ctrl-bar { display: flex; align-items: center; justify-content: center; gap: 30px; }
+  /* 底部操控甲板：橄榄绿帆布 + 黄铜包边 + 缝线，低科技军旅质感，与战场色调统一 */
+  .ctrl-bar {
+    display: flex; align-items: center; justify-content: center; gap: 20px;
+    position: relative; padding: 8px 16px 9px; border-radius: 18px;
+    background:
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, .018) 0 2px, rgba(0, 0, 0, 0) 2px 7px),
+      linear-gradient(180deg, #3a432c 0%, #262e1b 50%, #181e12 100%);
+    border: 1.5px solid rgba(213, 193, 138, .52);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 -3px 6px rgba(0, 0, 0, .35), 0 8px 14px -8px rgba(0, 0, 0, .9);
+  }
+  .ctrl-bar::before {
+    content: ''; position: absolute; inset: 4px; border-radius: 13px; pointer-events: none;
+    border: 1px dashed rgba(213, 193, 138, .26);
+  }
   .joy-col { position: relative; width: 104px; height: 118px; flex: none; }
   /* 摇杆占位槽：固定 104x104（摇杆本体绝对定位，触控时可浮动偏移） */
   .joy-slot { position: relative; width: 104px; height: 104px; flex: none; }
@@ -567,31 +586,32 @@
   /* 手机端底部整条触控区（隐形）：按住任意位置都能唤出/拖动浮动摇杆 */
   .joy-zone { display: none; }
   .ctrl-btn {
-    flex: none; width: 44px; height: 44px; border-radius: 50%; padding: 0;
+    flex: none; width: 46px; height: 46px; border-radius: 12px; padding: 0;
     display: flex; align-items: center; justify-content: center;
-    background: rgba(10, 20, 30, .36); border: 1.5px solid rgba(125, 255, 224, .24);
-    color: #dfe8ff; font-size: 18px; cursor: pointer; opacity: .85;
-    -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
-    transition: opacity .15s ease, background .15s ease, transform .1s ease;
+    background: linear-gradient(180deg, #38422c 0%, #242c1a 55%, #161c11 100%);
+    border: 1.5px solid rgba(213, 193, 138, .5);
+    color: #ecdfb8; font-size: 17px; cursor: pointer; opacity: .96;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), inset 0 -2px 0 rgba(0, 0, 0, .35), 0 3px 0 #0a0d08, 0 5px 9px -5px rgba(0, 0, 0, .8);
+    transition: transform .08s ease, filter .12s ease, border-color .12s ease;
     touch-action: manipulation;
   }
-  .ctrl-btn:active { transform: scale(.92); background: rgba(10, 20, 30, .6); }
+  .ctrl-btn:active { transform: translateY(2px); border-color: rgba(240, 208, 122, .7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 -1px 0 rgba(0, 0, 0, .35), 0 1px 0 #0a0d08; filter: brightness(1.08); }
   .joystick {
     position: absolute; left: 0; top: 0; width: 104px; height: 104px; border-radius: 50%;
-    /* 战术罗盘风格：暗色底盘中透出战场墨绿，橄榄绿细边 + 琥珀刻度，和战场画面融为一体 */
+    /* 战术罗盘风格：暗色底盘中透出橄榄色，黄铜细边 + 刻度，和战场画面融为一体 */
     background:
-      radial-gradient(circle at 50% 42%, rgba(157, 255, 230, .10), rgba(18, 32, 24, .46) 58%, rgba(6, 12, 10, .66) 100%);
-    border: 1.5px solid rgba(198, 214, 168, .34);
-    box-shadow: inset 0 0 16px rgba(0, 0, 0, .44), inset 0 1px 0 rgba(255, 255, 255, .07), 0 6px 16px -10px rgba(0, 0, 0, .75);
+      radial-gradient(circle at 50% 42%, rgba(236, 214, 150, .12), rgba(45, 40, 24, .52) 58%, rgba(18, 16, 10, .72) 100%);
+    border: 1.5px solid rgba(213, 193, 138, .42);
+    box-shadow: inset 0 0 14px rgba(0, 0, 0, .46), inset 0 1px 0 rgba(255, 255, 255, .08), 0 5px 12px -8px rgba(0, 0, 0, .8);
     touch-action: none; cursor: grab;
-    opacity: .56;
+    opacity: .62;
     transition: opacity .15s ease, border-color .15s ease, box-shadow .15s ease, transform .18s cubic-bezier(.22, 1.2, .36, 1);
     will-change: transform;
   }
   /* 外圈罗盘刻度环（纯装饰，不接收触摸） */
   .joystick::after {
     content: ''; position: absolute; inset: 4px; border-radius: 50%; pointer-events: none;
-    background: repeating-conic-gradient(from 0deg, rgba(214, 226, 186, .30) 0deg 1.4deg, transparent 1.4deg 22.5deg);
+    background: repeating-conic-gradient(from 0deg, rgba(232, 212, 150, .34) 0deg 1.4deg, transparent 1.4deg 22.5deg);
     -webkit-mask: radial-gradient(circle, transparent 0 56%, #000 57% 63%, transparent 64%);
     mask: radial-gradient(circle, transparent 0 56%, #000 57% 63%, transparent 64%);
     opacity: .85;
@@ -612,24 +632,24 @@
   .sp-close { margin-top: 2px; border: 0; border-radius: 999px; padding: 11px 0; font: 900 15px/1 system-ui, "Microsoft YaHei", sans-serif; color: #3a2200; background: linear-gradient(135deg, #ffe08a, #ffb703); cursor: pointer; touch-action: manipulation; }
   .sp-close:active { transform: scale(.97); }
   .joystick.active {
-    opacity: .95;
-    border-color: rgba(125, 255, 224, .68);
-    box-shadow: inset 0 0 18px rgba(125, 255, 224, .14), 0 0 20px -6px rgba(47, 227, 180, .42);
+    opacity: .96;
+    border-color: rgba(236, 210, 140, .72);
+    box-shadow: inset 0 0 14px rgba(236, 210, 140, .12), 0 4px 10px -6px rgba(0, 0, 0, .7);
     cursor: grabbing;
     transition: opacity .12s ease, border-color .12s ease, box-shadow .12s ease;
   }
-  .joy-ring { position: absolute; inset: 14px; border-radius: 50%; border: 1px dashed rgba(255, 209, 102, .18); pointer-events: none; }
-  .joy-hint { position: absolute; font-size: 9px; color: rgba(214, 226, 190, .52); pointer-events: none; line-height: 1; transition: color .12s ease, text-shadow .12s ease; }
+  .joy-ring { position: absolute; inset: 14px; border-radius: 50%; border: 1px dashed rgba(232, 212, 150, .22); pointer-events: none; }
+  .joy-hint { position: absolute; font-size: 9px; color: rgba(226, 214, 170, .5); pointer-events: none; line-height: 1; transition: color .12s ease; }
   .joy-hint.up { top: 6px; left: 50%; transform: translateX(-50%); }
   .joy-hint.down { bottom: 6px; left: 50%; transform: translateX(-50%); }
   .joy-hint.left { left: 6px; top: 50%; transform: translateY(-50%); }
   .joy-hint.right { right: 6px; top: 50%; transform: translateY(-50%); }
-  .joy-hint.on { color: #fff0bd; text-shadow: 0 0 10px rgba(255, 209, 102, .95), 0 0 22px rgba(255, 190, 70, .55); }
+  .joy-hint.on { color: #ffe9a8; }
   .joy-knob {
     position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
-    background: radial-gradient(circle at 36% 28%, rgba(226, 255, 244, .95) 0%, rgba(120, 226, 198, .95) 30%, rgba(40, 152, 128, .96) 64%, rgba(14, 76, 66, .98) 100%);
-    border: 1.5px solid rgba(232, 250, 244, .5);
-    box-shadow: 0 4px 10px -4px rgba(0, 0, 0, .72), inset 0 -3px 6px rgba(0, 0, 0, .3), inset 0 2px 3px rgba(255, 255, 255, .26), 0 0 12px rgba(62, 240, 192, .24);
+    background: radial-gradient(circle at 36% 28%, #f6e6b4 0%, #d1a754 34%, #96702c 68%, #4f3916 100%);
+    border: 1.5px solid rgba(255, 246, 220, .55);
+    box-shadow: 0 3px 8px -4px rgba(0, 0, 0, .75), inset 0 -3px 5px rgba(0, 0, 0, .32), inset 0 2px 3px rgba(255, 255, 255, .3);
     pointer-events: none; will-change: transform; transition: transform .08s ease-out;
   }
   .joy-knob::before { content: ''; position: absolute; inset: 7px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .2); box-shadow: inset 0 0 4px rgba(0, 0, 0, .25); }
@@ -638,17 +658,18 @@
   /* 推过半程（真正转向）时高亮摇杆，浅推/轻触保持暗淡 */
   .joystick.active.steer .joy-knob {
     opacity: 1;
-    background: radial-gradient(circle at 34% 30%, #fff6c9, #ffd166 52%, #e08a1e 100%);
-    box-shadow: 0 4px 12px -4px rgba(0, 0, 0, .6), 0 0 18px rgba(255, 209, 102, .85);
+    background: radial-gradient(circle at 34% 30%, #fff5cf, #ffd166 52%, #d9871c 100%);
+    box-shadow: 0 3px 8px -4px rgba(0, 0, 0, .7), inset 0 -3px 5px rgba(0, 0, 0, .25);
   }
-  .joystick.active.steer { opacity: 1; border-color: rgba(255, 209, 102, .8); box-shadow: inset 0 0 18px rgba(255, 209, 102, .18), 0 0 22px -6px rgba(255, 190, 70, .55); }
-  .joy-tip { position: absolute; top: 106px; left: 50%; transform: translateX(-50%); font-size: 9.5px; color: #7f8eb4; letter-spacing: .04em; pointer-events: none; white-space: nowrap; }
+  .joystick.active.steer { opacity: 1; border-color: rgba(240, 200, 110, .85); box-shadow: inset 0 0 14px rgba(240, 200, 110, .16); }
+  .joy-tip { position: absolute; top: 106px; left: 50%; transform: translateX(-50%); font-size: 9.5px; color: #a9a080; letter-spacing: .04em; pointer-events: none; white-space: nowrap; transition: opacity .15s ease; }
+  .joy-wrap.awaiting .joy-tip { opacity: 0; }
   /* 需要玩家接管操作时（开场演出 / 对白结束、复活后等待出发）：摇杆亮起金色 + 扩散波纹 + 「推动出发」提示 */
   .joy-wake { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(255, 209, 102, .85); opacity: 0; pointer-events: none; }
   .joy-prompt {
-    position: absolute; left: 50%; top: -26px; transform: translateX(-50%); padding: 2px 9px 3px; border-radius: 999px;
-    font-size: 10px; font-weight: 800; letter-spacing: .08em; color: #2a1a04;
-    background: linear-gradient(135deg, #ffe08a, #ffb703); box-shadow: 0 3px 10px -3px rgba(0, 0, 0, .7);
+    position: absolute; left: 50%; top: 106px; transform: translateX(-50%); padding: 2px 9px 3px; border-radius: 5px;
+    font-size: 10px; font-weight: 800; letter-spacing: .1em; color: #2a1c06;
+    background: linear-gradient(180deg, #f2d485, #d9a843); border: 1px solid #7a5a1c; box-shadow: 0 2px 5px -2px rgba(0, 0, 0, .7);
     white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .18s ease;
   }
   .joystick.await {
@@ -667,13 +688,13 @@
   @keyframes joyKnobHalo { 0% { transform: scale(.9); opacity: .9; } 100% { transform: scale(1.5); opacity: 0; } }
   @keyframes joyPromptBob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -4px); } }
   @keyframes joyAwakePop { 0% { transform: scale(.86); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
-  .foot { margin: 0; text-align: center; font-size: 12px; color: #6f7ea6; letter-spacing: .03em; }
+  .foot { margin: 0; text-align: center; font-size: 12px; color: #9a9277; letter-spacing: .04em; }
 
   @media (pointer: coarse), (max-width: 640px) {
     html, body { height: 100%; overflow: hidden; }
     /* 手机端竖屏布局：顶部一行状态栏（图标+层数/时间） → 中间 16x20 战场（按剩余空间等比缩放、居中）
        → 底部居中虚拟摇杆（左侧暂停 / 右侧音效），分数与兵力透明叠在战场上 */
-    body { padding: 0; background: #06120b; }
+    body { padding: 0; background: #0c100a; }
     .app {
       position: fixed; inset: 0; width: 100%; height: 100vh; height: 100dvh;
       max-width: none; display: flex; flex-direction: column; gap: 4px;
@@ -696,11 +717,11 @@
     }
     canvas {
       display: block; width: 100%; height: 100%; aspect-ratio: auto;
-      border-radius: 14px; background: #06120b;
-      box-shadow: 0 0 0 1px rgba(120, 170, 255, .14), 0 18px 44px -18px rgba(0, 0, 0, .85), 0 0 60px -30px rgba(62, 240, 192, .45);
+      border-radius: 10px; background: #0c130d;
+      box-shadow: 0 0 0 2px #232a1b, 0 0 0 3.5px rgba(213, 193, 138, .34), 0 14px 26px -18px rgba(0, 0, 0, .9);
     }
     .battle-hud { display: flex; }
-    .field-status { order: 1; flex: none; padding: 0 10px; gap: 8px; margin: 0 auto; max-width: 100%; }
+    .field-status { order: 1; flex: none; width: calc(100% - 16px); padding: 5px 10px; gap: 8px; margin: 2px auto 0; max-width: 720px; border-radius: 10px; }
     .fs-xp { max-width: 60%; }
     .fs-xp-top { font-size: 10.5px; }
     .fs-hp { padding: 2px 8px; }
@@ -715,7 +736,7 @@
       align-self: center; margin: 0 auto; z-index: 35;
     }
     .foot { display: none; }
-    .joy-tip { color: #b7c4e2; text-shadow: 0 1px 3px rgba(0, 0, 0, .95), 0 0 8px rgba(0, 0, 0, .85); text-align: center; white-space: nowrap; }
+    .joy-tip { color: #bdb391; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); text-align: center; white-space: nowrap; }
     .buff {
       -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
       box-shadow: 0 2px 10px -2px rgba(0, 0, 0, .7);
@@ -724,7 +745,7 @@
   /* 矮屏手机（如 iPhone SE）：压缩状态栏 */
   @media (max-width: 640px) and (max-height: 720px) {
     .buff { font-size: 10px; padding: 2px 7px; }
-    .ctrl-bar { gap: 24px; }
+    .ctrl-bar { gap: 14px; padding: 6px 12px 7px; }
   }
   @media (max-width: 460px) {
     .overlay {
@@ -2169,7 +2190,6 @@
   let muted = loadNum('snake-squad-muted', 0) === 1;            // 音效开关（true = 音效静音）
   let bgmMuted = loadNum('snake-squad-bgm-muted', 0) === 1;     // 音乐开关（true = 不播 BGM）
   let bgmSynth = false; // BGM 合成中：即使音效关闭，也允许 tone / noise 为 BGM 发声
-  let bgmSoften = 0; // >0 时对当前 BGM（训练营 / 第一章）做弱化处理：降低音量，并把刺耳的方波/锯齿换成柔和音色
   let lastLevelUpSfxAt = 0; // 上次播放升级音效的时间（避免经验满与升级面板几乎同时弹出时重复播放）
   // 摇杆模式：'fixed' 固定摇杆（底部居中）| 'follow' 跟随手指（触屏时摇杆浮到手指处）
   let joyMode = loadNum('snake-squad-joy-mode', 0) === 1 ? 'follow' : 'fixed';
@@ -2180,27 +2200,22 @@
     if (!actx) {
       try { actx = new (window.AudioContext || window.webkitAudioContext)(); actxGestureCreated = false; } catch (e) { return; }
     }
-    if (actx.state === 'suspended') { try { actx.resume(); } catch (e) { /* ignore */ } }
+    if (actx.state === 'suspended') { try { const p = actx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ } }
   }
   // 在用户手势（触摸 / 点击 / 按键）内调用：如果现有 AudioContext 不是在手势内创建的（且尚未运行），
   // 就在手势内重建一个新的 AudioContext 并恢复 —— 保证标题页音乐与加载进入音效能够真正响起来
   function unlockAudioFromGesture() {
     try {
       if (!actx || (actx.state !== 'running' && !actxGestureCreated)) {
-        try { if (actx && actx.close) actx.close(); } catch (e) { /* ignore */ }
+        try { if (actx && actx.close) { const cp = actx.close(); if (cp && cp.catch) cp.catch(function () {}); } } catch (e) { /* ignore */ }
         actx = null;
         try { actx = new (window.AudioContext || window.webkitAudioContext)(); actxGestureCreated = true; } catch (e) { return; }
       }
-      if (actx.state === 'suspended') actx.resume();
+      if (actx.state === 'suspended') { const p = actx.resume(); if (p && p.catch) p.catch(function () {}); }
     } catch (e) { /* ignore */ }
   }
   function tone(freq, dur, type, vol, slideTo, delay) {
     if ((muted && !bgmSynth) || !actx) return;
-    if (bgmSynth && bgmSoften > 0) { // 训练营 / 第一章 BGM 弱化：降音量 + 柔和音色（方波→三角波、锯齿→正弦）
-      vol = (vol || 0.08) * bgmSoften;
-      if (type === 'square') type = 'triangle';
-      else if (type === 'sawtooth') type = 'sine';
-    }
     const t0 = actx.currentTime + (delay || 0);
     const o = actx.createOscillator();
     const g = actx.createGain();
@@ -2215,10 +2230,6 @@
   }
   function noise(dur, vol, cutoff, delay) {
     if ((muted && !bgmSynth) || !actx) return;
-    if (bgmSynth && bgmSoften > 0) { // 训练营 / 第一章 BGM 弱化：鼓点 / 镲片更轻、更闷
-      vol = (vol || 0.2) * bgmSoften * 0.72;
-      cutoff = (cutoff || 900) * 0.72;
-    }
     const len = Math.floor(actx.sampleRate * dur);
     const buf = actx.createBuffer(1, len, actx.sampleRate);
     const data = buf.getChannelData(0);
@@ -10467,37 +10478,104 @@
 
   // ====================== 更新 ======================
   // ====================== 场景 BGM（WebAudio 程序化循环） ======================
-  // 训练营场景：模仿经典街机军乐（《合金弹头》「The Military System」那种激昂的军队进行曲风格）的原创旋律，偏激进、贴合战斗——
-  // D 小调、176 BPM、8 小节循环：连续行进的军号式方波主旋律 + 高八度亮音 + 下方四度和声铜管
-  // + 八分音符推进贝斯（三角波 + 锯齿低音铜管 + 十六分连击）+ 连续军鼓滚奏 / 切分低鼓 / 镲片重音。
+  // 训练营（教学关）BGM：晨间操练 —— 温和轻快的军乐小进行曲（G 大调 · 112 BPM · 14 小节 = 112 个八分音符 = 整 30 秒循环）
+  // 木管/军号感的柔和三角波主旋律 + 正弦和声 + 轻柔弦乐铺底 + 轻底鼓 / 轻军鼓 / 沙锤；不再使用密集滚奏与刺耳方波，适合教学关慢慢上手
   const BGM_TRAINING_MEL = [
-    // 第 1 小节（Dm）
-    587.33, 587.33, 698.46, 587.33, 880.0, 880.0, 783.99, 698.46,
-    // 第 2 小节（Dm）
-    587.33, 587.33, 698.46, 587.33, 880.0, 987.77, 880.0, 783.99,
-    // 第 3 小节（Bb）
-    932.33, 932.33, 880.0, 783.99, 698.46, 698.46, 783.99, 880.0,
-    // 第 4 小节（A）
-    880.0, 880.0, 783.99, 698.46, 659.25, 659.25, 698.46, 783.99,
-    // 第 5 小节（Dm · 高八度冲锋）
-    880.0, 880.0, 1046.5, 880.0, 783.99, 880.0, 1046.5, 880.0,
-    // 第 6 小节（Dm）
-    783.99, 783.99, 932.33, 783.99, 698.46, 783.99, 932.33, 783.99,
-    // 第 7 小节（Bb → A）
-    698.46, 698.46, 880.0, 698.46, 932.33, 932.33, 880.0, 783.99,
-    // 第 8 小节（A → D 收束）
-    880.0, 880.0, 783.99, 698.46, 587.33, 587.33, 587.33, 0,
+    493.88, 0, 587.33, 0, 783.99, 0, 587.33, 493.88,        // 第 1 小节（G）
+    493.88, 0, 659.25, 0, 783.99, 0, 659.25, 493.88,        // 第 2 小节（Em）
+    523.25, 0, 659.25, 0, 783.99, 0, 659.25, 523.25,        // 第 3 小节（C）
+    587.33, 0, 739.99, 0, 880.0, 0, 739.99, 587.33,         // 第 4 小节（D）
+    783.99, 0, 587.33, 493.88, 587.33, 0, 783.99, 880.0,    // 第 5 小节（G）
+    783.99, 0, 659.25, 493.88, 659.25, 0, 783.99, 739.99,   // 第 6 小节（Em）
+    659.25, 0, 523.25, 440.0, 523.25, 0, 659.25, 587.33,    // 第 7 小节（Am）
+    587.33, 0, 739.99, 880.0, 0, 739.99, 659.25, 587.33,    // 第 8 小节（D）
+    523.25, 0, 0, 659.25, 0, 0, 783.99, 0,                  // 第 9 小节（C）
+    587.33, 0, 0, 739.99, 0, 0, 783.99, 0,                  // 第 10 小节（G）
+    659.25, 0, 523.25, 0, 440.0, 0, 523.25, 0,              // 第 11 小节（Am）
+    587.33, 0, 659.25, 0, 587.33, 0, 0, 0,                  // 第 12 小节（D）
+    493.88, 0, 587.33, 0, 783.99, 0, 587.33, 0,             // 第 13 小节（G）
+    392.0, 0, 0, 0, 0, 0, 0, 0,                             // 第 14 小节（G 收束）
   ];
   const BGM_TRAINING_BASS = [
-    73.42, 73.42, 146.83, 73.42, 73.42, 73.42, 146.83, 73.42,      // bar1 D2 D2 D3 D2 …
-    73.42, 73.42, 146.83, 73.42, 73.42, 73.42, 146.83, 73.42,      // bar2
-    116.54, 116.54, 174.61, 116.54, 116.54, 116.54, 174.61, 116.54, // bar3 Bb2 F3
-    110.0, 110.0, 164.81, 110.0, 110.0, 110.0, 164.81, 110.0,      // bar4 A2 E3
-    73.42, 73.42, 146.83, 73.42, 73.42, 73.42, 146.83, 73.42,      // bar5
-    73.42, 73.42, 146.83, 73.42, 73.42, 73.42, 146.83, 73.42,      // bar6
-    116.54, 116.54, 116.54, 116.54, 110.0, 110.0, 110.0, 110.0,    // bar7 Bb→A
-    110.0, 110.0, 110.0, 110.0, 73.42, 73.42, 73.42, 73.42,        // bar8 A→D
+    98.0, 0, 0, 98.0, 0, 0, 146.83, 0,        // G
+    82.41, 0, 0, 82.41, 0, 0, 123.47, 0,      // Em
+    65.41, 0, 0, 65.41, 0, 0, 98.0, 0,        // C
+    73.42, 0, 0, 73.42, 0, 0, 110.0, 0,       // D
+    98.0, 0, 0, 98.0, 0, 0, 146.83, 0,        // G
+    82.41, 0, 0, 82.41, 0, 0, 123.47, 0,      // Em
+    110.0, 0, 0, 110.0, 0, 0, 164.81, 0,      // Am
+    73.42, 0, 0, 73.42, 0, 0, 110.0, 0,       // D
+    65.41, 0, 65.41, 0, 65.41, 0, 98.0, 0,    // C
+    98.0, 0, 98.0, 0, 98.0, 0, 146.83, 0,     // G
+    110.0, 0, 110.0, 0, 110.0, 0, 164.81, 0,  // Am
+    73.42, 0, 73.42, 0, 73.42, 0, 110.0, 0,   // D
+    98.0, 0, 0, 98.0, 0, 0, 146.83, 0,        // G
+    98.0, 0, 0, 0, 0, 0, 0, 0,                // G
   ];
+  const BGM_TRAINING_CHORD = [
+    [196.0, 246.94, 293.66],   // G
+    [164.81, 196.0, 246.94],   // Em
+    [130.81, 164.81, 196.0],   // C
+    [146.83, 185.0, 220.0],    // D
+    [196.0, 246.94, 293.66],   // G
+    [164.81, 196.0, 246.94],   // Em
+    [110.0, 130.81, 164.81],   // Am
+    [146.83, 185.0, 220.0],    // D
+    [130.81, 164.81, 196.0],   // C
+    [196.0, 246.94, 293.66],   // G
+    [110.0, 130.81, 164.81],   // Am
+    [146.83, 185.0, 220.0],    // D
+    [196.0, 246.94, 293.66],   // G
+    [196.0, 246.94, 293.66],   // G
+  ];
+  // 第一章「月光森林」BGM：月夜潜入 —— 空灵长笛 + 暖色铺底 + 稀疏林间打击（D 小调 · 104 BPM · 13 小节 = 104 个八分音符 = 整 30 秒循环）
+  // 替代原来 176 BPM 的激烈战斗曲：低声吟唱般的旋律、若有若无的鼓点与回声，突出月夜潜入氛围；第一章 Boss 战另行切到专属的「兽王」战斗曲
+  const BGM_JUNGLE_MEL = [
+    293.66, 0, 0, 440.0, 0, 392.0, 349.23, 0,          // 第 1 小节（Dm）
+    293.66, 0, 329.63, 349.23, 0, 440.0, 0, 0,         // 第 2 小节（Dm）
+    392.0, 0, 0, 293.66, 0, 349.23, 392.0, 0,          // 第 3 小节（Gm）
+    329.63, 0, 392.0, 0, 523.25, 0, 0, 0,              // 第 4 小节（C）
+    587.33, 0, 523.25, 0, 466.16, 0, 440.0, 0,         // 第 5 小节（Bb）
+    440.0, 0, 0, 349.23, 0, 392.0, 440.0, 0,           // 第 6 小节（F）
+    392.0, 0, 466.16, 0, 440.0, 0, 392.0, 349.23,      // 第 7 小节（Gm）
+    329.63, 0, 0, 0, 523.25, 0, 0, 0,                  // 第 8 小节（A）
+    587.33, 0, 0, 440.0, 0, 349.23, 0, 293.66,         // 第 9 小节（Dm）
+    329.63, 0, 349.23, 0, 392.0, 440.0, 0, 0,          // 第 10 小节（Dm）
+    466.16, 0, 440.0, 0, 392.0, 0, 349.23, 0,          // 第 11 小节（Gm）
+    329.63, 0, 0, 440.0, 0, 0, 0, 0,                   // 第 12 小节（Am）
+    293.66, 0, 0, 0, 0, 0, 0, 0,                       // 第 13 小节（Dm 收束）
+  ];
+  const BGM_JUNGLE_BASS = [
+    73.42, 0, 0, 0, 73.42, 0, 0, 0,   // Dm
+    73.42, 0, 0, 0, 73.42, 0, 0, 0,   // Dm
+    98.0, 0, 0, 0, 98.0, 0, 0, 0,     // Gm
+    65.41, 0, 0, 0, 65.41, 0, 0, 0,   // C
+    116.54, 0, 0, 0, 116.54, 0, 0, 0, // Bb
+    87.31, 0, 0, 0, 87.31, 0, 0, 0,   // F
+    98.0, 0, 0, 0, 98.0, 0, 0, 0,     // Gm
+    110.0, 0, 0, 0, 110.0, 0, 0, 0,   // A
+    73.42, 0, 0, 0, 73.42, 0, 0, 0,   // Dm
+    73.42, 0, 0, 0, 73.42, 0, 0, 0,   // Dm
+    98.0, 0, 0, 0, 98.0, 0, 0, 0,     // Gm
+    110.0, 0, 0, 0, 110.0, 0, 0, 0,   // Am
+    73.42, 0, 0, 0, 0, 0, 0, 0,       // Dm
+  ];
+  const BGM_JUNGLE_CHORD = [
+    [146.83, 174.61, 220.0],   // Dm
+    [146.83, 174.61, 220.0],   // Dm
+    [196.0, 233.08, 293.66],   // Gm
+    [130.81, 164.81, 196.0],   // C
+    [116.54, 146.83, 174.61],  // Bb
+    [174.61, 220.0, 261.63],   // F
+    [196.0, 233.08, 293.66],   // Gm
+    [110.0, 138.59, 164.81],   // A
+    [146.83, 174.61, 220.0],   // Dm
+    [146.83, 174.61, 220.0],   // Dm
+    [196.0, 233.08, 293.66],   // Gm
+    [110.0, 130.81, 164.81],   // Am
+    [146.83, 174.61, 220.0],   // Dm
+  ];
+  // 第一章 Boss 战「兽王」BGM 素材（原第一章战斗曲，D 弗里吉亚 · 176 BPM · 22 小节）：仅在第一章 Boss 登场时使用，并叠加部落战鼓与低音压迫层
   // 第一章「月光森林」战斗 BGM：更激烈、更危险——D 弗里吉亚调式（小二度 / 三全音不安定音程），176 BPM，22 小节 = 176 个八分音符 = 整 30 秒循环：
   // A 段（1~8 小节 低沉主题）→ A' 段（9~16 小节 变奏上行 + 高音警报）→ B 段（17~20 小节 暗流桥段）→ C 段（21~22 小节 回旋收束）
   // 低沉嗜杀的失真电吉他式主旋律（低八度锯齿 + 五度和声）+ 每小节开头低音铜管重击 + 每两小节小二度报警音 + 十六分双踩低鼓 / 军鼓重拍 / 鬼音 / 密集滚奏
@@ -10869,30 +10947,31 @@
     [220.0, 261.63, 329.63],   // Am
   ];
   // 各曲目速度（八分音符步数 = BPM → 章节曲 / Boss 曲整 30.00 秒一循环）
-  const BGM_BPM = { menu: 96, training: 176, jungle: 176, desert: 168, volcano: 160, night: 144, city: 176, boss: 192 };
+  const BGM_BPM = { menu: 96, training: 112, jungle: 104, desert: 168, volcano: 160, night: 144, city: 176, boss: 192,
+    boss_jungle: 176, boss_desert: 176, boss_volcano: 172, boss_night: 156, boss_city: 184 };
+  const BOSS_BGM_THEMES = { jungle: 1, desert: 1, volcano: 1, night: 1, city: 1 }; // 各场景 Boss 战使用与场景风格一致的专属 Boss 曲
   let bgmKind = null, bgmStep = 0, bgmNextT = 0;
+  // 当前场景主题（章节冒险按章节主题；无尽 / 无限模式按当前地图）
+  function bgmThemeNow() {
+    if (G.mode !== 'level' && G.chapterIdx >= 0) {
+      const sub = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
+      const ch = CHAPTERS[sub.group];
+      return (ch && BGM_BPM[ch.theme]) ? ch.theme : 'jungle';
+    }
+    if (isArenaRun()) return BGM_BPM[G.mapTheme] ? G.mapTheme : null;
+    return null;
+  }
   function bgmDesired() {
     if (bgmMuted || !actx) return null;
     if (G.state === 'ready') return 'menu'; // 主界面（标题）：简单舒缓的音乐
     const playStates = (G.state === 'intro' || G.state === 'playing' || G.state === 'paused' || G.state === 'levelup'); // 三选一（levelup）期间 BGM 继续播放、不停
     if (!playStates) return null;
-    if (G.mode === 'level' && G.mapTheme === 'training') return 'training'; // 训练营：军乐进行曲
-    if (G.mode !== 'level' && G.chapterIdx >= 0) {
-      // 每个章节场景各用一首贴合主题的 30 秒 BGM（月光森林 / 黄沙荒漠 / 熔岩火山 / 森林夜战 / 城市废墟）；
-      // Boss 刷新（登场警报）期间音乐暂停；Boss 登场后切 Boss 战专属 BGM（同样 30 秒循环）
-      if (G.boss && G.boss.state === 'active') return 'boss';
-      if (G.bossWarn) return null;
-      const sub = SUBS[Math.max(0, Math.min(SUBS.length - 1, G.chapterIdx | 0))];
-      const ch = CHAPTERS[sub.group];
-      return (ch && BGM_BPM[ch.theme]) ? ch.theme : 'jungle';
-    }
-    if (isArenaRun()) {
-      // 无尽 / 无限模式：地图机制轮换，BGM 随当前地图切换；Boss 警报期间暂停、Boss 登场切 Boss 战 BGM
-      if (G.boss && G.boss.state === 'active') return 'boss';
-      if (G.bossWarn) return null;
-      return BGM_BPM[G.mapTheme] ? G.mapTheme : null;
-    }
-    return null;
+    if (G.mode === 'level' && G.mapTheme === 'training') return 'training'; // 训练营：晨间操练小进行曲
+    const theme = bgmThemeNow();
+    // Boss 刷新（登场警报）期间音乐暂停；Boss 登场后切「该场景专属」的 Boss 战 BGM（与本场景同调式、同乐器风格）
+    if (G.boss && G.boss.state === 'active') return (theme && BOSS_BGM_THEMES[theme]) ? ('boss_' + theme) : 'boss';
+    if (G.bossWarn) return null;
+    return theme;
   }
   function bgmUpdate() {
     const want = bgmDesired();
@@ -10902,7 +10981,6 @@
     if (bgmNextT < now) bgmNextT = now + 0.06;
     const bpm = BGM_BPM[want] || 176;
     const stepDur = 60 / bpm / 2; // 八分音符时长
-    bgmSoften = (want === 'training' || want === 'jungle') ? 0.5 : 0; // 教学关（训练营）与第一章（月光森林）战斗 BGM 整体弱化 50%
     bgmSynth = true; // BGM 合成：不受「音效」开关影响
     try {
     while (bgmNextT < now + 0.3) {
@@ -10949,43 +11027,151 @@
         if (barPos % 12 === 0) noise(0.28, 0.065, 7400, d);   // 乐句头镲片重音
         if (barPos >= 60) noise(0.05, 0.055, 300, d + stepDur * 0.5); // 收尾低音战鼓连击
       } else if (want === 'jungle') {
-        // ===== 第一章「月光森林」BGM（D 弗里吉亚 · 176 BPM · 22 小节 = 30 秒循环）：低沉压迫、激烈危险 =====
-        const jf = BGM_BATTLE_MEL[bgmStep % BGM_BATTLE_MEL.length];
-        if (jf) {
-          tone(jf, stepDur * 0.8, 'square', 0.03, undefined, d);          // 主旋律：失真电吉他感（方波）
-          tone(jf * 1.5, stepDur * 0.66, 'triangle', 0.012, undefined, d); // 五度和声
-          tone(jf * 0.5, stepDur * 0.8, 'sawtooth', 0.018, undefined, d);  // 低八度锯齿失真（更厚重）
+        // ===== 第一章「月光森林」BGM：月夜潜入（D 小调 · 104 BPM · 13 小节 = 104 步 = 30 秒循环）=====
+        const jg = BGM_JUNGLE_MEL[bgmStep % BGM_JUNGLE_MEL.length];
+        if (jg) {
+          tone(jg, stepDur * 1.7, 'sine', 0.06, undefined, d);             // 空灵长笛：正弦主音
+          tone(jg, stepDur * 1.5, 'triangle', 0.028, undefined, d);        // 三角波加暖
+          tone(jg, stepDur * 1.2, 'sine', 0.014, undefined, d + stepDur * 0.75); // 林间回声
         }
-        // 每两小节乐句头：小二度不安定双音（警报感）
-        if (barPos % 16 === 0) {
-          tone(880.0, stepDur * 0.9, 'square', 0.012, undefined, d);
-          tone(932.33, stepDur * 0.9, 'square', 0.011, undefined, d + 0.012);
+        // 每 4 小节开头：远处夜枭两声低鸣
+        if (barPos % 32 === 0 && i16 === 0) {
+          tone(392.0, stepDur * 0.9, 'sine', 0.018, undefined, d + stepDur * 3);
+          tone(349.23, stepDur * 1.1, 'sine', 0.015, undefined, d + stepDur * 4.6);
         }
-        // 每小节开头的低音铜管重击（压迫感）
+        // 暖色长音铺底（每小节头）
+        const jch = BGM_JUNGLE_CHORD[Math.floor(bgmStep / 8) % BGM_JUNGLE_CHORD.length];
+        if (jch && i16 === 0) for (const cf of jch) tone(cf, stepDur * 7.8, 'sine', 0.022, undefined, d);
+        // 低音持续音（每小节两次轻脉冲）
+        const jgb = BGM_JUNGLE_BASS[bgmStep % BGM_JUNGLE_BASS.length];
+        if (jgb) tone(jgb, stepDur * 3.8, 'triangle', 0.052, undefined, d);
+        // 稀疏林间打击：轻手鼓 + 微风沙响，保留呼吸感
+        if (i16 === 0 || i16 === 4) noise(0.14, 0.026, 180, d);
+        if (i16 === 6) noise(0.06, 0.014, 300, d);
+        if (i16 === 2 || i16 === 10) noise(0.02, 0.007, 4600, d);
+      } else if (want === 'boss_jungle') {
+        // ===== 第一章 Boss「兽王」BGM：月光森林战斗主题 + 部落战鼓（D 弗里吉亚 · 176 BPM · 22 小节 = 30 秒循环）=====
+        const bf = BGM_BATTLE_MEL[bgmStep % BGM_BATTLE_MEL.length];
+        if (bf) {
+          tone(bf, stepDur * 0.8, 'triangle', 0.046, undefined, d);         // 主旋律：林间号角感（三角波）
+          tone(bf, stepDur * 0.76, 'sawtooth', 0.018, undefined, d);        // 低八度锯齿，增加压迫
+          tone(bf * 1.5, stepDur * 0.6, 'sine', 0.014, undefined, d);       // 五度回声
+        }
         if (i16 === 0) {
-          tone(73.42, stepDur * 3.2, 'sawtooth', 0.05, undefined, d);
-          tone(77.78, stepDur * 2.4, 'square', 0.018, undefined, d);
+          tone(73.42, stepDur * 3.2, 'sawtooth', 0.04, undefined, d);       // 每小节低音铜管重击
+          noise(0.5, 0.05, 160, d);                                         // 林间低鸣
         }
-        // 行进贝斯：八分音符 + 十六分连击
-        const jb = BGM_BATTLE_BASS[bgmStep % BGM_BATTLE_BASS.length];
-        if (jb) {
-          tone(jb, stepDur * 0.86, 'triangle', 0.066, undefined, d);
-          tone(jb * 2, stepDur * 0.72, 'sawtooth', 0.028, undefined, d);
-          tone(jb, stepDur * 0.4, 'triangle', 0.036, undefined, d + stepDur * 0.5); // 十六分连击
+        const bb = BGM_BATTLE_BASS[bgmStep % BGM_BATTLE_BASS.length];
+        if (bb) {
+          tone(bb, stepDur * 0.88, 'triangle', 0.064, undefined, d);
+          tone(bb * 2, stepDur * 0.66, 'sawtooth', 0.02, undefined, d);
+          tone(bb, stepDur * 0.4, 'triangle', 0.03, undefined, d + stepDur * 0.5);
         }
-        // 重型鼓组：十六分双踩低鼓 + 军鼓重拍 + 鬼音 + 密集滚奏
-        noise(0.02, 0.022, 6800, d);                          // 踩镲（每个八分）
-        noise(0.014, 0.014, 7400, d + stepDur * 0.5);         // 十六分弱镲
-        if (i16 % 2 === 0) noise(0.06, 0.05, 430, d);         // 十六分双踩低鼓（连续推进）
-        if (i16 === 0 || i16 === 8) noise(0.1, 0.085, 380, d); // 每拍主低鼓加重
-        if (i16 === 4 || i16 === 12) noise(0.085, 0.07, 1900, d); // 军鼓：第 2、4 拍
-        if (i16 === 7 || i16 === 15) noise(0.03, 0.04, 2600, d);  // 鬼音军鼓
-        if ((barPos >= 24 && barPos < 32) || (barPos >= 56 && barPos < 64)) {
-          noise(0.018, 0.034, 3600, d);                       // 乐句末密集军鼓滚奏
-          noise(0.014, 0.022, 4200, d + stepDur * 0.5);
+        // 部落战鼓：低嗵鼓 + 中嗵鼓 + 拍手 + 沙锤
+        if (i16 === 0 || i16 === 6 || i16 === 8 || i16 === 14) noise(0.14, 0.085, 190, d); // 低嗵鼓
+        if (i16 === 3 || i16 === 11) noise(0.07, 0.055, 360, d);                            // 中嗵鼓
+        if (i16 === 4 || i16 === 12) noise(0.05, 0.045, 1500, d);                           // 拍手 / 军鼓
+        noise(0.016, 0.014, 6800, d); noise(0.012, 0.01, 7200, d + stepDur * 0.5);          // 沙锤
+        if ((barPos >= 24 && barPos < 32) || (barPos >= 56 && barPos < 64)) { noise(0.016, 0.028, 3200, d); noise(0.012, 0.02, 3800, d + stepDur * 0.5); }
+      } else if (want === 'boss_desert') {
+        // ===== 第二章 Boss「蝎王」BGM：黄沙荒漠蛇笛 + 双倍达布卡（D 希贾兹 · 176 BPM · 21 小节循环）=====
+        const bf = BGM_DESERT_MEL[bgmStep % BGM_DESERT_MEL.length];
+        if (bf) {
+          tone(bf, stepDur * 0.82, 'square', 0.02, undefined, d);           // 蛇笛主旋律
+          tone(bf, stepDur * 0.86, 'triangle', 0.04, undefined, d);
+          tone(bf * 2, stepDur * 0.5, 'sine', 0.012, undefined, d);         // 高八度回声
         }
-        if (barPos % 12 === 0) noise(0.28, 0.065, 7400, d);   // 乐句头镲片重音
-        if (barPos >= 60) noise(0.05, 0.05, 300, d + stepDur * 0.5); // 收尾低音战鼓连击
+        if (barPos % 16 === 0) {
+          tone(587.33, stepDur * 0.5, 'square', 0.012, undefined, d + stepDur * 0.25);
+          tone(622.25, stepDur * 0.5, 'square', 0.012, undefined, d + stepDur * 0.5);
+        }
+        const bb = BGM_DESERT_BASS[bgmStep % BGM_DESERT_BASS.length];
+        if (bb) {
+          tone(bb, stepDur * 0.9, 'triangle', 0.07, undefined, d);
+          tone(bb * 2, stepDur * 0.5, 'sawtooth', 0.018, undefined, d + stepDur * 0.5);
+          if (i16 === 0) tone(bb * 1.5, stepDur * 4.0, 'sine', 0.024, undefined, d); // 持续五度低鸣
+        }
+        // 双倍达布卡：咚 + 哒 + 装饰滚奏 + 沙锤
+        if (i16 === 0 || i16 === 4 || i16 === 8 || i16 === 12) noise(0.11, 0.09, 280, d);
+        if (i16 === 6 || i16 === 14) noise(0.08, 0.06, 320, d);
+        if (i16 === 2 || i16 === 10) noise(0.035, 0.05, 5000, d);
+        if (i16 === 5 || i16 === 13) noise(0.03, 0.04, 5600, d);
+        if (i16 === 15) { noise(0.025, 0.04, 5600, d); noise(0.02, 0.03, 6000, d + stepDur * 0.5); }
+        noise(0.02, 0.016, 8200, d); noise(0.012, 0.012, 8600, d + stepDur * 0.5);
+      } else if (want === 'boss_volcano') {
+        // ===== 第三章 Boss「炎魔」BGM：熔岩火山重型连复段加速版 + 双踩熔岩轰鸣（E 弗里吉亚 · 172 BPM · 20 小节循环）=====
+        const bf = BGM_VOLCANO_MEL[bgmStep % BGM_VOLCANO_MEL.length];
+        if (bf) {
+          tone(bf, stepDur * 0.9, 'sawtooth', 0.032, undefined, d);
+          tone(bf, stepDur * 0.86, 'square', 0.024, undefined, d);
+          tone(bf * 0.5, stepDur * 0.9, 'sawtooth', 0.026, undefined, d);
+          if (bf > 300) tone(bf * 2, stepDur * 0.5, 'triangle', 0.01, undefined, d);
+        }
+        if (i16 === 0) {
+          noise(0.6, 0.085, 130, d);                                        // 熔岩轰鸣
+          tone(82.41, stepDur * 3.4, 'sawtooth', 0.06, undefined, d);
+          tone(87.31, stepDur * 2.6, 'square', 0.026, undefined, d);
+        }
+        const bb = BGM_VOLCANO_BASS[bgmStep % BGM_VOLCANO_BASS.length];
+        if (bb) {
+          tone(bb, stepDur * 0.9, 'triangle', 0.072, undefined, d);
+          tone(bb * 2, stepDur * 0.7, 'sawtooth', 0.024, undefined, d);
+          tone(bb, stepDur * 0.4, 'triangle', 0.036, undefined, d + stepDur * 0.5);
+        }
+        if (i16 % 2 === 0) noise(0.06, 0.055, 400, d);
+        noise(0.02, 0.018, 6200, d);
+        if (i16 === 0 || i16 === 8) noise(0.13, 0.095, 340, d);
+        if (i16 === 6 || i16 === 14) noise(0.1, 0.075, 260, d);
+        if (i16 === 4 || i16 === 12) noise(0.12, 0.09, 1600, d);
+        if (i16 === 11) noise(0.04, 0.045, 2200, d);
+        if (barPos % 32 === 0) noise(0.45, 0.065, 5600, d);
+        if (barPos >= 56) noise(0.06, 0.06, 280, d + stepDur * 0.5);
+      } else if (want === 'boss_night') {
+        // ===== 第四章 Boss「夜魔」BGM：森林夜战悬疑主题加速版，心跳逼近 + 钟琴诡异（A 小调 · 156 BPM · 18 小节循环）=====
+        const bf = BGM_NIGHT_MEL[bgmStep % BGM_NIGHT_MEL.length];
+        if (bf) {
+          tone(bf, stepDur * 1.05, 'triangle', 0.045, undefined, d);
+          tone(bf * 2, stepDur * 0.5, 'sine', 0.012, undefined, d);
+          tone(bf * 1.5, stepDur * 0.45, 'triangle', 0.01, undefined, d + stepDur * 0.5);
+        }
+        if (barPos % 32 === 0 && i16 === 0) {
+          tone(392.0, stepDur * 0.9, 'sine', 0.018, undefined, d + stepDur * 2);
+          tone(349.23, stepDur * 1.1, 'sine', 0.015, undefined, d + stepDur * 3.4);
+        }
+        const bb = BGM_NIGHT_BASS[bgmStep % BGM_NIGHT_BASS.length];
+        if (bb) {
+          tone(bb, stepDur * 1.0, 'triangle', 0.075, undefined, d);
+          tone(bb * 2, stepDur * 0.55, 'sawtooth', 0.022, undefined, d);
+          tone(bb * 0.5, stepDur * 1.2, 'sine', 0.04, undefined, d);         // 低八度暗流
+        }
+        // 逼近的心跳：每拍双跳 + 轻镲 + 军鼓刷，句末加滚奏
+        if (i16 % 4 === 0) { noise(0.16, 0.09, 200, d); noise(0.1, 0.06, 200, d + stepDur * 0.5); }
+        if (i16 % 8 === 4) noise(0.05, 0.03, 2200, d);
+        noise(0.014, 0.012, 7000, d);
+        if (i16 === 7 || i16 === 15) noise(0.03, 0.03, 3000, d);
+        if (barPos % 32 >= 24) { noise(0.012, 0.024, 3600, d); noise(0.01, 0.016, 4200, d + stepDur * 0.5); }
+      } else if (want === 'boss_city') {
+        // ===== 第五章 Boss「钢铁巨兽」BGM：城市废墟工业连复段加速版 + 重踏钢铁敲击（D 小调 · 184 BPM · 22 小节循环）=====
+        const bf = BGM_CITY_MEL[bgmStep % BGM_CITY_MEL.length];
+        if (bf) {
+          tone(bf, stepDur * 0.62, 'sawtooth', 0.032, undefined, d);
+          tone(bf, stepDur * 0.6, 'square', 0.02, undefined, d);
+          tone(bf * 0.5, stepDur * 0.66, 'sawtooth', 0.018, undefined, d);
+          if (bf > 400) tone(bf * 2, stepDur * 0.4, 'triangle', 0.01, undefined, d);
+        }
+        if (i16 === 0) { noise(0.07, 0.055, 9000, d); noise(0.3, 0.04, 3000, d); } // 金属撞击 + 汽笛余响
+        const bb = BGM_CITY_BASS[bgmStep % BGM_CITY_BASS.length];
+        if (bb) {
+          tone(bb, stepDur * 0.8, 'triangle', 0.07, undefined, d);
+          tone(bb * 2, stepDur * 0.6, 'sawtooth', 0.032, undefined, d);
+          tone(bb, stepDur * 0.36, 'triangle', 0.036, undefined, d + stepDur * 0.5);
+        }
+        if (i16 === 0 || i16 === 4 || i16 === 8 || i16 === 12) noise(0.1, 0.09, 360, d);
+        if (i16 === 6 || i16 === 14) noise(0.06, 0.055, 400, d);
+        if (i16 === 4 || i16 === 12) noise(0.09, 0.065, 1800, d);
+        if (i16 === 3 || i16 === 11 || i16 === 7 || i16 === 15) noise(0.04, 0.045, 8600, d);
+        noise(0.016, 0.016, 7400, d); noise(0.012, 0.012, 7800, d + stepDur * 0.5);
+        if (barPos % 16 === 0) noise(0.28, 0.06, 7000, d);
       } else if (want === 'desert') {
         // ===== 第二章「黄沙荒漠」BGM（D 希贾兹 · 168 BPM · 21 小节 = 30 秒循环）：异域蛇笛 + 达布卡鼓 =====
         const df = BGM_DESERT_MEL[bgmStep % BGM_DESERT_MEL.length];
@@ -11117,35 +11303,26 @@
         if (s8 % 2 === 0) noise(0.02, 0.012, 7000, d);               // 八分踩镲
         if (bar === 0 && s8 === 0) tone(880.0, stepDur * 2.0, 'triangle', 0.02, undefined, d); // 开场号角式点缀
       } else {
-        // ===== 训练营 BGM（激进军队进行曲）=====
+        // ===== 训练营（教学关）BGM：晨间操练（G 大调 · 112 BPM · 14 小节 = 112 步 = 30 秒循环）=====
         const f = BGM_TRAINING_MEL[bgmStep % BGM_TRAINING_MEL.length];
         if (f) {
-          tone(f, stepDur * 0.8, 'square', 0.032, undefined, d);           // 主旋律：嘹亮的军号（方波）
-          tone(f * 2, stepDur * 0.5, 'triangle', 0.014, undefined, d);     // 高八度亮音
-          tone(f * 0.75, stepDur * 0.8, 'sawtooth', 0.014, undefined, d);  // 和声铜管（下方四度）
+          tone(f, stepDur * 1.7, 'triangle', 0.06, undefined, d);           // 主旋律：木管 / 军号般的柔和三角波
+          tone(f, stepDur * 1.5, 'sine', 0.03, undefined, d);               // 同音正弦加暖
+          tone(f * 0.5, stepDur * 1.6, 'sine', 0.014, undefined, d + stepDur * 0.5); // 轻声低八度回声
         }
-        // 八分音符推进贝斯 + 十六分连击
         const bf = BGM_TRAINING_BASS[bgmStep % BGM_TRAINING_BASS.length];
-        if (bf) {
-          tone(bf, stepDur * 0.82, 'triangle', 0.062, undefined, d);
-          tone(bf * 2, stepDur * 0.7, 'sawtooth', 0.024, undefined, d);
-          tone(bf, stepDur * 0.38, 'triangle', 0.034, undefined, d + stepDur * 0.5);
-        }
-        // 军鼓密集行进鼓点
-        if (i16 % 2 === 0) noise(0.05, 0.055, 3000, d);                    // 军鼓强拍
-        else noise(0.028, 0.03, 3300, d);                                  // 军鼓弱拍（八分滚奏感）
-        if (i16 === 0 || i16 === 3 || i16 === 8 || i16 === 11) noise(0.08, 0.06, 460, d); // 切分低鼓
-        noise(0.018, 0.016, 6200, d + stepDur * 0.5);                      // 十六分轻镲
-        if ((barPos >= 24 && barPos < 32) || (barPos >= 56 && barPos < 64)) {
-          noise(0.016, 0.028, 3800, d);                                    // 乐句末十六分军鼓滚奏
-          noise(0.012, 0.018, 4200, d + stepDur * 0.5);
-        }
-        if (barPos % 16 === 0) noise(0.24, 0.055, 7200, d);                // 每两小节乐句头镲片重音
+        if (bf) tone(bf, stepDur * 2.2, 'triangle', 0.05, undefined, d);    // 轻步行进低音
+        const tch = BGM_TRAINING_CHORD[Math.floor(bgmStep / 8) % BGM_TRAINING_CHORD.length];
+        if (tch && i16 === 0) for (const cf of tch) tone(cf, stepDur * 7.6, 'sine', 0.022, undefined, d); // 轻柔长音铺底
+        // 轻鼓点：软底鼓 + 轻军鼓 + 沙锤（无 16 分滚奏与刺耳镲片）
+        if (i16 === 0 || i16 === 4 || i16 === 8 || i16 === 12) noise(0.09, 0.032, 240, d); // 轻底鼓
+        if (i16 === 2 || i16 === 6 || i16 === 10 || i16 === 14) noise(0.05, 0.022, 2300, d); // 轻军鼓
+        if (i16 % 2 === 0) noise(0.016, 0.008, 5200, d);                   // 八分沙锤
       }
       bgmStep++;
       bgmNextT += stepDur;
     }
-    } finally { bgmSynth = false; bgmSoften = 0; }
+    } finally { bgmSynth = false; }
   }
   function update(dt) {
     bgmUpdate(); // 场景 BGM：训练场（教学关）时循环播放
@@ -19531,6 +19708,8 @@
     if (on === joyAwaitShown) return;
     joyAwaitShown = on;
     if (joyEl && joyEl.classList) joyEl.classList.toggle('await', on);
+    const jw = document.getElementById('joyWrap');
+    if (jw && jw.classList) jw.classList.toggle('awaiting', on);
   }
   function joyPaint(steer) {
     if (joyEl && joyEl.classList) joyEl.classList.toggle('steer', !!steer);
