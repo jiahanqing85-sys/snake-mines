@@ -947,14 +947,14 @@
   .lu-card:hover { filter: brightness(1.16); border-color: rgba(125, 255, 224, .85); }
   .lu-card:active { transform: translateY(2px); }
   .lu-card.max { border-color: rgba(255, 209, 102, .85); box-shadow: 0 0 14px -2px rgba(255, 209, 102, .45), 0 3px 0 rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .1); }
-  .lu-card.unique { border-color: rgba(255, 190, 90, .62); background: linear-gradient(180deg, rgba(72, 50, 18, .94), rgba(30, 20, 8, .95)); }
+  .lu-card.unique { border-color: rgba(125, 255, 224, .38); } /* 一次性选项：与普通卡片同款底色，不再用特殊颜色底 */
   .lu-card .lu-ic { font-size: 27px; line-height: 1.1; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5)); }
   .lu-card .lu-name { font-size: 12px; font-weight: 900; color: #ffe9a8; line-height: 1.25; word-break: break-word; text-shadow: 0 1px 2px rgba(0, 0, 0, .7); }
   .lu-card .lu-lv { font-size: 10px; font-weight: 900; color: #06231f; background: linear-gradient(135deg, #9dffe6, #4fd8c0); border-radius: 999px; padding: 0 8px; line-height: 16px; white-space: nowrap; }
   .lu-card.max .lu-lv, .lu-card.unique .lu-lv { background: linear-gradient(135deg, #ffe08a, #ffb703); }
   .lu-card .lu-fx { font-size: 11px; font-weight: 800; color: #9dffe6; line-height: 1.3; word-break: break-word; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
   /* 副官：升级三选一里的「获得副官」卡片（金色描边）+ 副官选择浮窗（英雄形象图标 + 名字 + 能力简介） */
-  .lu-card.adj { border-color: rgba(255, 209, 102, .8); box-shadow: 0 0 14px -2px rgba(255, 209, 102, .45), 0 3px 0 rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .1); }
+  .lu-card.adj { border-color: rgba(255, 209, 102, .8); background: linear-gradient(180deg, rgba(72, 50, 18, .94), rgba(30, 20, 8, .95)); box-shadow: 0 0 14px -2px rgba(255, 209, 102, .45), 0 3px 0 rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .1); } /* 副官选项：特殊金色底 */
   /* 三选一：刷新按钮（次数用完后变为看广告重置刷新次数） */
   .lu-reroll { margin-top: 4px; padding: 6px 16px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 900; letter-spacing: .02em; color: #06231f; background: linear-gradient(135deg, #9dffe6, #3ef0c0); border: 1.5px solid rgba(255, 255, 255, .55); box-shadow: 0 3px 0 rgba(0, 0, 0, .45); }
   .lu-reroll:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(0, 0, 0, .45); }
@@ -1597,6 +1597,11 @@
   const PERM_SLOW_PER_TIER = 0.05; // 每救一个减速人质：永久减速 1 档，每档移动间隔 +5%（幅度降低；且不会慢于初始速度）
   const PERM_SLOW_MAX = 5;    // 永久减速最多叠加 5 档
   const ELASTIC_MS = 9000;    // 工程师的弹性墙时长（期间地雷可拆除）
+  const ELASTIC_END_WARN_MS = 3000; // 弹性墙 / 防火服 / 可拆雷提示：剩余时间 ≤ 3 秒进入“即将结束”状态，线条快速闪烁提醒
+  function elasticEndBlink(t, ms) {
+    if (ms > ELASTIC_END_WARN_MS) return 1;
+    return (Math.floor(t / 130) % 2 === 0) ? 1 : 0.18; // 快结束时线条闪烁（亮/暗交替）
+  }
   const IRONHEAD_MS = 15000;  // 铁头格挡限时：获得格挡后 15 秒内有效（原 30 秒减半；到期后剩余格挡清零；期间再次获得格挡会重新计时）
   const GUN_MS = 10000;       // 枪械（狙击枪）限时：拾取后 10 秒内有效（原 20 秒减半；到期后剩余子弹清零；再次拾取会重新计时）
   const SHOOT_INTERVAL = 480;     // 狙击枪开火间隔（回归正常射速）
@@ -4926,7 +4931,7 @@
   // ====================== 升级能力（经验条 · 三选一 · 本次冒险内永久生效） ======================
   // 经验条：每获得 400 + 200×已升级次数×1.1^已升级次数 分 → 升 1 级 → 暂停战斗，从三个选项中选一项能力（永久持续到本次冒险结束）。
   // 可升级能力（最多 3 级；满级额外增强：总效果 ×1.5，取整）；与道具有关的能力：已获得且未满级时对应道具刷新概率额外提升（权重 ×2），
-  // 相关能力全部满级后该道具不再刷新。不可升级选项：部队数立刻 +4（大概率）、恢复 1 点生命（小概率）、击败塔获得 1 人质（一次性，获得后不再出现）。
+  // 相关能力全部满级后该道具不再刷新。不可升级选项：部队数立刻 +5（大概率）、恢复 1 点生命（小概率）、击败塔获得 1 人质（一次性，获得后不再出现）。
   const BOOST_MAX_LV = 3;
   const BOOST_LV_OVERRIDE = { rambo_arc: 1 }; // 蓝波·攻击范围：单级能力（拿到即生效）
   function boostMaxLv(id) { return BOOST_LV_OVERRIDE[id] || BOOST_MAX_LV; }
@@ -4946,7 +4951,7 @@
     rambo_arc:     { icon: '😤', name: '战狼·攻击范围',  desc: '战狼的攻击朝向范围从 ' + RAMBO_ARC_DEG + '° 扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°', base: 0, unit: () => '范围扩大到 ' + RAMBO_ARC_UPGRADED_DEG + '°' },
   };
   const BOOST_UNIQUES = {
-    squad4:       { icon: '🪖', name: '部队数立刻 +4', desc: '立即增加 4 名士兵' },
+    squad4:       { icon: '🪖', name: '部队数立刻 +5', desc: '立即增加 5 名士兵' },
     life1:        { icon: '❤️', name: '恢复 1 点生命', desc: '剩余生命 +1（上限 ' + ADV_LIVES_MAX + ' 条）' },
     vetAll:       { icon: '💂', name: '部队立刻升级为老兵', desc: '当前全部士兵立刻升级为老兵（2 点生命、拾枪 2 发、计 2 个部队）' },
   };
@@ -5011,7 +5016,7 @@
       if (id === 'rambo_arc' && G.hero !== 'assassin') continue; // 蓝波专属能力：换了别的英雄不出现
       if ((b[id] | 0) < boostMaxLv(id)) cands.push({ id, w: 10 });
     }
-    cands.push({ id: 'squad4', w: 55 });                                       // 部队数立刻 +4：大概率出现
+    cands.push({ id: 'squad4', w: 55 });                                       // 部队数立刻 +5：大概率出现
     if ((a.lives || 0) < ADV_LIVES_MAX) cands.push({ id: 'life1', w: 12 });    // 恢复 1 点生命：小概率出现
     if (!u.vetAll) cands.push({ id: 'vetAll', w: 26 });                        // 部队立刻升级为老兵：一次性，获得后不再出现
     // 极端情况（能力全部满级且一次性选项已拿完）：用一次性选项补足 3 个
@@ -5079,8 +5084,8 @@
       return true;
     }
     if (id === 'squad4') {
-      const added4 = addSoldiersToTail(4);
-      addFloater(hp.x, hp.y - 22, added4 > 0 ? ('🪖 部队数 +' + added4 + '！') : ('🪖 部队数已达上限 ' + SQUAD_POWER_CAP + '！'), '#9dffe6');
+      const added5 = addSoldiersToTail(5);
+      addFloater(hp.x, hp.y - 22, added5 > 0 ? ('🪖 部队数 +' + added5 + '！') : ('🪖 部队数已达上限 ' + SQUAD_POWER_CAP + '！'), '#9dffe6');
       burstAt(hp.x, hp.y, ['#ffd166', '#9dffe6', '#ffffff'], 18, 1.0);
     } else if (id === 'life1') {
       a.lives = Math.min(ADV_LIVES_MAX, (a.lives || 0) + 1);
@@ -8978,13 +8983,22 @@
       sfx('hit');
     }
     updateHUD();
+    const hitBx = Math.max(0, Math.min(COLS - 1, Math.floor(a.cx / CELL)));
+    const hitBy = Math.max(0, Math.min(ROWS - 1, Math.floor(a.cy / CELL)));
+    // 与 Boss 同归于尽：最后一兵把 Boss 撞到 0 血的同时我方也全部阵亡 → 不算击败 Boss、不算过关，按阵亡（同归于尽）结算
+    if (a.kind === 'boss' && ref.hp <= 0 && G.snake.length <= 0 && G.state === 'playing') {
+      G.assault = null;
+      G.cam = null;
+      ref.hp = 1; // Boss 保留 1 点血：不触发击败/过关（若看广告复活后可继续挑战）
+      if (ref.flash) ref.flash = 0;
+      die('mutual', hitBx, hitBy);
+      return;
+    }
     if (ref.hp <= 0) finishAssault();
     // 同归于尽 / 部队在强攻中被打光：若已无士兵，转为阵亡结算（避免空队推进时卡死）
     if (G.state === 'playing' && G.snake.length <= 0) {
-      const bx = Math.max(0, Math.min(COLS - 1, Math.floor(a.cx / CELL)));
-      const by = Math.max(0, Math.min(ROWS - 1, Math.floor(a.cy / CELL)));
       G.assault = null;
-      die(ref.hp <= 0 ? 'mutual' : 'enemy', bx, by);
+      die(ref.hp <= 0 ? 'mutual' : 'enemy', hitBx, hitBy);
       return;
     }
   }
@@ -14256,8 +14270,9 @@
       // 工程师的弹性墙生效期间：地雷可拆除（青色虚线环 + 「拆」角标）
       if (G.elasticMs > 0) {
         const dep = 0.6 + 0.4 * Math.sin(t / 150);
+        const ringBlink = elasticEndBlink(t, G.elasticMs); // 即将结束（≤3 秒）：地雷上的提示线条闪烁
         ctx.save();
-        ctx.strokeStyle = `rgba(125, 255, 224, ${0.55 + 0.35 * dep})`;
+        ctx.strokeStyle = `rgba(125, 255, 224, ${(0.55 + 0.35 * dep) * ringBlink})`;
         ctx.lineWidth = 1.6;
         ctx.setLineDash([3, 3]);
         ctx.lineDashOffset = -(t / 60) % 6;
@@ -17382,10 +17397,11 @@
   function drawElasticWalls(t) {
     if (G.elasticMs <= 0) return;
     const k = Math.min(1, G.elasticMs / 700); // 快结束时淡出
+    const blink = elasticEndBlink(t, G.elasticMs); // 即将结束（≤3 秒）：墙体线条闪烁
     const pulse = 0.55 + 0.45 * Math.sin(t / 160);
     ctx.save();
     ctx.lineWidth = 9;
-    ctx.strokeStyle = `rgba(125, 255, 224, ${(0.35 + 0.4 * pulse) * k})`;
+    ctx.strokeStyle = `rgba(125, 255, 224, ${(0.35 + 0.4 * pulse) * k * blink})`;
     ctx.shadowColor = 'rgba(125, 255, 224, 0.95)';
     ctx.shadowBlur = glowBlur(22);
     roundRectPath(1, 1, SIZE_W - 2, SIZE_H - 2, 10);
@@ -17394,7 +17410,7 @@
     ctx.setLineDash([10, 14]);
     ctx.lineDashOffset = -(t / 40) % 24;
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.4 + 0.35 * pulse) * k})`;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.4 + 0.35 * pulse) * k * blink})`;
     roundRectPath(9, 9, SIZE_W - 18, SIZE_H - 18, 8);
     ctx.stroke();
     ctx.restore();
@@ -17404,10 +17420,11 @@
   function drawFireSuitBorder(t) {
     if (!(G.fireSuitMs > 0)) return;
     const k = Math.min(1, G.fireSuitMs / 700); // 快结束时淡出
+    const blink = elasticEndBlink(t, G.fireSuitMs); // 即将结束（≤3 秒）：边框线条闪烁
     const pulse = 0.55 + 0.45 * Math.sin(t / 150);
     ctx.save();
     ctx.lineWidth = 9;
-    ctx.strokeStyle = `rgba(255, 138, 60, ${(0.35 + 0.4 * pulse) * k})`;
+    ctx.strokeStyle = `rgba(255, 138, 60, ${(0.35 + 0.4 * pulse) * k * blink})`;
     ctx.shadowColor = 'rgba(255, 120, 40, 0.95)';
     ctx.shadowBlur = glowBlur(22);
     roundRectPath(1, 1, SIZE_W - 2, SIZE_H - 2, 10);
@@ -17416,7 +17433,7 @@
     ctx.setLineDash([10, 14]);
     ctx.lineDashOffset = -(t / 40) % 24;
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = `rgba(255, 224, 160, ${(0.4 + 0.35 * pulse) * k})`;
+    ctx.strokeStyle = `rgba(255, 224, 160, ${(0.4 + 0.35 * pulse) * k * blink})`;
     roundRectPath(9, 9, SIZE_W - 18, SIZE_H - 18, 8);
     ctx.stroke();
     ctx.restore();
@@ -20017,7 +20034,7 @@
         </button>`;
       }
       const u = BOOST_UNIQUES[id] || { icon: '✨', name: id, desc: '' };
-      const shortFx = id === 'squad4' ? '部队 +4' : (id === 'life1' ? '生命 +1' : (id === 'vetAll' ? '立刻全部变老兵' : ''));
+      const shortFx = id === 'squad4' ? '部队 +5' : (id === 'life1' ? '生命 +1' : (id === 'vetAll' ? '立刻全部变老兵' : ''));
       // 一次性的效果不做「一次性」特殊标注
       return `<button type="button" class="lu-card unique" id="ovBoost_${i}">
         <span class="lu-ic">${u.icon}</span>

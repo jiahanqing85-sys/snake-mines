@@ -4,7 +4,7 @@
 //       离线回退同样只使用完整 HTML（防止截断的旧缓存让手机主屏幕图标卡在载入 0%）。
 //       静态资源（图标 / logo / 标题大图 / manifest）缓存优先并在后台更新。
 // 注意：缓存写入全部用 waitUntil 绑定生命周期、并用内存缓冲后再写，避免 iOS 在克隆流式响应/写缓存途中挂起 SW 导致缓存文件不完整。
-const CACHE = 'snake-squad-pwa-v139'; // v139: network timeouts for fetch/install so switching networks can never hang loading or updates
+const CACHE = 'snake-squad-pwa-v140'; // v140: elastic wall/mine blink on ending, boss mutual-death not counted as clear, squad +5, card backgrounds
 const BACKUP_CACHE = 'snake-squad-shell-backup'; // 最近一次完整页面备份（activate 时不删除）
 const ASSETS = [
   './snake-mines.html',
