@@ -1214,6 +1214,7 @@
   .loading-screen .lds-bar { background: rgba(6, 10, 16, .82); border-color: rgba(255, 209, 102, .55); box-shadow: 0 3px 0 rgba(0, 0, 0, .45), inset 0 2px 4px rgba(0, 0, 0, .6), 0 0 14px rgba(255, 190, 90, .2); }
   .loading-screen .lds-fill { background: linear-gradient(90deg, #d97a12 0%, #ffb020 45%, #ffe066 80%, #fff6c8 100%); box-shadow: 0 0 12px rgba(255, 190, 90, .85); }
   .loading-screen .lds-tip { color: rgba(255, 233, 196, .88); text-shadow: 0 1px 3px rgba(0, 0, 0, .75); }
+  .loading-screen.lds-stuck .lds-tip { color: #ffd166; font-weight: 800; }
   /* 主界面（标题界面）= 以载入界面为背景：铺满全屏（放在最后，覆盖手机端 .overlay 的固定定位样式） */
   .overlay.title-mode { position: fixed; inset: 0; z-index: 9998; border-radius: 0; padding: 0; display: block; overflow: hidden; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .title-scene.title-bg { position: relative; width: 100%; height: 100%; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0; padding: 0; overflow: hidden; text-align: center;
@@ -1291,6 +1292,92 @@
     <div class="lds-tip">轻触屏幕可跳过</div>
   </div>
 </div>
+<script>
+// 载入自愈看门狗（放在载入界面之后、大段游戏脚本之前）：
+// iPhone 主屏幕图标在版本更新后偶尔会卡在 0%（旧 Service Worker 缓存被截断/不完整，页面底部脚本没机会执行）。
+// 若 5~6 秒内底部载入脚本仍未启动（window.__ldsStarted），自动依次：
+//   ① 重新加载一次 → ② 注销 Service Worker + 清空旧缓存后带参数重新打开 → ③ 提示点击手动重试。
+(function () {
+  var scr = document.getElementById('loadingScreen');
+  if (!scr) return;
+  var FIX_KEY = 'snake_pwa_fix_state_v1';
+  var pageT0 = Date.now();
+  var done = false, recovering = false;
+  function readState() { try { return JSON.parse(localStorage.getItem(FIX_KEY) || 'null') || { n: 0, t: 0 }; } catch (e) { return { n: 0, t: 0 }; } }
+  function writeState(st) { try { localStorage.setItem(FIX_KEY, JSON.stringify(st)); } catch (e) { /* ignore */ } }
+  function setTip(txt) { var el = scr.querySelector('.lds-tip'); if (el) el.textContent = txt; }
+  function alive() { return done || window.__ldsStarted; }
+  function cleanUrl(tag) {
+    try { var u = new URL(location.href); u.search = '?fix=' + tag + '&t=' + Date.now(); u.hash = ''; return u.href; }
+    catch (e) { return location.pathname + '?fix=' + tag + '&t=' + Date.now(); }
+  }
+  function hardReset(tag) {
+    var ps = [];
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        ps.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+          return Promise.all(rs.map(function (r) { try { return r.unregister(); } catch (e) { return null; } }));
+        }).catch(function () {}));
+      }
+    } catch (e) { /* ignore */ }
+    try {
+      if (window.caches && caches.keys) {
+        ps.push(caches.keys().then(function (ks) {
+          return Promise.all(ks.map(function (k) { try { return caches.delete(k); } catch (e) { return null; } }));
+        }).catch(function () {}));
+      }
+    } catch (e) { /* ignore */ }
+    var went = false;
+    function go() { if (went) return; went = true; try { location.replace(cleanUrl(tag)); } catch (e) { try { location.reload(); } catch (e2) {} } }
+    try { Promise.all(ps).then(go, go); } catch (e) { go(); }
+    setTimeout(go, 1200);
+  }
+  function recover(manual) {
+    if (alive() || recovering) return;
+    recovering = true;
+    var st = readState();
+    var recent = !!(st && st.t && (Date.now() - st.t < 120000));
+    if (!manual && st.n >= 2 && recent) {
+      // 自动方案已用尽：停在可点击重试的状态
+      recovering = false;
+      scr.classList.add('lds-stuck');
+      setTip('加载失败 · 点击屏幕重试（将清空旧缓存后重新加载）');
+      return;
+    }
+    var next = recent ? Math.min(3, (st.n || 0) + 1) : 1;
+    writeState({ n: next, t: Date.now() });
+    scr.classList.add('lds-stuck');
+    if (next <= 1 && !manual) {
+      setTip('加载异常，正在重新加载…');
+      setTimeout(function () { try { location.reload(); } catch (e) { hardReset('r1'); } }, 60);
+    } else {
+      setTip('正在清理旧缓存并重新加载…');
+      setTimeout(function () { hardReset('r' + next); }, 60);
+    }
+  }
+  // 轻触：正常时交给底部脚本「跳过」；卡住时主动触发修复
+  scr.addEventListener('pointerdown', function () {
+    if (alive() || recovering) return;
+    var st = readState();
+    if ((st && st.n >= 1 && (Date.now() - st.t) < 120000) || (Date.now() - pageT0) > 4000) recover(true);
+  });
+  function check() {
+    if (alive()) { done = true; return; }
+    if (document.hidden) { setTimeout(check, 1500); return; }
+    recover(false);
+  }
+  // 5 秒兜底：若底部脚本仍未启动则开始恢复；若页面已解析完成则 1.5 秒后再确认一次
+  setTimeout(function () {
+    if (alive()) { done = true; return; }
+    if (document.readyState === 'complete') { recover(false); return; }
+    setTimeout(check, 1500);
+  }, 5000);
+  // HTML 解析完但底部脚本仍未出现（页面被截断）→ 很快触发恢复
+  document.addEventListener('DOMContentLoaded', function () {
+    setTimeout(function () { if (!alive() && document.readyState === 'complete') recover(false); }, 500);
+  });
+})();
+</script>
 <div class="app">
   <header class="top">
     <span class="brand-icon">😎</span>
@@ -20783,6 +20870,8 @@
 (function () {
   const scr = document.getElementById('loadingScreen');
   if (!scr) return;
+  window.__ldsStarted = true; // 通知上方自愈看门狗：底部载入脚本已正常启动
+  try { localStorage.removeItem('snake_pwa_fix_state_v1'); } catch (e) { /* ignore */ }
   const fillEl = document.getElementById('ldsFill');
   const pctEl = document.getElementById('ldsPercent');
   const crowdEl = document.getElementById('ldsCrowd');
@@ -20983,6 +21072,8 @@
   }
   paint();
   rafId = requestAnimationFrame(step);
+  // 兜底：若 rAF 因系统原因没有推进，4.5 秒后也结束载入，避免永远停在 0%
+  setTimeout(function () { if (!finished) finish(); }, 4500);
   // —— 进入音效：进入 Loading 界面时播放约 1.5 秒的进入音效 ——
   // 浏览器允许自动播放时进入 Loading 立即响；否则在 Loading 界面期间玩家触摸 / 点击 / 按键（如点屏跳过）时立即在手势内发声；Loading 结束后不再补播
   (function () {
@@ -21014,16 +21105,47 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener('load', function () {
     var hadController = !!navigator.serviceWorker.controller;
     var reloaded = false;
+    var fallbackTimer = null;
+    // 自动刷新一次（15 秒内只允许一次，防止循环刷新）
+    function autoReload() {
+      if (reloaded) return;
+      reloaded = true;
+      try {
+        var last = parseInt(sessionStorage.getItem('sw_auto_reload_t') || '0', 10) || 0;
+        if (Date.now() - last < 15000) return;
+        sessionStorage.setItem('sw_auto_reload_t', String(Date.now()));
+      } catch (e) { /* ignore */ }
+      try { location.reload(); } catch (e) { /* ignore */ }
+    }
+    // iOS / Safari 上 controllerchange 在部分场景不触发（WebKit #199110）：新 SW 激活后安排兜底刷新
+    function armFallback() {
+      if (!hadController || reloaded || fallbackTimer) return;
+      fallbackTimer = setTimeout(function () {
+        fallbackTimer = null;
+        if (reloaded) return;
+        autoReload();
+      }, 2500);
+    }
     try {
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (!hadController || reloaded) return;
-        reloaded = true;
-        location.reload();
+        autoReload();
       });
     } catch (e) { /* ignore */ }
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
       try { reg.update(); } catch (e) { /* ignore */ }
-      if (reg && reg.waiting) { try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) { /* ignore */ } }
+      if (reg && reg.waiting) { try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) { /* ignore */ } armFallback(); }
+      if (reg) {
+        try {
+          reg.addEventListener('updatefound', function () {
+            var nw = reg.installing;
+            if (!nw) return;
+            nw.addEventListener('statechange', function () {
+              if (nw.state === 'activated' || nw.state === 'activating') armFallback();
+            });
+          });
+        } catch (e) { /* ignore */ }
+      }
     }).catch(function () { /* 注册失败不影响游戏 */ });
   });
 }
